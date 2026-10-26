@@ -1,0 +1,137 @@
+{
+  "checkedOn": "2026-10-26",
+  "projects": [
+    {
+      "id": 1261971874,
+      "name": "CS61B-sp21-lab4",
+      "url": "https://github.com/gulfcode-cn/CS61B-sp21-lab4",
+      "date": "2026-06-07",
+      "dateSource": "repository-created",
+      "tags": [],
+      "files": [
+        {
+          "name": "README.md",
+          "type": "file",
+          "url": "https://github.com/gulfcode-cn/CS61B-sp21-lab4/blob/main/README.md"
+        }
+      ],
+      "readme": "# CS61B-sp21-lab4"
+    },
+    {
+      "id": 1268808307,
+      "name": "cs61b-solutions",
+      "url": "https://github.com/gulfcode-cn/cs61b-solutions",
+      "date": "2026-06-14",
+      "dateSource": "repository-created",
+      "tags": [
+        "Java"
+      ],
+      "files": [
+        {
+          "name": "lab1",
+          "type": "dir",
+          "url": "https://github.com/gulfcode-cn/cs61b-solutions/tree/master/lab1"
+        },
+        {
+          "name": "lab2",
+          "type": "dir",
+          "url": "https://github.com/gulfcode-cn/cs61b-solutions/tree/master/lab2"
+        },
+        {
+          "name": "lab2setup",
+          "type": "dir",
+          "url": "https://github.com/gulfcode-cn/cs61b-solutions/tree/master/lab2setup"
+        },
+        {
+          "name": "lab3",
+          "type": "dir",
+          "url": "https://github.com/gulfcode-cn/cs61b-solutions/tree/master/lab3"
+        },
+        {
+          "name": "lab4",
+          "type": "dir",
+          "url": "https://github.com/gulfcode-cn/cs61b-solutions/tree/master/lab4"
+        },
+        {
+          "name": "lab5",
+          "type": "dir",
+          "url": "https://github.com/gulfcode-cn/cs61b-solutions/tree/master/lab5"
+        },
+        {
+          "name": "lab6",
+          "type": "dir",
+          "url": "https://github.com/gulfcode-cn/cs61b-solutions/tree/master/lab6"
+        },
+        {
+          "name": "lab7",
+          "type": "dir",
+          "url": "https://github.com/gulfcode-cn/cs61b-solutions/tree/master/lab7"
+        },
+        {
+          "name": "lab8",
+          "type": "dir",
+          "url": "https://github.com/gulfcode-cn/cs61b-solutions/tree/master/lab8"
+        },
+        {
+          "name": "library-sp21",
+          "type": "dir",
+          "url": "https://github.com/gulfcode-cn/cs61b-solutions/tree/master/library-sp21"
+        },
+        {
+          "name": "proj0",
+          "type": "dir",
+          "url": "https://github.com/gulfcode-cn/cs61b-solutions/tree/master/proj0"
+        },
+        {
+          "name": "proj1",
+          "type": "dir",
+          "url": "https://github.com/gulfcode-cn/cs61b-solutions/tree/master/proj1"
+        },
+        {
+          "name": "proj1ec",
+          "type": "dir",
+          "url": "https://github.com/gulfcode-cn/cs61b-solutions/tree/master/proj1ec"
+        },
+        {
+          "name": "proj2",
+          "type": "dir",
+          "url": "https://github.com/gulfcode-cn/cs61b-solutions/tree/master/proj2"
+        },
+        {
+          "name": "proj3",
+          "type": "dir",
+          "url": "https://github.com/gulfcode-cn/cs61b-solutions/tree/master/proj3"
+        }
+      ],
+      "readme": null
+    },
+    {
+      "id": 1367403663,
+      "name": "cs168",
+      "url": "https://github.com/gulfcode-cn/cs168",
+      "date": "2026-09-12",
+      "dateSource": "repository-created",
+      "tags": [
+        "Python"
+      ],
+      "files": [
+        {
+          "name": "cs168-sp25-proj1-traceroute",
+          "type": "dir",
+          "url": "https://github.com/gulfcode-cn/cs168/tree/master/cs168-sp25-proj1-traceroute"
+        },
+        {
+          "name": "cs168-sp25-proj2-routing",
+          "type": "dir",
+          "url": "https://github.com/gulfcode-cn/cs168/tree/master/cs168-sp25-proj2-routing"
+        },
+        {
+          "name": "cs168-sp25-proj3-transport",
+          "type": "dir",
+          "url": "https://github.com/gulfcode-cn/cs168/tree/master/cs168-sp25-proj3-transport"
+        }
+      ],
+      "readme": null
+    }
+  ]
+}

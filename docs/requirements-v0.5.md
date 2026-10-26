@@ -1,6 +1,6 @@
 # 个人博客需求文档（Personal Blog Requirements）
 
-> **版本 / Version**：v0.5（原型基线候选 / prototype baseline candidate）　**日期 / Date**：2026-10-23
+> **版本 / Version**：v0.5.5（目录与内容搜索 / contents and search update）　**日期 / Date**：2026-10-26
 >
 > **状态 / Status**：核心需求与当前阶段边界已明确，足以进入 UI 原型；完整业务实现仍需收口第 9 节的计算与展示规则。本稿未标记为已批准的完整开发基线。 / Core needs and current phase boundaries are clear enough for UI prototyping. Resolve Section 9 calculation/display rules before full business implementation. This is not marked as an approved full development baseline.
 >
@@ -30,9 +30,9 @@
 
 > - **Learning goal**: Independently carry out requirements analysis, technology research, system design, core backend implementation, testing, and Linux deployment, and explain key design choices. AI may assist more with the frontend; the owner leads backend learning and decisions. Learning does not require adding unnecessary product features.
 
-- **资源约束**：已有阿里云 2 核 2GB；Go、SQLite 和 Vue 已确认（Vue 按此前建议使用 Vue 3）。Go HTTP 库/框架、TypeScript 和 Vite 等配套工具仍待确认，部署后续讨论。
+- **资源约束**：已有阿里云 2 核 2GB；Go、SQLite 和 Vue 已确认（Vue 按此前建议使用 Vue 3）。本轮前端实现采用 JavaScript、Vite 与 Vue Router，依据及边界见 research.md；后端框架与部署继续按对应阶段讨论。
 
-> - **Resources**: Existing 2-core, 2GB server; Go, SQLite, and Vue are confirmed (Vue 3 as previously proposed). Go HTTP library/framework, TypeScript, Vite, and deployment remain open.
+> - **Resources**: Existing 2-core, 2GB server; Go, SQLite, and Vue are confirmed (Vue 3 as previously proposed). The frontend implementation uses JavaScript, Vite, and Vue Router; see research.md for rationale and boundaries. Discuss backend frameworks and deployment in their respective phases.
 
 - **身份展示**：在首页清晰展示头像和姓名。
 
@@ -450,6 +450,94 @@
 
 > Validation example: [CS 168 Spring 2025](https://sp25.cs168.io/) has 27 numbered lectures, 6 HW entries, and 3 project groups, listed as 1A, 1B, 2, 3A, and 3B. The calendar mislinks 1B to Project 2; check the [official 1B page](https://sp25.cs168.io/proj1/proj1b/). HW names do not prove access to all materials. This assisted review does not demonstrate an implemented general importer.
 
+### FR-9 深浅主题切换（Light/Dark Theme）
+
+**优先级**：P0，当前原型及后续阶段。最新视觉依据为用户的 `web design.fig`、VS Code 分区参考及后续澄清；主色 `#39C5BB`，配合黑白紫。取消单处毛玻璃限制，采用统一的透明圆角分区；当前不使用背景图片。保持简短文案与内容重点，不采用《学习年鉴》。完整视觉与交互约束集中在 [前端视觉与交互设计](frontend-interaction-design.md)，先对齐再分阶段实现。
+
+> **Priority**: P0 for the prototype and later phases. The current direction follows the owner's `web design.fig`, VS Code panel references, and clarifications: `#39C5BB` with black, white, and purple. Multiple consistent translucent rounded panels are allowed; background images are deferred. Keep copy concise and content prominent. The “Learning Almanac” proposal remains excluded. See the linked visual and interaction design; align first, then implement in reviewed stages.
+
+- **AC-9.1** 首页右下区域提供主题按钮，内页保持相应底部控制入口：太阳表示当前浅色，点击后应用深色并显示月亮；月亮表示当前深色，点击后应用浅色并显示太阳。
+
+> - **AC-9.1** A theme button in the lower-right homepage area, with a corresponding bottom control on inner pages, shows the sun in light mode; clicking applies dark mode and shows the moon. Clicking the moon restores light mode and the sun.
+
+- **AC-9.2** 主题覆盖首页、课程占位、管理原型和错误页，以及表单、提示、贡献图和键盘焦点；切换不丢失尚未应用的修改、不改变业务数据、不请求后端。
+
+> - **AC-9.2** Themes cover the homepage, course placeholders, admin prototype, error pages, forms, messages, contribution graph, and keyboard focus. Switching preserves unsaved edits and business data without backend requests.
+
+- **AC-9.3** 当前实现首次默认浅色，手动选择在同一浏览器来源下保存，站内跳转、刷新和再次访问保留；尽早恢复已保存主题，避免深色访问先闪出浅色背景。系统主题不自动覆盖手动选择。
+
+> - **AC-9.3** The current implementation defaults to light on first visit and stores manual preferences for the same browser origin across navigation, reloads, and visits. Restore early to avoid a light flash on dark visits. System preferences do not override manual selection.
+
+- **AC-9.4** 按钮在中英界面均有说明当前主题与切换动作的可访问名称，支持 Tab、Enter 和空格；两种主题满足 NFR-4、NFR-5 的布局、可读性和焦点要求。
+
+> - **AC-9.4** Both UI languages provide an accessible name describing the current theme and action. Support Tab, Enter, and Space. Both themes meet NFR-4/NFR-5 layout, readability, and focus requirements.
+
+- **AC-9.5** 浏览器禁用本地存储时，页面与当前会话中的切换仍正常；无法持久保存时刷新恢复默认浅色。无效偏好也回退浅色，不引起白屏。
+
+> - **AC-9.5** Disabling browser storage does not break rendering or in-session switching; reload returns to light when persistence is unavailable. Invalid preferences also fall back to light without breaking the page.
+
+- **AC-9.6** 手动切换需平滑改变亮暗色调，避免整页突变；背景、文字、边框和贡献图同步过渡，不引起布局跳动。参考 Sharyap 的整体颜色过渡，具体时长由用户预览后反馈调整，不将旧原型的圆形揭幕或 520ms 参数作为固定要求；尊重系统“减少动态效果”偏好。首屏恢复不播放切换动画，连续点击不锁住按钮或回跳旧主题。
+
+> - **AC-9.6** Manual changes smoothly transition the background, text, borders, and contribution graph without layout shifts or abrupt full-page changes. Use Sharyap’s overall color-transition feel and refine timing through owner previews; neither the previous circular reveal nor 520ms trial is a fixed requirement. Respect reduced-motion preferences. Initial restoration does not animate; repeated clicks must not lock the button or restore an outdated theme.
+
+### FR-10 个人工作台视觉与导航（Personal Workspace UI and Navigation）
+
+**状态**：主要交互方向已确认，用户已授权开始实现；首页及内页框架、身份迁移、抽屉、终端与浮动窗口已在 `/preview` 提供交互预览；真实内容与后端尚未全部接入，视觉效果待用户反馈。此节替代旧原型的首页构图、单处玻璃与顶部主题按钮约束；不改变课程计算、认证、数据来源或正式后端接口范围。详细动作、建议参数及待确认项只在 [视觉与交互设计](frontend-interaction-design.md) 中维护。
+
+> **Status**: Core interaction direction is confirmed and implementation is authorized. Homepage and inner-page shells, identity motion, drawer, terminal, and floating windows are available at `/preview`. Real content and backend integration remain incomplete; aesthetic feedback is pending. This supersedes the old homepage composition, single-glass restriction, and top theme-button placement without changing scoring, authentication, data sources, or backend scope. Maintain detailed motion, proposed parameters, and open decisions in the linked design.
+
+- **AC-10.1** 首页保留头像与环绕 `gulf code` 姓名的关系；进入内页时头像缩小平移到左上，姓名从环状展开并同步移到预定位置，过程中无瞬间替换或终点跳动。
+
+> - **AC-10.1** Preserve the homepage avatar and surrounding name. On inner-page navigation, shrink and move the avatar to the upper-left while unfolding and moving the name into its assigned position, without abrupt replacement or landing jumps.
+
+- **AC-10.2** Normal 底卡由 Command 上卡叠放覆盖，再次切换时拿走上卡；Command 打开玻璃终端。仅支持装饰性站内 `cd`、`exit` 和 Tab 补全，不执行真实系统命令；`cd` 导航成功后自动收起终端、恢复 Normal，导航失败保留终端与错误提示。
+
+> - **AC-10.2** Stack the Command card over Normal and remove it on return. Command opens a glass terminal supporting decorative in-site `cd`, `exit`, and Tab completion, with no real system commands. Successful `cd` navigation automatically closes the terminal and restores Normal; failed navigation retains the terminal and error feedback.
+
+- **AC-10.3** 侧栏由 `[<<]` 触发抽屉收起，外露 `[>>]` 可重新打开；不用透明度显隐替代抽屉运动。右上标记独立指向当前栏目，并平滑移动。
+
+> - **AC-10.3** `[<<]` slides the sidebar closed, leaving an external `[>>]` reopen handle. Do not substitute fading for drawer motion. A separate upper-right marker smoothly tracks the active section.
+
+- **AC-10.4** 所有交互控件支持鼠标与键盘；`hjkl` 导航、Enter 激活，悬停与键盘焦点采用统一且克制的光效。输入时正常打字，底栏提示当前输入方式，标准键盘导航仍可用。
+
+> - **AC-10.4** All interactive controls support mouse and keyboard: `hjkl` navigation, Enter activation, and consistent restrained hover/focus feedback. Preserve normal typing in inputs, show the input method in the bottom bar, and retain standard keyboard navigation.
+
+- **AC-10.5** Project 提供带克制流动效果的时间轴；节点悬停/聚焦平滑放大，激活后在时间轴上方的阅读窗口展示 README 和仓库入口，正文在窗口内滚动。窗口可关闭或最小化到底部项目标签，点击标签恢复阅读位置；底部栏继续保留。Learning、Blog、Friend 使用共用分区框架，目录及搜索明确内容范围；样例、未接入和空状态如实标示。
+
+> - **AC-10.5** Project uses a restrained animated timeline with smoothly enlarging hovered/focused nodes, a README window above the timeline, and repository links. The window scrolls internally and can close or minimize to a bottom-bar project tab; restoring it preserves the reading position. Keep the bottom bar. Learning, Blog, and Friend share the panel framework; trees and search state their scope, with honest sample, unavailable, and empty states.
+
+- **AC-10.6** 页面、模式、抽屉和主题切换保持连续、可响应重复操作，尊重减少动态效果偏好。按小阶段提供实际预览，经用户审美反馈后再继续；测试通过不等于视觉已验收。
+
+> - **AC-10.6** Page, mode, drawer, and theme transitions remain continuous and responsive to repeated input, respecting reduced motion. Provide staged previews and obtain aesthetic feedback before further visual stages; passing tests is not visual acceptance.
+
+- **AC-10.7** Mail 在当前页面打开联系窗口，邮箱暂定 `hi@gulfcode.com`，提供邮件应用入口与复制地址。Mail、README、终端窗口均可拖动、关闭、最小化到底栏并恢复；键盘提供等价移动操作。README 保留阅读位置；终端最小化保留输入与 Command 状态，关闭则恢复 Normal。不引入真实桌面系统逻辑。
+
+> - **AC-10.7** Mail opens an in-page contact window with provisional `hi@gulfcode.com`, a mail-app link, and address copying. Mail, README, and terminal windows support dragging, closing, minimizing to the bottom bar, and restoration, with keyboard movement. README retains scroll; minimizing the terminal retains its input and Command state, while closing returns to Normal. No real desktop-system logic is introduced.
+
+- **AC-10.8** 首页 Project、Blog、Learning、Mail 悬停或键盘选中时，从头像起的完整对应箭头路径发光，保持克制。中央玻璃区底部使用 Bilibili 图标，链接本人主页 `https://space.bilibili.com/418181563`，替换 personal space 字样。
+
+> - **AC-10.8** Hovering or keyboard-selecting a homepage destination lights its full arrow path from the avatar with restrained feedback. Replace personal space at the bottom of the central glass panel with a Bilibili icon linking to the owner's profile at `https://space.bilibili.com/418181563`.
+
+- **AC-10.9** Esc 返回站内上一页；无历史的内页回首页，首页无历史时不离站，输入法组词期间不拦截。终端为无边框命令行，块状光标随插入位置移动；Tab 直接填入完整匹配，多匹配可连续 Tab 轮换，Shift+Tab 离开输入。
+
+> - **AC-10.9** Escape returns to the previous in-site page; a directly opened inner page falls back to home, and home without app history stays put. Respect IME composition. Use a borderless terminal prompt with a caret tracking the insertion point. Tab inserts complete matches and cycles multiple candidates; Shift+Tab leaves the input.
+
+- **AC-10.10** 底栏跨页面保持可见与稳定位置；侧栏仅呈现当前栏目的内容目录，右上导航负责全站栏目。Learning 清单按左侧 Lectures、中间 Homework、右侧 Project 纵列排列，没有作业时省略 Homework 列。
+
+> - **AC-10.10** Keep the bottom bar visible and stationary across pages. Sidebars contain the active section's contents; upper-right navigation switches sections. Learning checklists use vertical Lectures, Homework, and Project columns from left to right, omitting Homework when absent.
+
+- **AC-10.11** Project 节点同时显示时间和名称，时间含义如实标注。节点默认小圆，仅悬停或键盘焦点时放大；点击下沉并回弹。时间线呈水面轻微波动，可拖动与缩放查看节点，头像不随缩放改变大小；保留缩放/复位，删除左右移动按钮。减少动态效果时停止波动与回弹。
+
+> - **AC-10.11** Project nodes display names and truthfully labeled dates. Nodes remain small except on hover or keyboard focus, and dip/rebound on activation. The gently rippling timeline supports dragging and zooming while the avatar retains its size. Keep zoom/reset controls and remove left/right pan buttons. Disable ripples and rebound with reduced motion.
+
+- **AC-10.12** 所有浮动窗口有明显半透明玻璃效果，兼顾正文可读性。README 提供易识别、可直接点击的仓库外链按钮；Project 主内容区不重复放全局已有的 GitHub 图标。未提供 README 时明确说明，不能伪造正文。
+
+> - **AC-10.12** All floating windows visibly use translucent glass while preserving readable text. README provides an obvious clickable repository-link button. Do not duplicate the global GitHub icon in Project content. Clearly indicate missing READMEs instead of fabricating text.
+
+- **AC-10.13** Project 侧栏条目用点击或 Enter 打开对应 README；Learning 的课程与类别为可展开文件夹，叶子学习项可定位并高亮正文。当前页搜索提供结果列表、数量与点击/Enter 跳转，覆盖课程及未展开学习项、项目名/日期/标签/已保存 README/目录名；不跨栏目搜索。读取中与失败状态明确区分，失败可重试且不伪造结果。
+
+> - **AC-10.13** Clicking or pressing Enter on a Project sidebar entry opens its README. Learning courses and categories are expandable folders; leaf entries locate and highlight checklist items. Current-section search shows results, counts, and click/Enter activation, covering courses, collapsed checklist items, project names/dates/tags, saved README text, and directory names. Do not search other sections. Distinguish loading from failures, allow retries, and never fabricate results.
+
 ## 5. 非功能需求（Non-Functional Requirements）
 
 - **NFR-1 安全**：无登录公开演示只读；正式写操作服务端鉴权。HTTPS，令牌不进入前端、公开响应、日志或仓库。文章与视频启用前定义输入、上传与内容访问规则。
@@ -602,9 +690,9 @@
 
 > [Confirmed] WSL2 source, existing 2-core/2GB server, Go backend, SQLite, and Vue frontend. Focus on application choices; defer deployment.
 
-【建议】Go HTTP 部分先评估 net/http；Vue 3 已确认，TypeScript、Vite 和其他配套工具仍为建议，不因选 Vue 而自动批准。
+【实现记录，2026-10-25】Vue 3 已确认；本轮授权的前端工作采用 JavaScript、Vite 8、Vue Router 4，未引入 TypeScript。Go HTTP 与数据库沿用当前功能设计，不因前端工具选择改变后端边界。
 
-> [Proposed] Evaluate net/http for Go. Vue 3 is confirmed; TypeScript, Vite, and other supporting tools remain proposals rather than implicit approvals.
+> [Implementation record, 2026-10-25] Vue 3 is confirmed. The authorized frontend work uses JavaScript, Vite 8, and Vue Router 4, without TypeScript. Go HTTP and database decisions follow the current feature design; frontend choices do not change backend scope.
 
 ---
 
@@ -672,7 +760,7 @@ UI 和技术栈确定后再设计认证、会话和权限。管理操作服务�
 
 | 阶段 / Phase | 交付 / Deliverables | 边界 / Boundary |
 | --- | --- | --- |
-| M0 原型 / Prototype | 主页、双语、课程占位、进度编辑、仓库选择及课程导入草稿 UI / Homepage, languages, course placeholders, progress/selection/import-draft UI | 可使用样例，不声称数据和鉴权已接入 / Samples allowed; no claim of integration/authentication |
+| M0 原型 / Prototype | 主页、双语、深浅主题、课程占位、进度编辑、仓库选择及课程导入草稿 UI / Homepage, languages, light/dark themes, course placeholders, progress/selection/import-draft UI | 可使用样例，不声称数据和鉴权已接入 / Samples allowed; no claim of integration/authentication |
 | M1 调研设计 / Research/design | HTTP/前端工具、SQLite、GraphQL、进度权重、导入文件规范 / Tools, SQLite, GraphQL, weights, import schema | 核心栈与文件导入路线已定 / Core stack and file-import route confirmed |
 | M2 真实数据 / Data integration | 数据库、每日贡献任务、选中仓库与只读接口 / Database, daily sync, selected repositories, read APIs | 验证失败和持久化；访客不抓取 GitHub / Test failure/persistence; no visitor GitHub fetching |
 | M3 正式管理 / Administration | 单管理员认证、UI 保存进度与仓库选择、清单文件预览确认入库 / Authentication, progress/selection saves, previewed file imports | 先鉴权再开放公网写入 / Authenticate before public writes |
@@ -689,9 +777,9 @@ UI 和技术栈确定后再设计认证、会话和权限。管理操作服务�
 
 ### 9.1 已确认（Confirmed）
 
-当前无登录、本地资料修改、总体百分比与课程状态、章节状态管理 UI、课程详情占位、官方 GraphQL 优先且每日入库、访客只读库、官方仓库 API 与选择、中英界面及后续管理员文章视频。
+当前无登录、本地资料修改、总体百分比与课程状态、章节状态管理 UI、课程详情占位、官方 GraphQL 优先且每日入库、访客只读库、官方仓库 API 与选择、中英界面、深浅主题切换、极简视觉方向及后续管理员文章视频。
 
-> Deferred sign-in, local profile edits, overall percentage/course status, chapter-status UI, placeholder details, preferred official GraphQL with daily database sync and database-only reads, official repository APIs/selections, bilingual UI, and later admin publishing.
+> Deferred sign-in, local profile edits, overall percentage/course status, chapter-status UI, placeholder details, preferred official GraphQL with daily database sync and database-only reads, official repository APIs/selections, bilingual UI, light/dark switching, minimal design, and later admin publishing.
 
 ### 9.2 尚待确认（Open）
 
@@ -707,6 +795,10 @@ UI 和技术栈确定后再设计认证、会话和权限。管理操作服务�
 
 ### 9.4 原型就绪检查（Prototype Readiness）
 
+当前接续约束：用户已完成主要设计对齐并授权开始实现。第一阶段后用户追加窗口与入口需求并明确要求继续其他页面；本轮已提供 FR-10 工作台交互预览，下一轮按审美反馈调整。
+
+> Current handoff constraint: the owner has aligned the main design and authorized implementation. After stage one, the owner added window and entry requirements and explicitly requested the other pages. The FR-10 workspace interaction preview is now available; refine the next iteration through aesthetic feedback.
+
 **结论：可以进入 UI 原型。**范围已明确到足以画出主页、课程展开/状态清单、管理表单、仓库选择和文件导入预览；使用明确标注的样例数据。章节公开位置由原型比较后确定，不能同时“必须显示”又没有任何可见位置。
 
 > **Conclusion: ready for UI prototyping.** Scope supports homepage, chapter/status lists, admin forms, repository selection, and file-import previews using clearly identified samples. Select public chapter placement through prototype comparison; required lists must have an actual visible location.
@@ -719,9 +811,9 @@ UI 和技术栈确定后再设计认证、会话和权限。管理操作服务�
 | 仓库刷新频率、贡献统计与同步执行时间 / Repository refresh, contribution semantics/scheduling | 真实数据接入前 / Before real-data integration |
 | 登录、文章、视频及部署细节 / Sign-in, articles, videos, deployment | 已约定的后续阶段，不提前扩入原型 / Agreed later phases, not prototype scope |
 
-M0 验收 FR-1 至 FR-5、FR-8 的展示与交互原型，以及适用的响应式、键盘和双语表现；不将数据库持久化、真实 GitHub 同步和安全写入判为已实现。M2/M3 验收对应真实行为，FR-6/FR-7 后续独立补齐。此前未明确确认的字段长度等数值仍为建议，可在实现设计中处理，无需为原型逐项先行批准。
+M0 验收 FR-1 至 FR-5、FR-8、FR-9、FR-10 的展示与交互原型，以及适用的响应式、键盘和双语表现；不将数据库持久化、真实 GitHub 同步和安全写入判为已实现。M2/M3 验收对应真实行为，FR-6/FR-7 后续独立补齐。此前未明确确认的字段长度等数值仍为建议，可在实现设计中处理，无需为原型逐项先行批准。
 
-> M0 accepts the display/interaction prototypes of FR-1 to FR-5 and FR-8, including applicable responsive, keyboard, and bilingual behavior. It does not establish database persistence, actual GitHub sync, or secured writes. M2/M3 accept real integration; specify FR-6/FR-7 later. Unconfirmed field limits remain design proposals rather than separate prototype approval gates.
+> M0 accepts the display/interaction prototypes of FR-1 to FR-5, FR-8, FR-9, and FR-10, including applicable responsive, keyboard, and bilingual behavior. It does not establish database persistence, actual GitHub sync, or secured writes. M2/M3 accept real integration; specify FR-6/FR-7 later. Unconfirmed field limits remain design proposals rather than separate prototype approval gates.
 
 ---
 
@@ -738,3 +830,8 @@ M0 验收 FR-1 至 FR-5、FR-8 的展示与交互原型，以及适用的响应�
 | v0.4.1（待审 / review） | 2026-10-23 | 确认 Vue 与 0/0.5/1 状态分值；提出 Course/Edition 分离、未来新增课程与版本独立进度方案，模型和类别权重待审。<br>Confirm Vue and scores; propose course/edition separation and independent progress; model/weights unapproved. | AI 辅助，待审 / AI-assisted, review |
 | v0.4.2（待审 / review） | 2026-10-23 | 修正理解：固定归档 URL 可定位版本，主要痛点为清单录入；新增未批准的导入草稿流程并用 CS168 sp25 核对，未实现导入器。<br>Clarify archive URLs and plan-entry burden; propose draft import, check CS168 sp25; importer not implemented. | AI 辅助，待审 / AI-assisted, review |
 | v0.5（原型基线候选 / prototype candidate） | 2026-10-23 | 确认先聊天 AI 整理文件导入、后站内提取；补充阶段验收与剩余决策清单，判定足以进入 UI 原型，未标记完整开发基线获批。<br>Confirm staged importing; add readiness/gates; ready for UI prototype, not approved full implementation. | AI 辅助，待审 / AI-assisted, review |
+| v0.5.1（原型增补 / prototype update） | 2026-10-25 | 新增已确认的 FR-9 深浅主题与极简方向；记录前端工具实际选择。未将原型与浏览器模拟接口检查记为真实后端验收。<br>Add confirmed light/dark switching and minimal design; record frontend tool choices without claiming real backend acceptance. | 用户要求，AI 整理 / Owner requested, AI documented |
+| v0.5.2（视觉对齐 / visual alignment） | 2026-10-25 | 更新 FR-9，新增 FR-10：以用户草图为依据，明确多区块玻璃、身份迁移、模式卡、抽屉及键盘终端；补充 cd 成功恢复 Normal、README 窗口最小化与阅读位置恢复；仅写文档，尚未按新方案实现。<br>Update FR-9 and add FR-10 for the owner's visual/interaction direction, including Normal after successful cd and README minimization/restoration; documentation only, not implementation. | 用户澄清，AI 整理 / Owner clarified, AI documented |
+| v0.5.3（窗口交互 / window interactions） | 2026-10-26 | 新增 AC-10.7/10.8：Mail 原地弹窗、共享窗口拖动/最小化/关闭、首页路径光效与本人 Bilibili 链接；更新交互预览状态，保留真实内容和后端边界。<br>Add in-page Mail, shared window controls, full-path glow and the owner’s Bilibili link; record preview status without claiming content/backend completion. | 用户确认，AI 实现预览 / Owner confirmed, AI implemented preview |
+| v0.5.4（体验修正 / interaction feedback） | 2026-10-26 | 新增 AC-10.9–12：Esc、真实命令行补全、稳定底栏、局部目录、三列清单、半透明窗口、项目时间/仓库入口与可缩放水面时间轴；删除左右移动按钮。<br>Add Escape, terminal completion, persistent bar, local contents, checklist columns, translucent windows, dated repository links and a zoomable water timeline; remove pan buttons. | 用户反馈，AI 实现 / Owner feedback, AI implementation |
+| v0.5.5（目录与搜索 / contents and search） | 2026-10-26 | 新增 AC-10.13：项目侧栏激活 README、类别文件夹与学习项定位、当前页内容搜索和错误重试；保留原只读接口。<br>Add sidebar README activation, category folders, item location, current-section content search and retry, preserving existing read-only APIs. | 用户反馈，AI 实现 / Owner feedback, AI implementation |

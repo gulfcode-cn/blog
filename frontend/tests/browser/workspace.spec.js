@@ -1,0 +1,112 @@
+import { test, expect } from '@playwright/test'
+
+test('workspace preview preserves the composition and existing content entry points', async ({ page }) => {
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  await page.goto('/preview')
+  await expect(page.getByRole('heading', { name: 'gulf code' })).toBeAttached()
+  await expect(page.locator('.site-header')).toHaveCount(0)
+  expect(await page.locator('.wk-avatar img').evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true)
+  await expect(page.locator('.wk-clock time')).toHaveText(/^\d{2}:\d{2}$/)
+  await expect(page.getByRole('link', { name: 'blog', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'mail', exact: true })).toBeEnabled()
+  await page.locator('.wk-language').click()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  await page.getByRole('link', { name: 'learning', exact: true }).click()
+  await expect(page).toHaveURL('/preview/learning')
+  await expect(page.locator('.site-header')).toHaveCount(0)
+  await expect(page.locator('.wk-learning-list')).toBeVisible()
+  await page.goBack()
+  await expect(page.locator('.wk-stage')).toBeVisible()
+  await expect(page.locator('.wk-language .is-current')).toHaveText('EN')
+  expect(errors).toEqual([])
+})
+
+test('workspace themes interpolate without geometry changes and reverse to the last choice', async ({ page }) => {
+  await page.goto('/preview')
+  const bodyColor = () => page.locator('.workspace-home').evaluate(el => getComputedStyle(el).backgroundColor)
+  const start = await bodyColor()
+  const identity = await page.locator('.wk-identity').boundingBox()
+  await page.locator('.wk-theme').click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  const samples = await page.locator('.workspace-home').evaluate(el => new Promise(resolve => {
+    const values = [], started = performance.now()
+    function sample() {
+      const value = getComputedStyle(el).backgroundColor
+      values.push(value)
+      if (value === 'rgb(16, 26, 29)' || performance.now() - started > 1500) resolve(values)
+      else requestAnimationFrame(sample)
+    }
+    sample()
+  }))
+  expect(samples.some(value => value !== start && value !== 'rgb(16, 26, 29)')).toBe(true)
+  await expect.poll(bodyColor).toBe('rgb(16, 26, 29)')
+  // Differently colored descendants must finish with the surface, not restart
+  // their transitions on each animated color inherited from a parent.
+  await page.waitForTimeout(80)
+  expect(await page.locator('.wk-clock').evaluate(el => getComputedStyle(el).color)).toBe('rgb(225, 213, 252)')
+  expect(await page.locator('.wk-welcome p').evaluate(el => getComputedStyle(el).color)).toBe('rgb(224, 238, 235)')
+  expect(await page.locator('.wk-identity').boundingBox()).toEqual(identity)
+  await expect(page.locator('html')).not.toHaveClass(/theme-reveal/)
+  // An interrupted light transition followed by dark must never replay the old choice.
+  await page.locator('.wk-theme').click()
+  await page.waitForTimeout(60)
+  await page.locator('.wk-theme').click()
+  await expect.poll(bodyColor).toBe('rgb(16, 26, 29)')
+  expect(await page.evaluate(() => localStorage.getItem('gulfcode-theme'))).toBe('dark')
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  // Existing pages share the preference, so their next toggle must also be correct.
+  await page.goto('/')
+  await page.locator('.theme-button').click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+})
+
+test('workspace theme restores before Vue and works without storage or motion', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('gulfcode-theme', 'dark'))
+  await page.route('**/src/main.js*', route => route.abort())
+  await page.goto('/preview')
+  await expect(page.locator('html')).toHaveAttribute('data-workspace', '')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)).toBe('rgb(16, 26, 29)')
+  await page.unroute('**/src/main.js*')
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', { get() { throw new Error('Storage disabled') } })
+  })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.reload()
+  await page.locator('.wk-theme').focus()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect(page.locator('.workspace-home')).toHaveAttribute('data-input', 'keyboard')
+  expect(await page.locator('.workspace-home').evaluate(el => getComputedStyle(el).transitionDuration.split(',').every(value => parseFloat(value) < .01))).toBe(true)
+  await page.mouse.move(120, 100)
+  await expect(page.locator('.workspace-home')).toHaveAttribute('data-input', 'mouse')
+  await page.locator('.wk-theme').click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+})
+
+test('workspace light and dark layouts fit narrow screens and avatar errors preserve the identity slot', async ({ page }, testInfo) => {
+  await page.goto('/preview')
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: width > 800 ? 960 : 844 })
+    for (const theme of ['light', 'dark']) {
+      if (await page.locator('html').getAttribute('data-theme') !== theme) await page.locator('.wk-theme').click()
+      await page.waitForTimeout(450)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+      const footer = await page.locator('.wk-statusbar').boundingBox()
+      const panel = await page.locator('.wk-desktop').boundingBox()
+      expect(footer.y).toBeGreaterThanOrEqual(panel.y + panel.height)
+      for (const selector of ['.wk-theme', '.wk-clock', '.wk-mode', '.wk-identity']) {
+        const bounds = await page.locator(selector).boundingBox()
+        expect(bounds.x).toBeGreaterThanOrEqual(0)
+        expect(bounds.x + bounds.width).toBeLessThanOrEqual(width)
+      }
+      await page.screenshot({ path: testInfo.outputPath(`workspace-${theme}-${width}.png`), fullPage: true })
+    }
+  }
+  await page.route('**/avatar.png', route => route.abort())
+  await page.reload()
+  await expect(page.locator('.wk-avatar')).toHaveText('g.')
+  expect((await page.locator('.wk-avatar').boundingBox()).width).toBeGreaterThan(100)
+})

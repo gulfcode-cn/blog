@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f5f5f7" />
+    <script>
+      // Restore before the app and styles load to avoid a light flash on dark visits.
+      let theme = 'light'
+      try { if (localStorage.getItem('gulfcode-theme') === 'dark') theme = 'dark' } catch {}
+      document.documentElement.dataset.theme = theme
+      const workspace = /^\/preview(?:\/(?:project|learning|blog|friend))?\/?$/.test(location.pathname)
+      document.documentElement.toggleAttribute('data-workspace', workspace)
+      document.querySelector('meta[name="theme-color"]').content = workspace
+        ? (theme === 'dark' ? '#101a1d' : '#eaf0ef')
+        : (theme === 'dark' ? '#101114' : '#f5f5f7')
+    </script>
+    <style>html { background: #f5f5f7; color-scheme: light; } html[data-theme="dark"] { background: #101114; color-scheme: dark; } html[data-workspace] { background: #eaf0ef; } html[data-workspace][data-theme="dark"] { background: #101a1d; }</style>
+    <meta name="description" content="gulfcode 的个人空间：记录公开课学习、项目实践与开发足迹。" />
+    <meta property="og:title" content="gulfcode · 个人主页" />
+    <meta property="og:description" content="记录公开课学习、项目实践与开发足迹。" />
+    <meta property="og:type" content="website" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>gulfcode · 个人主页</title>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

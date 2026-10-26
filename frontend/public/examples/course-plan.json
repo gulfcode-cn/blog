@@ -1,0 +1,14 @@
+{
+  "course_name": "CS168",
+  "edition_label": "Spring 2025",
+  "source_url": "https://sp25.cs168.io/",
+  "groups": [{ "key": "project-1", "title": "Project 1" }],
+  "items": [
+    { "key": "lecture-1", "kind": "lecture", "title": "Lecture 1 · Introduction", "source_url": "" },
+    { "key": "lecture-2", "kind": "lecture", "title": "Lecture 2 · Layers & Encapsulation", "source_url": "" },
+    { "key": "lecture-3", "kind": "lecture", "title": "Lecture 3 · Routing", "source_url": "" },
+    { "key": "hw-1", "kind": "homework", "title": "HW 1", "source_url": "" },
+    { "key": "project-1a", "kind": "project", "title": "Project 1A", "group_key": "project-1", "source_url": "" },
+    { "key": "project-1b", "kind": "project", "title": "Project 1B", "group_key": "project-1", "source_url": "https://sp25.cs168.io/proj1/proj1b/" }
+  ]
+}

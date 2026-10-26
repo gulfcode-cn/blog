@@ -1,0 +1,89 @@
+import { computed, reactive } from 'vue'
+import { demoEditions, demoItems, demoRepositories } from '../data/demo.js'
+import { getEditions, getItems } from '../lib/api.js'
+import { mergeDemoDraft, validateDraft } from '../lib/import-preview.js'
+
+export const dataMode = import.meta.env.VITE_DATA_SOURCE === 'api' ? 'api' : 'mock'
+export const isDemo = dataMode === 'mock'
+const copy = (value) => JSON.parse(JSON.stringify(value))
+const state = reactive({
+  editions: [], editionsState: 'idle', editionsError: '',
+  itemLists: {}, itemStates: {}, itemErrors: {},
+  repositories: isDemo ? copy(demoRepositories) : [],
+})
+let editionsRequest
+const itemRequests = new Map()
+const pause = () => new Promise((resolve) => setTimeout(resolve, 180))
+
+async function loadEditions(force = false) {
+  if (editionsRequest) return editionsRequest
+  if (!force && state.editionsState === 'ready') return
+  state.editionsState = 'loading'
+  state.editionsError = ''
+  editionsRequest = (async () => {
+    try {
+      if (isDemo) {
+        await pause()
+        if (!state.editions.length) state.editions = copy(demoEditions)
+      } else state.editions = await getEditions()
+      state.editionsState = 'ready'
+    } catch (error) {
+      state.editionsState = 'error'
+      state.editionsError = error.code || 'network_error'
+    } finally { editionsRequest = null }
+  })()
+  return editionsRequest
+}
+
+async function loadItems(id, force = false) {
+  if (itemRequests.has(id)) return itemRequests.get(id)
+  if (!force && state.itemStates[id] === 'ready') return
+  state.itemStates[id] = 'loading'
+  state.itemErrors[id] = ''
+  const promise = (async () => {
+    try {
+      if (isDemo) {
+        await pause()
+        state.itemLists[id] ??= copy(demoItems[id] || [])
+      } else state.itemLists[id] = await getItems(id)
+      state.itemStates[id] = 'ready'
+    } catch (error) {
+      state.itemStates[id] = 'error'
+      state.itemErrors[id] = error.code || 'network_error'
+    } finally { itemRequests.delete(id) }
+  })()
+  itemRequests.set(id, promise)
+  return promise
+}
+
+function saveDemoStatuses(id, statuses) {
+  if (!isDemo) return
+  state.itemLists[id] = (state.itemLists[id] || []).map((item) => ({ ...item, status: statuses[item.id] || item.status }))
+}
+
+function saveDemoSelection(ids) {
+  if (!isDemo) return
+  state.repositories.forEach((repo) => { repo.selected = ids.includes(repo.id) })
+}
+
+function importDemoDraft(raw) {
+  if (!isDemo) return
+  const draft = validateDraft(raw)
+  let edition = state.editions.find((row) => row.source_url === draft.source_url)
+  if (!edition) {
+    edition = { id: Math.max(0, ...state.editions.map((row) => row.id)) + 1 }
+    state.editions.push(edition)
+  }
+  Object.assign(edition, { course_name: draft.course_name, edition_label: draft.edition_label, source_url: draft.source_url })
+  const largestId = Math.max(0, ...Object.values(state.itemLists).flat().map((item) => item.id), ...Object.values(demoItems).flat().map((item) => item.id))
+  state.itemLists[edition.id] = mergeDemoDraft(draft, edition.id, state.itemLists[edition.id] || copy(demoItems[edition.id] || []), largestId + 1)
+  state.itemStates[edition.id] = 'ready'
+  return edition.id
+}
+
+export function useBlog() {
+  return {
+    state, isDemo, loadEditions, loadItems, saveDemoStatuses, saveDemoSelection, importDemoDraft,
+    selectedRepositories: computed(() => state.repositories.filter((repo) => repo.selected)),
+  }
+}

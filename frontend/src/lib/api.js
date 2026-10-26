@@ -1,0 +1,59 @@
+export class ApiError extends Error {
+  constructor(code, status = 0) {
+    super(code)
+    this.code = code
+    this.status = status
+  }
+}
+
+const isId = (value) => Number.isSafeInteger(value) && value > 0
+const isText = (value) => typeof value === 'string' && value.trim().length > 0
+
+export function validateEditions(value) {
+  if (!Array.isArray(value) || !value.every((row) => row && isId(row.id)
+    && isText(row.course_name) && isText(row.edition_label) && isText(row.source_url))
+    || new Set(value.map((row) => row.id)).size !== value.length) {
+    throw new ApiError('invalid_response')
+  }
+  return [...value].sort((a, b) => a.id - b.id)
+}
+
+export function validateItems(value, editionId) {
+  if (!Array.isArray(value) || !value.every((row) => row && isId(row.id)
+    && row.edition_id === editionId && isText(row.title)
+    && ['lecture', 'homework', 'project'].includes(row.kind)
+    && ['not_started', 'in_progress', 'completed'].includes(row.status))
+    || new Set(value.map((row) => row.id)).size !== value.length) {
+    throw new ApiError('invalid_response')
+  }
+  // The server owns position/id ordering. Do not re-sort by id in the browser.
+  return value
+}
+
+export async function requestJson(path, { timeout = 10000, fetcher = fetch } = {}) {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeout)
+  try {
+    const response = await fetcher(path, {
+      signal: controller.signal,
+      headers: { Accept: 'application/json' },
+    })
+    if (!response.ok) throw new ApiError(response.status === 404 ? 'not_found' : 'request_failed', response.status)
+    const type = response.headers.get('content-type') || ''
+    if (!type.toLowerCase().includes('application/json')) throw new ApiError('invalid_response')
+    try {
+      return await response.json()
+    } catch (error) {
+      if (controller.signal.aborted) throw error
+      throw new ApiError('invalid_response')
+    }
+  } catch (error) {
+    if (error instanceof ApiError) throw error
+    throw new ApiError(controller.signal.aborted ? 'timeout' : 'network_error')
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+export const getEditions = async () => validateEditions(await requestJson('/api/course-editions'))
+export const getItems = async (id) => validateItems(await requestJson(`/api/course-editions/${id}/items`), id)
