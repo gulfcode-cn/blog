@@ -482,9 +482,9 @@
 
 ### FR-10 个人工作台视觉与导航（Personal Workspace UI and Navigation）
 
-**状态**：主要交互方向已确认，用户已授权开始实现；首页及内页框架、身份迁移、抽屉、终端与浮动窗口已在 `/preview` 提供交互预览；真实内容与后端尚未全部接入，视觉效果待用户反馈。此节替代旧原型的首页构图、单处玻璃与顶部主题按钮约束；不改变课程计算、认证、数据来源或正式后端接口范围。详细动作、建议参数及待确认项只在 [视觉与交互设计](frontend-interaction-design.md) 中维护。
+**状态**：主要交互方向已确认，用户已授权开始实现；首页及内页框架、身份迁移、抽屉、终端与浮动窗口已迁为 `/` 正式前端入口（栏目 `/project`、`/learning`、`/blog`、`/friend`，旧 `/preview` 链接自动跳转，旧公开设计移除）；真实内容与后端尚未全部接入，视觉效果待用户反馈。此节替代旧原型的首页构图、单处玻璃与顶部主题按钮约束；不改变课程计算、认证、数据来源或正式后端接口范围。详细动作、建议参数及待确认项只在 [视觉与交互设计](frontend-interaction-design.md) 中维护。
 
-> **Status**: Core interaction direction is confirmed and implementation is authorized. Homepage and inner-page shells, identity motion, drawer, terminal, and floating windows are available at `/preview`. Real content and backend integration remain incomplete; aesthetic feedback is pending. This supersedes the old homepage composition, single-glass restriction, and top theme-button placement without changing scoring, authentication, data sources, or backend scope. Maintain detailed motion, proposed parameters, and open decisions in the linked design.
+> **Status**: Core interaction direction is confirmed and implementation is authorized. Homepage and inner-page shells, identity motion, drawer, terminal, and floating windows now use `/` and `/project`, `/learning`, `/blog`, `/friend`; old `/preview` links redirect and the old public design is removed. Real content and backend integration remain incomplete; aesthetic feedback is pending. This supersedes the old homepage composition, single-glass restriction, and top theme-button placement without changing scoring, authentication, data sources, or backend scope. Maintain detailed motion, proposed parameters, and open decisions in the linked design.
 
 - **AC-10.1** 首页保留头像与环绕 `gulf code` 姓名的关系；进入内页时头像缩小平移到左上，姓名从环状展开并同步移到预定位置，过程中无瞬间替换或终点跳动。
 

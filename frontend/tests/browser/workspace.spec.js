@@ -1,9 +1,28 @@
 import { test, expect } from '@playwright/test'
 
+test('public routes use the workspace and old preview and course links redirect', async ({ page }) => {
+  for (const path of ['/', '/project', '/learning', '/blog', '/friend']) {
+    await page.goto(path)
+    await expect(page.locator('.workspace-home')).toBeVisible()
+    await expect(page.locator('.site-header, .site-explorer, .hero')).toHaveCount(0)
+    await page.reload()
+    await expect(page.locator('.workspace-home')).toBeVisible()
+  }
+  for (const [oldPath, current] of [
+    ['/preview', '/'], ['/preview/project', '/project'],
+    ['/preview/learning?course=1', '/learning?course=1'], ['/courses/1', '/learning?course=1'],
+  ]) {
+    await page.goto(oldPath)
+    await expect(page).toHaveURL(current)
+    await expect(page.locator('.workspace-home')).toBeVisible()
+  }
+  await expect(page.locator('.wk-course-detail')).toContainText('CS168')
+})
+
 test('workspace preview preserves the composition and existing content entry points', async ({ page }) => {
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
-  await page.goto('/preview')
+  await page.goto('/')
   await expect(page.getByRole('heading', { name: 'gulf code' })).toBeAttached()
   await expect(page.locator('.site-header')).toHaveCount(0)
   expect(await page.locator('.wk-avatar img').evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true)
@@ -13,7 +32,7 @@ test('workspace preview preserves the composition and existing content entry poi
   await page.locator('.wk-language').click()
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
   await page.getByRole('link', { name: 'learning', exact: true }).click()
-  await expect(page).toHaveURL('/preview/learning')
+  await expect(page).toHaveURL('/learning')
   await expect(page.locator('.site-header')).toHaveCount(0)
   await expect(page.locator('.wk-learning-list')).toBeVisible()
   await page.goBack()
@@ -23,7 +42,7 @@ test('workspace preview preserves the composition and existing content entry poi
 })
 
 test('workspace themes interpolate without geometry changes and reverse to the last choice', async ({ page }) => {
-  await page.goto('/preview')
+  await page.goto('/')
   const bodyColor = () => page.locator('.workspace-home').evaluate(el => getComputedStyle(el).backgroundColor)
   const start = await bodyColor()
   const identity = await page.locator('.wk-identity').boundingBox()
@@ -57,7 +76,7 @@ test('workspace themes interpolate without geometry changes and reverse to the l
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   // Existing pages share the preference, so their next toggle must also be correct.
-  await page.goto('/')
+  await page.goto('/studio')
   await page.locator('.theme-button').click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
 })
@@ -65,7 +84,7 @@ test('workspace themes interpolate without geometry changes and reverse to the l
 test('workspace theme restores before Vue and works without storage or motion', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('gulfcode-theme', 'dark'))
   await page.route('**/src/main.js*', route => route.abort())
-  await page.goto('/preview')
+  await page.goto('/')
   await expect(page.locator('html')).toHaveAttribute('data-workspace', '')
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)).toBe('rgb(16, 26, 29)')
@@ -87,7 +106,7 @@ test('workspace theme restores before Vue and works without storage or motion', 
 })
 
 test('workspace light and dark layouts fit narrow screens and avatar errors preserve the identity slot', async ({ page }, testInfo) => {
-  await page.goto('/preview')
+  await page.goto('/')
   for (const width of [320, 390, 768, 1440]) {
     await page.setViewportSize({ width, height: width > 800 ? 960 : 844 })
     for (const theme of ['light', 'dark']) {

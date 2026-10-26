@@ -4,11 +4,11 @@ test.use({ viewport: { width: 1440, height: 960 } })
 const windowFor = (page, id) => page.locator(`[data-window="${id}"]`)
 
 test('mail opens in place, drags, minimizes, restores and closes without navigation', async ({ page }) => {
-  await page.goto('/preview')
+  await page.goto('/')
   await page.getByRole('button', { name: 'mail', exact: true }).click()
   const mail = windowFor(page, 'mail')
   await expect(mail).toBeVisible()
-  await expect(page).toHaveURL('/preview')
+  await expect(page).toHaveURL('/')
   await expect(mail.locator('.wk-mail-address')).toHaveAttribute('href', 'mailto:hi@gulfcode.com')
   await expect(page.getByRole('link', { name: 'Bilibili · gulfcode' })).toHaveAttribute('href', 'https://space.bilibili.com/418181563')
   await page.waitForTimeout(350)
@@ -33,7 +33,7 @@ test('mail opens in place, drags, minimizes, restores and closes without navigat
 })
 
 test('README keeps scroll on minimize and switches projects within one window', async ({ page }) => {
-  await page.goto('/preview/project')
+  await page.goto('/project')
   const nodes = page.locator('.wk-timeline-node')
   await nodes.nth(1).click()
   const readme = windowFor(page, 'readme'), body = readme.locator('.wk-window-body')
@@ -59,9 +59,9 @@ test('README keeps scroll on minimize and switches projects within one window', 
 })
 
 test('learning course placeholder stays in the workspace and returns to the checklist', async ({ page }) => {
-  await page.goto('/preview/learning')
+  await page.goto('/learning')
   await page.getByRole('link', { name: 'CS168', exact: true }).click()
-  await expect(page).toHaveURL('/preview/learning?course=1')
+  await expect(page).toHaveURL('/learning?course=1')
   await expect(page.getByRole('heading', { name: 'CS168 · 内容待补充' })).toBeVisible()
   await expect(page.locator('.wk-section-nav')).toBeVisible()
   await page.locator('.wk-course-detail > a').click()
@@ -70,7 +70,7 @@ test('learning course placeholder stays in the workspace and returns to the chec
 })
 
 test('terminal preserves drafts, completes paths, handles errors and returns to Normal after cd', async ({ page }) => {
-  await page.goto('/preview')
+  await page.goto('/')
   await page.getByRole('button', { name: '进入 Command 模式', exact: true }).click()
   const input = page.getByRole('textbox', { name: '终端命令' })
   await expect(input).toBeFocused()
@@ -82,24 +82,24 @@ test('terminal preserves drafts, completes paths, handles errors and returns to 
   await expect(input).toHaveValue('hjkl')
   await input.fill('cd nowhere'); await input.press('Enter')
   await expect(page.locator('.wk-terminal-output')).toContainText('目录不存在')
-  await expect(page).toHaveURL('/preview')
+  await expect(page).toHaveURL('/')
   await input.fill('cd pro'); await input.press('Tab')
   await expect(input).toHaveValue('cd project')
   await input.press('Shift+Tab')
   await expect(windowFor(page, 'terminal')).toBeVisible()
   await expect(input).not.toBeFocused()
   await input.focus(); await input.press('Enter')
-  await expect(page).toHaveURL('/preview/project')
+  await expect(page).toHaveURL('/project')
   await expect(windowFor(page, 'terminal')).toHaveCount(0)
   await expect(page.getByRole('button', { name: '进入 Command 模式', exact: true })).toHaveAttribute('aria-pressed', 'false')
   await page.getByRole('button', { name: '进入 Command 模式', exact: true }).click()
   await input.fill('exit'); await input.press('Enter')
   await expect(windowFor(page, 'terminal')).toHaveCount(0)
-  await expect(page).toHaveURL('/preview/project')
+  await expect(page).toHaveURL('/project')
 })
 
 test('identity moves continuously, unfolds and keeps the same avatar across sections', async ({ page }) => {
-  await page.goto('/preview')
+  await page.goto('/')
   await page.waitForTimeout(150)
   const avatar = page.locator('.wk-shared-identity .wk-avatar-frame')
   await page.evaluate(() => { window.__identityImage = document.querySelector('.wk-shared-identity img') })
@@ -123,7 +123,7 @@ test('identity moves continuously, unfolds and keeps the same avatar across sect
 })
 
 test('sidebar slides as a drawer, hides controls and searches the current project list', async ({ page }) => {
-  await page.goto('/preview/project')
+  await page.goto('/project')
   const sidebar = page.locator('.wk-sidebar')
   await page.getByRole('searchbox', { name: '搜索 project' }).fill('cs168')
   await expect(page.locator('.wk-timeline-node')).toHaveCount(1)
@@ -142,7 +142,7 @@ test('sidebar slides as a drawer, hides controls and searches the current projec
 })
 
 test('home routes light up for hover and hjkl focus, and keyboard opens mail', async ({ page }) => {
-  await page.goto('/preview')
+  await page.goto('/')
   await page.locator('[data-entry="mail"]').hover()
   await expect(page.locator('[data-path="mail"]')).toHaveClass(/is-highlighted/)
   await page.locator('[data-entry="project"]').focus()
@@ -152,7 +152,7 @@ test('home routes light up for hover and hjkl focus, and keyboard opens mail', a
   await expect(page.locator('.wk-route-lines .is-highlighted')).toHaveCount(1)
   await page.keyboard.press('l'); await page.keyboard.press('l'); await page.keyboard.press('Enter')
   await expect(windowFor(page, 'mail')).toBeVisible()
-  await expect(page).toHaveURL('/preview')
+  await expect(page).toHaveURL('/')
 })
 
 test('inner pages and draggable windows fit mobile and remain accessible with reduced motion', async ({ page }, testInfo) => {
@@ -160,7 +160,7 @@ test('inner pages and draggable windows fit mobile and remain accessible with re
   for (const width of [320, 390, 768]) {
     await page.setViewportSize({ width, height: 844 })
     for (const section of ['project', 'learning', 'blog', 'friend']) {
-      await page.goto(`/preview/${section}`)
+      await page.goto(`/${section}`)
       await expect(page.locator('.wk-page-heading h2')).toHaveText(section)
       expect((await page.locator('.wk-content-surface').boundingBox()).width).toBeGreaterThan(180)
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
@@ -180,38 +180,38 @@ test('inner pages and draggable windows fit mobile and remain accessible with re
 
 
 test('Escape follows page history from inputs and preserves the terminal draft', async ({ page }) => {
-  await page.goto('/preview')
+  await page.goto('/')
   await page.locator('[data-entry="project"]').click()
   await page.locator('.wk-section-nav [data-section="learning"]').click()
   await page.getByRole('searchbox').focus()
   await page.keyboard.press('Escape')
-  await expect(page).toHaveURL('/preview/project')
+  await expect(page).toHaveURL('/project')
   await page.getByRole('button', { name: '进入 Command 模式', exact: true }).click()
   const input = page.getByRole('textbox', { name: '终端命令' })
   await input.fill('cd blo')
   await input.dispatchEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true })
-  await expect(page).toHaveURL('/preview/project')
+  await expect(page).toHaveURL('/project')
   await input.press('Escape')
-  await expect(page).toHaveURL('/preview')
+  await expect(page).toHaveURL('/')
   await expect(input).toHaveValue('cd blo')
   await expect(windowFor(page, 'terminal')).toBeVisible()
   await page.keyboard.press('Escape')
-  await expect(page).toHaveURL('/preview')
+  await expect(page).toHaveURL('/')
   await page.goForward()
-  await expect(page).toHaveURL('/preview/project')
+  await expect(page).toHaveURL('/project')
 })
 
 test('Escape on a directly opened section returns home without leaving the site', async ({ page }) => {
-  await page.goto('/preview/blog')
+  await page.goto('/blog')
   await expect(page.getByRole('button', { name: '进入 Command 模式', exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
-  await expect(page).toHaveURL('/preview')
+  await expect(page).toHaveURL('/')
   await page.keyboard.press('Escape')
-  await expect(page).toHaveURL('/preview')
+  await expect(page).toHaveURL('/')
 })
 
 test('terminal has a borderless prompt and a caret that tracks editing and scrolling', async ({ page }) => {
-  await page.goto('/preview')
+  await page.goto('/')
   await page.getByRole('button', { name: '进入 Command 模式', exact: true }).click()
   const input = page.getByRole('textbox', { name: '终端命令' })
   const caret = page.locator('.wk-command-caret')
@@ -249,7 +249,9 @@ test('terminal has a borderless prompt and a caret that tracks editing and scrol
 test('footer remains the same visible element throughout the return home', async ({ page }) => {
   for (const size of [{ width: 1440, height: 960 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(size)
-    await page.goto('/preview/project')
+    await page.goto('/project')
+    // The route component is lazy-loaded; document load can precede its mount.
+    await expect(page.locator('.wk-statusbar')).toBeVisible()
     await page.evaluate(() => {
       window.footerElement = document.querySelector('.wk-statusbar')
       window.footerSamples = []
@@ -270,7 +272,7 @@ test('footer remains the same visible element throughout the return home', async
 })
 
 test('sidebar contains course contents and the checklist has ordered vertical columns', async ({ page }) => {
-  await page.goto('/preview/learning')
+  await page.goto('/learning')
   const sidebar = page.locator('.wk-sidebar')
   await expect(sidebar.getByRole('link', { name: 'home', exact: true })).toHaveCount(0)
   await sidebar.getByRole('button', { name: /CS168/ }).click()
@@ -287,7 +289,7 @@ test('sidebar contains course contents and the checklist has ordered vertical co
 })
 
 test('timeline has dates, real repository buttons, temporary focus growth and independent zoom', async ({ page }) => {
-  await page.goto('/preview/project')
+  await page.goto('/project')
   await expect(page.locator('.wk-page-heading a')).toHaveCount(0)
   await expect(page.locator('.wk-timeline-node time')).toHaveCount(3)
   const node = page.locator('.wk-timeline-node').nth(1), dot = node.locator('.wk-node-dot')
@@ -321,7 +323,7 @@ test('timeline has dates, real repository buttons, temporary focus growth and in
 })
 
 test('Tab inserts a full candidate and cycles ambiguous directories', async ({ page }) => {
-  await page.goto('/preview')
+  await page.goto('/')
   await page.getByRole('button', { name: '进入 Command 模式', exact: true }).click()
   const input = page.getByRole('textbox', { name: '终端命令' })
   await input.fill('cd '); await input.press('Tab')
@@ -338,7 +340,7 @@ test('learning without homework omits the middle column and its directory entry'
     { id: 1, edition_id: 7, kind: 'lecture', title: 'Lecture', status: 'not_started' },
     { id: 2, edition_id: 7, kind: 'project', title: 'Project', status: 'not_started' },
   ] }))
-  await page.goto(`http://127.0.0.1:${process.env.PLAYWRIGHT_API_PORT || '5174'}/preview/learning`)
+  await page.goto(`http://127.0.0.1:${process.env.PLAYWRIGHT_API_PORT || '5174'}/learning`)
   await page.locator('.wk-sidebar').getByRole('button', { name: /Course without HW/ }).click()
   await expect(page.locator('.checklist .item-group')).toHaveCount(2)
   await expect(page.locator('.checklist [data-kind="homework"]')).toHaveCount(0)
@@ -347,7 +349,7 @@ test('learning without homework omits the middle column and its directory entry'
 
 test('timeline keyboard navigation reveals distant nodes without scaling the avatar', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/preview/project')
+  await page.goto('/project')
   await expect(page.locator('.wk-timeline-profile')).toBeVisible()
   await expect(page.getByRole('button', { name: /平移时间轴/ })).toHaveCount(0)
   const avatar = page.locator('.wk-timeline-profile img'), before = await avatar.boundingBox()

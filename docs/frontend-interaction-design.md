@@ -21,7 +21,7 @@
 | 主题参考 | [sharyap.com](https://www.sharyap.com/) 的整体颜色过渡；先前 Woodfish 圆形揭幕尝试不作为本方案默认效果 |
 | 工作节奏 | 先对齐设计，再分阶段编写和预览代码；每阶段留出用户审美反馈时间 |
 
-已删除的 `frontend-visual-direction.md` 不恢复，《学习年鉴》不作为参考。旧原型仍留在工作区，不表示新设计已经实现或旧视觉已经验收。
+已删除的 `frontend-visual-direction.md` 不恢复，《学习年鉴》不作为参考。旧公开原型已按用户要求移除，当前正式入口为 `/`；第 11–14 节保留历史阶段记录，路由以第 15 节为准。
 
 补充依据：用户提供的 Project README 草图 `屏幕截图 2026-10-25 195203.png`，已实际查看，原样副本见第 7.1 节。草图省略底部栏不表示删除底部栏；其中的布局示意与文字用于理解设计，交互以用户后续明确说明为准。
 
@@ -302,3 +302,12 @@ README 中明确标记样例，仓库 URL 未配置时不创建虚假链接；�
 本轮构建与 `npm test` 通过；目录/搜索新增 6 项与既有交互 17 项 Chromium 检查全部通过，共 23 项；覆盖鼠标/Enter 打开与恢复项目、文件夹键盘层级、未展开学习项搜索、日期/目录/README 搜索、API 错误重试与手机关闭后的焦点。截图已检查且无浏览器运行时错误；没有新增后端接口、依赖或持久写入。
 
 截图：[展开的类别文件夹](references/workspace-directory-folders.png)、[当前页搜索结果](references/workspace-content-search.png)、[搜索结果定位到学习项](references/workspace-search-selected.png)。
+
+
+## 15. 正式首页与旧版清理（2026-10-26）
+
+用户确认移除旧设计：新版工作台从 `/preview` 迁至 `/`，栏目使用 `/project`、`/learning`、`/blog`、`/friend`。首页与栏目继续共享同一组件，保持头像、底栏及窗口状态的连续性。旧 `/preview` 链接跳转到对应正式地址并保留查询参数，旧课程链接转到 Learning 内的详情占位。
+
+移除旧 HomeView、CourseView、SiteExplorer、ContributionCalendar 及独占侧栏样式；保留新页面复用的课程卡片、数据契约及 `/studio` 的本地编辑/导入功能。仓库勾选管理仍是独立样例，不管理 Project 的公开仓库快照。原旧页面专属测试随功能移除，课程编辑、导入、API 错误和主题持久化等有效测试迁移到当前入口；新增直接访问、刷新和旧链接跳转检查。
+
+`npm run build` 生成静态文件，`npm run dev` 启动开发服务，`npm run preview` 启动产物预览服务。具体命令与实际验证见前端 README。

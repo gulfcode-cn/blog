@@ -1,4 +1,4 @@
-// All study states, repository cards and contribution counts here are UI samples.
+// All study states and management repository choices here are UI samples.
 // They do not describe the owner's real progress or GitHub activity.
 export const demoEditions = [
   { id: 1, course_name: 'CS168', edition_label: 'Spring 2025', source_url: 'https://sp25.cs168.io/' },
@@ -20,17 +20,3 @@ export const demoRepositories = [
   { id: 2, name: 'learning-notes', description: { zh: '公开课笔记与实验记录。', en: 'Course notes and experiment records.' }, language: 'Markdown', color: '#536b94', tags: ['Markdown'], url: null, selected: true },
   { id: 3, name: 'tiny-experiments', description: null, language: 'Python', color: '#9a762d', tags: ['Learning'], url: null, selected: false },
 ]
-
-export function makeDemoCalendar(end = '2026-10-25') {
-  const endDate = new Date(`${end}T00:00:00Z`)
-  const startDate = new Date(endDate)
-  startDate.setUTCFullYear(startDate.getUTCFullYear() - 1)
-  startDate.setUTCDate(startDate.getUTCDate() + 1)
-  const days = []
-  for (let date = new Date(startDate), i = 0; date <= endDate; date.setUTCDate(date.getUTCDate() + 1), i++) {
-    const seed = (i * 37 + Math.floor(i / 7) * 11) % 29
-    const count = seed < 11 ? 0 : seed < 20 ? 1 + seed % 3 : seed < 26 ? 4 + seed % 4 : 9 + seed % 5
-    days.push({ date: date.toISOString().slice(0, 10), count })
-  }
-  return days
-}

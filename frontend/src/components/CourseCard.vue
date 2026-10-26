@@ -36,7 +36,7 @@ defineExpose({ reveal })
     <div class="course-main">
       <div class="course-summary">
         <div class="course-meta"><span>{{ course.edition_label }}</span></div>
-        <h3><RouterLink :to="detailTo || `/courses/${course.id}`">{{ course.course_name }}<AppIcon name="arrow" :size="18" /></RouterLink></h3>
+        <h3><RouterLink :to="detailTo || `/learning?course=${course.id}`">{{ course.course_name }}<AppIcon name="arrow" :size="18" /></RouterLink></h3>
         <div class="course-kinds"><span v-for="kind in kinds" :key="kind">{{ t(kind) }}</span></div>
       </div>
       <div class="course-aside">

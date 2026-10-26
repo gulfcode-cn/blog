@@ -4,7 +4,7 @@ test.use({ viewport: { width: 1440, height: 960 } })
 const apiOrigin = `http://127.0.0.1:${process.env.PLAYWRIGHT_API_PORT || '5174'}`
 
 test('project sidebar opens the chosen README with mouse or Enter and restores focus', async ({ page }) => {
-  await page.goto('/preview/project')
+  await page.goto('/project')
   const file = page.locator('.wk-sidebar').getByRole('button', { name: 'cs168', exact: true })
   const readme = page.locator('[data-window="readme"]')
   await file.click()
@@ -21,7 +21,7 @@ test('project sidebar opens the chosen README with mouse or Enter and restores f
 })
 
 test('learning categories are expandable folders containing actionable learning items', async ({ page }) => {
-  await page.goto('/preview/learning')
+  await page.goto('/learning')
   const sidebar = page.locator('.wk-sidebar')
   await sidebar.getByRole('button', { name: /CS168/ }).click()
   const folder = sidebar.getByRole('button', { name: '课程学习', exact: true })
@@ -48,7 +48,7 @@ test('learning categories are expandable folders containing actionable learning 
 })
 
 test('learning search finds collapsed checklist content and Enter opens the exact item', async ({ page }) => {
-  await page.goto('/preview/learning')
+  await page.goto('/learning')
   const search = page.getByRole('searchbox', { name: '搜索 learning' })
   await search.fill('ＬＡＹＥＲＳ')
   const results = page.locator('.wk-search-results')
@@ -68,7 +68,7 @@ test('learning search finds collapsed checklist content and Enter opens the exac
 })
 
 test('project search covers file names, dates and README content within the current page', async ({ page }) => {
-  await page.goto('/preview/project')
+  await page.goto('/project')
   const search = page.getByRole('searchbox', { name: '搜索 project' })
   const results = page.locator('.wk-search-results')
   await search.fill('transport')
@@ -96,7 +96,7 @@ test('checklist search reports incomplete API results and retries without fabric
   page.on('request', request => { if (request.url().includes('/api/')) requests.push(request.method()) })
   await page.route('**/api/course-editions', route => route.fulfill({ json: [{ id: 8, course_name: 'Search course', edition_label: '2026', source_url: 'https://example.org/course' }] }))
   await page.route('**/api/course-editions/8/items', route => route.fulfill(failing ? { status: 500, json: { error: 'internal_error' } } : { json: [{ id: 81, edition_id: 8, kind: 'lecture', title: 'Hidden routing lesson', status: 'not_started' }] }))
-  await page.goto(`${apiOrigin}/preview/learning`)
+  await page.goto(`${apiOrigin}/learning`)
   await page.getByRole('searchbox').fill('routing')
   const results = page.locator('.wk-search-results')
   await expect(results.getByRole('alert')).toContainText('结果不完整')
@@ -111,7 +111,7 @@ test('checklist search reports incomplete API results and retries without fabric
 
 test('mobile sidebar selection opens the README and returns focus to the drawer handle', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/preview/project')
+  await page.goto('/project')
   await page.getByRole('button', { name: '展开侧栏', exact: true }).click()
   await page.locator('.wk-sidebar').getByRole('button', { name: 'cs168', exact: true }).click()
   await expect(page.locator('.wk-readme h2')).toHaveText('cs168')

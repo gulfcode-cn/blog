@@ -102,6 +102,6 @@ async function confirm() {
       <p v-if="validation.error" class="notice notice-error" role="alert">{{ message(validation.error) }}</p>
       <div class="form-actions"><button class="button button-secondary" @click="cancel">{{ t('cancelImport') }}</button><button class="button button-primary" :disabled="!validation.value || busy" @click="confirm">{{ t('applyPreview') }}<AppIcon name="check" :size="16" /></button></div>
     </template>
-    <div v-else class="import-success" role="status"><span class="success-icon"><AppIcon name="check" :size="34" /></span><h2>{{ t('importSuccess') }}</h2><p>{{ draft.course_name }} · {{ draft.edition_label }}</p><p class="muted">{{ t('importSuccessNote') }}</p><div class="hero-actions"><RouterLink class="button button-primary" to="/#learning">{{ t('backHome') }}</RouterLink><button class="button button-secondary" @click="cancel">{{ t('importAnother') }}</button></div></div>
+    <div v-else class="import-success" role="status"><span class="success-icon"><AppIcon name="check" :size="34" /></span><h2>{{ t('importSuccess') }}</h2><p>{{ draft.course_name }} · {{ draft.edition_label }}</p><p class="muted">{{ t('importSuccessNote') }}</p><div class="hero-actions"><RouterLink class="button button-primary" to="/learning">{{ t('learning') }}</RouterLink><button class="button button-secondary" @click="cancel">{{ t('importAnother') }}</button></div></div>
   </section>
 </template>

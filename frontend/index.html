@@ -9,7 +9,7 @@
       let theme = 'light'
       try { if (localStorage.getItem('gulfcode-theme') === 'dark') theme = 'dark' } catch {}
       document.documentElement.dataset.theme = theme
-      const workspace = /^\/preview(?:\/(?:project|learning|blog|friend))?\/?$/.test(location.pathname)
+      const workspace = /^\/(?:preview(?:\/(?:project|learning|blog|friend))?|project|learning|blog|friend|courses\/[^/]+)?\/?$/.test(location.pathname)
       document.documentElement.toggleAttribute('data-workspace', workspace)
       document.querySelector('meta[name="theme-color"]').content = workspace
         ? (theme === 'dark' ? '#101a1d' : '#eaf0ef')

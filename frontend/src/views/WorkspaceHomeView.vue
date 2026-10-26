@@ -25,7 +25,7 @@ const section = computed(() => route.params.section || 'home')
 const isHome = computed(() => section.value === 'home')
 const sections = ['home', 'project', 'blog', 'learning', 'friend']
 const destinations = [{ name: 'project', icon: 'code' }, { name: 'blog', icon: 'file' }, { name: 'learning', icon: 'book' }, { name: 'mail', icon: 'mail' }]
-const pathFor = name => name === 'home' ? '/preview' : `/preview/${name}`
+const pathFor = name => name === 'home' ? '/' : `/${name}`
 const shell = ref(null), desktop = ref(null), homeAnchor = ref(null), composition = ref(null), welcome = ref(null), topNav = ref(null)
 const inputMethod = ref('mouse'), hovered = ref(''), focusedEntry = ref('')
 const highlighted = computed(() => inputMethod.value === 'keyboard' ? focusedEntry.value : hovered.value)
@@ -48,7 +48,7 @@ const activeWindows = computed(() => Object.entries(windows).filter(([, value]) 
 const { projects: matchingRepos, courses: matchingCourses, results: searchResults, searching, loading: searchLoading, incomplete: searchIncomplete, retry: retrySearch } = useWorkspaceSearch(section, query)
 async function chooseCourse(id, kind, itemId, focus = true) {
   if (section.value !== 'learning') return
-  if (route.query.course) await router.replace('/preview/learning')
+  if (route.query.course) await router.replace('/learning')
   await nextTick(); await content.value?.chooseCourse(id, kind, itemId, focus)
   if (focus && innerWidth < 761) sidebarOpen.value = false
 }
@@ -118,7 +118,7 @@ function keyboard(event) {
     const previous = router.options.history.state.back
     // Only use app history: a directly opened tab must not jump to an external site.
     if (typeof previous === 'string' && previous.startsWith('/') && !previous.startsWith('//')) router.back()
-    else if (route.fullPath !== '/preview') router.replace('/preview')
+    else if (route.fullPath !== '/') router.replace('/')
     return
   }
   if (target.matches?.('input, textarea, select, [contenteditable="true"]')) return
@@ -149,7 +149,7 @@ function treeKeyboard(event) {
 }
 function activateWindow(id) { if (windows[id]) windows[id].z = ++z }
 async function openWindow(id, event) {
-  if (id === 'readme' && section.value !== 'project') await router.push('/preview/project')
+  if (id === 'readme' && section.value !== 'project') await router.push('/project')
   if (!windows[id]) { returnFocus.set(id, event?.currentTarget || document.activeElement); windows[id] = { minimized: false, z: ++z, dock: null } }
   else { windows[id].minimized = false; activateWindow(id) }
   await nextTick()

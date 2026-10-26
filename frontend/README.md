@@ -1,6 +1,6 @@
 # gulfcode 博客前端
 
-> 新工作台交互预览已实现：从 `/preview` 进入 Project、Learning、Blog、Friend，体验身份迁移、抽屉与浮动窗口。Mail 在当前页打开；Bilibili 图标已连接本人主页。实际范围与截图见 [视觉与交互设计](../docs/frontend-interaction-design.md) 第 14 节。原 `/`、课程及管理原型仍保留，视觉效果等待用户反馈。
+> 新工作台已成为 `/` 首页。旧公开首页、全站搜索侧栏与演示贡献日历已移除；`/preview` 旧链接自动跳转，`/studio` 继续保留本地编辑与导入原型。实际交互范围见 [视觉与交互设计](../docs/frontend-interaction-design.md)。
 
 Vue 3 前端原型。展示名为 `gulfcode`，GitHub 账号已通过当前连接核实为 `gulfcode-cn`。前端核心目录在这里；Go 和 SQLite 仍位于项目的 `backend/`，本轮未实现或改动后端。
 
@@ -16,39 +16,41 @@ npm run dev
 
 打开终端打印的 `http://127.0.0.1:5173/`。该终端需要持续运行，按 `Ctrl+C` 停止。端口已占用时会明确报错，不会悄悄改端口。
 
+构建与启动服务是两步：`npm run build` 只生成 `dist/`，不会启动 5173。查看构建产物请运行：
+
+```sh
+npm run build
+npm run preview
+```
+
+打开终端打印的地址，默认 `http://127.0.0.1:4173/`，终端保持运行。`npm run dev` 则通常使用 5173 并实时更新源码。`npm run preview` 与旧 `/preview` 路由无关；前者是启动预览服务器的命令。修改源码后，产物预览需要重新构建。部署时由静态服务器提供 `dist/`，并将 `/project` 等前端路由回退到 `index.html`；本轮没有部署。
+
 本轮实际开发环境：Node.js 24.13.0、npm 11.6.2。Vite 8 需要 Node.js 20.19+ 或 22.12+；依赖版本固定并保存于 `package-lock.json`。
 
 ## 当前页面与交互
 
-- `/preview`：首页四入口、完整箭头路径光效、Bilibili 图标、环绕姓名、420ms 主题缓动、北京时间与输入方式提示。
-- `/preview/project`：当前项目目录、内容搜索、可拖动缩放的水面时间轴与 README 阅读窗口。侧栏项目点击或 Enter 会直接打开对应 README。项目使用已核实的三个公开仓库快照，显示创建日期和明确的仓库外链。头像缩小平移到左上，环绕姓名同步展开。
-- `/preview/learning`：课程版本与学习清单；`?course=id` 在新外壳内显示课程详情占位。沿用已有 mock/API 数据边界。侧栏按课程 → 类别文件夹 → 具体学习项展开，点击学习项会定位并高亮对应行；清单按 Lectures / Homework / Project 三列纵排，无作业时省略中列。
-- `/preview/blog`、`/preview/friend`：共用框架与真实空状态，等待文章和友链内容。
+- `/`：首页四入口、完整箭头路径光效、Bilibili 图标、环绕姓名、420ms 主题缓动、北京时间与输入方式提示。
+- `/project`：当前项目目录、内容搜索、可拖动缩放的水面时间轴与 README 阅读窗口。侧栏项目点击或 Enter 会直接打开对应 README。项目使用已核实的三个公开仓库快照，显示创建日期和明确的仓库外链。头像缩小平移到左上，环绕姓名同步展开。
+- `/learning`：课程版本与学习清单；`?course=id` 在新外壳内显示课程详情占位。沿用已有 mock/API 数据边界。侧栏按课程 → 类别文件夹 → 具体学习项展开，点击学习项会定位并高亮对应行；清单按 Lectures / Homework / Project 三列纵排，无作业时省略中列。
+- `/blog`、`/friend`：共用框架与真实空状态，等待文章和友链内容。
 - Mail、README、终端均可拖动、关闭及最小化到底栏。标题栏支持 Alt + 方向键移动；README 恢复阅读位置，终端最小化保留输入。窗口状态仅在本次页面会话中保留。
 - Mail 显示 `hi@gulfcode.com`，可复制或通过 `mailto:` 调起邮件应用；未验证邮箱收信。Bilibili 地址在 `src/config/site.js` 配置为 `https://space.bilibili.com/418181563`。
 - Normal/Command 叠卡切换，装饰终端支持 `cd`、`exit`、Tab 补全，成功导航后退出 Command。`hjkl` 空间选中、Enter 激活，输入时保留正常打字；Esc 返回上一页，无站内历史时回首页，首页无历史不跳走。终端无圆角输入框，使用跟随编辑位置的闪烁块状光标；Tab 直接填入完整候选，多匹配时连续 Tab 轮换，Shift+Tab 离开输入。
 
-- `/`：个人资料、课程列表与三类学习项、选中项目、可查询逐日贡献的演示日历。
-- `/courses/:id`：课程占位页；可直接访问、刷新。未知版本和未知页面有不存在提示。
+- `/preview`、`/preview/:section`：自动跳到对应的新地址，并保留查询参数。`/courses/:id` 跳到 `/learning?course=id`。未知页面仍显示 404。
 - `/studio/progress`：选择课程版本、修改学习状态、撤销或应用到本次预览。
-- `/studio/projects`：勾选展示仓库；允许全部取消，首页显示空状态。
+- `/studio/projects`：旧仓库勾选功能的独立管理样例；允许全部取消，不控制当前 Project 页面中的真实仓库快照。
 - `/studio/import`：JSON 文件选择/拖放、示例下载、可编辑预览、重复版本差异、取消与确认。
 - 界面支持中文/英文切换；语言与主题偏好保存到 `localStorage`，业务数据不存入其中。
 - 导航栏太阳表示当前浅色，点击切到深色并变成月亮；点击月亮切回浅色。覆盖首页、课程占位页、管理原型及错误页。
 
-**默认课程状态、旧首页项目卡片和贡献数量是样例；新版 Project 使用 2026-10-26 核实的公开仓库本地快照。** 管理修改保存在当前页面的内存中；站内跳转可以查看结果，刷新会恢复样例。没有登录、后台保存、GitHub 同步或上传接口。
+**默认课程状态和管理页仓库列表是样例；Project 使用 2026-10-26 核实的公开仓库本地快照。** 管理修改保存在当前页面的内存中；站内跳转可以查看结果，刷新会恢复样例。没有登录、后台保存、GitHub 同步或上传接口。
 
 总进度的权重与总体状态规则仍待确认，因此课程总体进度显示占位，不计算虚构的百分比。课程学习、HW、Project 各项状态可以独立查看和编辑。当前样例只覆盖少量交互，不是完整 CS168 清单。
 
-旧原型曾按用户早期反馈，以 Apple 官网呈现的简洁与科技质感为参考。前一版只用开放列表的方案被指出过于简化；当时的首页阶段改为居中大字号姓名、冷灰/炭黑背景、蓝色主要操作、轻阴影与圆角内容表面，加入少量线性图形。保留简短文案，不加入鸡汤标语。《学习年鉴》仍未采用；本轮具体效果等待用户预览反馈，不代表审美方案已验收。参考与取舍见 [调研记录](../docs/research.md#10-apple-视觉参考与本轮取舍2026-10-25)。
-
 主题首次访问默认浅色，不自动跟随系统；手动选择后站内跳转、刷新与再次访问均保留同一来源下的选择。当前实现使用 `gulfcode-theme` 保存 `light` / `dark`，在 Vue 加载前恢复，避免深色访问先闪白。存储被禁用时仍可切换，但刷新恢复浅色。按钮支持 Tab 聚焦、Enter/空格激活，中文与英文标签均说明当前主题及切换动作。切换主题不会丢失尚未应用的表单修改，也不会请求后端。
 
-早期手动切换采用约 520ms 的颜色缓动，页面背景、文字、边框、表单和贡献图同步过渡，不动画布局或尺寸。连续点击会从当前颜色反向过渡；首次访问与刷新直接恢复主题，不播放入场渐变。系统启用“减少动态效果”时缩短为近乎即时切换。此阶段先让用户在实际页面体验节奏，再按审美反馈调整；不把主观舒适度记为自动化验证结论。
-
-旧原型的毛玻璃只用于顶部固定导航（单处限制现已取消）：轻透底色配合背景模糊，滚动经过课程、项目时能看到后方内容的柔和层次。手机的两行导航属于同一连续表面；卡片、表单、按钮和底部操作栏保持不透明，确保一个视口只出现一处毛玻璃。不支持背景模糊、系统要求减少透明度或强制颜色时回退实色；正文与导航文字本身不模糊。该阶段先预览强度与可读性，再按用户反馈调整。
-
-工作区后来加入侧栏、局部搜索和约 620ms 的圆形主题揭幕尝试（不支持相关能力时使用颜色过渡），尚未完成该阶段的全部验证与记录。上述 520ms 描述属于早期阶段，不能覆盖工作区现状。新版 `/preview` 已采用整体调色，旧路由保留原有实现。
+当前公开页面使用约 420ms 的整体颜色缓动，保留减少动态效果支持。旧版视觉过程作为历史记录保存在设计文档，已经不再是公开首页。
 
 ## 对接 Go 只读接口
 
@@ -75,7 +77,7 @@ GET /api/course-editions/{id}/items
 
 字段遵循 [现有系统设计](../docs/design.md)。没有新增后端路由。列表成功时必须返回 JSON 数组，空列表为 `[]`；学习项必须属于请求的课程版本。接口模式中的错误会显示错误与重试入口，**不会回退为样例并假装读取成功**。请求默认 10 秒超时，属于当前前端实现设置，并非产品性能承诺。
 
-接口模式隐藏管理入口，直接打开管理页也只显示说明；GitHub 区域显示待接入状态，不向 GitHub 发请求。真实接口联调仍等待你完成 Go 读取功能。浏览器测试中的接口响应拦截仅验证前端处理行为，不代表 Go 或数据库接口已经通过验收。
+接口模式下直接打开管理页只显示只读说明；Project 继续使用本地仓库快照，不向 GitHub 发请求。真实接口联调仍等待你完成 Go 读取功能。浏览器测试中的接口响应拦截仅验证前端处理行为，不代表 Go 或数据库接口已经通过验收。
 
 ## 资料与代码位置
 
@@ -84,7 +86,7 @@ GET /api/course-editions/{id}/items
 | `src/config/site.js` | 展示名、GitHub 用户名、简介和头像路径 |
 | `public/avatar.png` | 当前 GitHub 公开头像的本地副本；可自行替换 |
 | `src/views/` | 首页、课程占位、管理页与不存在页面 |
-| `src/components/` | 课程卡片、贡献日历、导入预览等 |
+| `src/components/` | 课程卡片、时间轴、浮动窗口、目录搜索和导入预览等 |
 | `src/composables/useBlog.js` | 样例状态与读取接口之间的边界 |
 | `src/lib/api.js` | 两个只读接口的调用、超时和响应检查 |
 | `src/composables/useLanguage.js` | 中英文界面文案 |
@@ -126,6 +128,9 @@ GET /api/course-editions/{id}/items
 
 ## 构建与检查
 
+当前路由迁移验证（2026-10-26）：`npm test`、`npm run build` 通过；移除旧设计专属用例、迁移保留功能并新增正式路由兼容检查后，**37 项 Chromium 端到端测试全部通过**。另启动 `npm run preview -- --port 4173 --strictPort`，实际验证 dist 中五个公开路由及刷新、旧链接带查询参数跳转、桌面/手机布局，无浏览器运行时错误。下方 44 项及更早结果为迁移前的历史记录，不是当前用例总数。
+
+
 ```sh
 cd ~/blog_project/frontend
 npm test
@@ -141,7 +146,7 @@ npm run test:e2e
 
 测试默认自行启动 5173 和 5174 两个临时 Vite 服务，结束后清理。已有预览占用端口时，使用 `PLAYWRIGHT_PORT=5183 PLAYWRIGHT_API_PORT=5184` 隔离测试，无需停止原服务。测试仅为本机回环地址补充代理绕过设置，不改变全局代理。部分 Linux 环境还需要 Playwright 提示的系统库。
 
-本次 Codex 会话将浏览器下载到了临时目录，因此复用该下载的检查命令是：
+早期 Codex 会话曾将浏览器下载到临时目录。只有该目录仍存在且需要复用时，才使用下面的覆盖；正常安装后直接运行 `npm run test:e2e`：
 
 ```sh
 PLAYWRIGHT_BROWSERS_PATH=/tmp/blog-playwright npm run test:e2e
@@ -167,6 +172,14 @@ PLAYWRIGHT_BROWSERS_PATH=/tmp/blog-playwright npm run test:e2e
 
 目录与内容搜索修正（2026-10-26，最新）：新增 `useWorkspaceSearch.js` 与结果列表，共享侧栏和正文匹配范围。搜索涵盖未展开学习项及当前项目的日期/README/目录名；使用已有只读接口，不请求新搜索 API。新增 6 项目录与搜索用例、17 项既有交互用例全部通过（23 项）。已查看桌面目录、搜索、选中行和手机布局，无浏览器运行时错误。未重跑全部旧页面检查；本轮 `npm run build` 与 `npm test` 均通过。
 
+端到端回归修复（2026-10-26，当前验证结果）：已复现并修复旧 `/` 侧栏的 Tab 焦点逸出。`SiteExplorer` 在首尾循环 Tab / Shift+Tab，每次按键重新读取可见、可用的控件，适配搜索结果变化；Esc 关闭和焦点恢复保持原行为。原用例增加反向遍历，新增搜索有结果、无结果及清空后的首尾循环检查。全量运行还发现底栏采样可能早于懒加载路由挂载，现等待底栏可见再保存引用，保留全程同一元素、位置稳定和可见性断言。最终全部 **44 项 Chromium 用例通过**，`npm test`、`npm run build` 通过；上述历史侧栏失败已解决。没有新增依赖或改动后端，其他浏览器和真实 Go 联调仍未验证。
+
+本轮全量复现命令（WSL，`frontend/`；使用默认安装的 Chromium）：
+
+```sh
+PLAYWRIGHT_PORT=5183 PLAYWRIGHT_API_PORT=5184 npm run test:e2e
+```
+
 ```sh
 PLAYWRIGHT_PORT=5183 PLAYWRIGHT_API_PORT=5184 FONTCONFIG_FILE=/tmp/blog-qa-fonts/fonts.conf PLAYWRIGHT_BROWSERS_PATH=/tmp/blog-playwright npm run test:e2e -- tests/browser/workspace-directory-search.spec.js tests/browser/workspace-interactions.spec.js
 ```
@@ -177,7 +190,7 @@ PLAYWRIGHT_PORT=5183 PLAYWRIGHT_API_PORT=5184 FONTCONFIG_FILE=/tmp/blog-qa-fonts
 PLAYWRIGHT_PORT=5183 PLAYWRIGHT_API_PORT=5184 FONTCONFIG_FILE=/tmp/blog-qa-fonts/fonts.conf PLAYWRIGHT_BROWSERS_PATH=/tmp/blog-playwright npm run test:e2e -- --grep 'workspace|homepage, course route|API mode uses agreed reads|API failures can retry'
 ```
 
-在已安装依赖的 WSL 工程中运行 `npm run dev`，打开 `http://127.0.0.1:5173/preview`；终端需持续运行。若默认端口被占用，可运行 `npm run dev -- --port 5175` 并打开对应地址。此次检查用的临时服务在结束时停止，没有部署。
+在已安装依赖的 WSL 工程中运行 `npm run dev`，打开 `http://127.0.0.1:5173/`；终端需持续运行。若默认端口被占用，可运行 `npm run dev -- --port 5175` 并打开对应地址。此次检查用的临时服务在结束时停止，没有部署。
 
 复现新首页浏览器检查（项目根目录下已有临时浏览器缓存的本次 WSL 环境）：
 

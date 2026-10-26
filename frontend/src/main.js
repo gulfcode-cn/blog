@@ -1,17 +1,15 @@
 import { createApp, nextTick } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import App from './App.vue'
-import HomeView from './views/HomeView.vue'
-import CourseView from './views/CourseView.vue'
 import NotFoundView from './views/NotFoundView.vue'
 import './style.css'
 
 const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/preview/:section(project|learning|blog|friend)?', component: () => import('./views/WorkspaceHomeView.vue'), meta: { workspace: true } },
-    { path: '/', component: HomeView },
-    { path: '/courses/:id', component: CourseView },
+    { path: '/:section(project|learning|blog|friend)?', component: () => import('./views/WorkspaceHomeView.vue'), meta: { workspace: true } },
+    { path: '/preview/:section(project|learning|blog|friend)?', redirect: to => ({ path: to.params.section ? `/${to.params.section}` : '/', query: to.query, hash: to.hash }) },
+    { path: '/courses/:id', redirect: to => ({ path: '/learning', query: { ...to.query, course: to.params.id } }) },
     { path: '/studio/:tab(progress|projects|import)?', component: () => import('./views/StudioView.vue') },
     { path: '/:pathMatch(.*)*', component: NotFoundView },
   ],

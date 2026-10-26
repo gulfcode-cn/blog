@@ -28,8 +28,8 @@ watch(() => props.section, section => { if (section === 'learning') loadEditions
     </template>
     <template v-else-if="section === 'learning'">
       <ContentState v-if="state.editionsState !== 'ready'" :state="state.editionsState === 'idle' ? 'loading' : state.editionsState" :error="state.editionsError" @retry="loadEditions(true)" />
-      <div v-else-if="route.query.course" class="wk-course-detail"><RouterLink class="wk-action" to="/preview/learning">← {{ t('learning') }}</RouterLink><ContentState :title="detail ? `${detail.course_name} · ${t('contentSoon')}` : t('pageMissing')" :note="locale === 'zh' ? '返回学习页可查看课程清单。' : 'Return to learning to see the course checklist.'" /></div>
-      <div v-else-if="courses.length" class="wk-learning-list"><CourseCard v-for="(course, index) in courses" :key="course.id" :ref="el => el ? cards.set(course.id, el) : cards.delete(course.id)" :course="course" :index="index" :detail-to="`/preview/learning?course=${course.id}`" /></div>
+      <div v-else-if="route.query.course" class="wk-course-detail"><RouterLink class="wk-action" to="/learning">← {{ t('learning') }}</RouterLink><ContentState :title="detail ? `${detail.course_name} · ${t('contentSoon')}` : t('pageMissing')" :note="locale === 'zh' ? '返回学习页可查看课程清单。' : 'Return to learning to see the course checklist.'" /></div>
+      <div v-else-if="courses.length" class="wk-learning-list"><CourseCard v-for="(course, index) in courses" :key="course.id" :ref="el => el ? cards.set(course.id, el) : cards.delete(course.id)" :course="course" :index="index" :detail-to="`/learning?course=${course.id}`" /></div>
       <ContentState v-else-if="searchLoading" state="loading" />
       <ContentState v-else-if="searchIncomplete" :title="t('loadError')" />
       <ContentState v-else :title="query ? t('searchEmpty') : t('noCourses')" :note="query ? t('searchEmptyHint') : t('noCoursesNote')" />
