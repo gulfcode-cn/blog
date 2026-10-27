@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
+import WorkspaceContributions from './WorkspaceContributions.vue'
 import ProjectTimeline from './ProjectTimeline.vue'
 import { useBlog } from '../composables/useBlog.js'
 import { useLanguage } from '../composables/useLanguage.js'
@@ -8,6 +9,7 @@ import CourseCard from './CourseCard.vue'
 import ContentState from './ContentState.vue'
 
 const props = defineProps({ section: String, query: String, projects: Array, courses: Array, searchLoading: Boolean, searchIncomplete: Boolean })
+const contributions = ref(null)
 const timeline = ref(null), cards = new Map()
 async function chooseCourse(id, kind, itemId, focus) { await nextTick(); await cards.get(id)?.reveal(kind, itemId, focus) }
 defineExpose({ chooseCourse, chooseProject: id => timeline.value?.focusProject(id) })
@@ -22,9 +24,10 @@ watch(() => props.section, section => { if (section === 'learning') loadEditions
   <div class="wk-inner-content">
     <div class="wk-page-heading"><div><span class="wk-page-path">~/{{ section }}</span><h2>{{ section }}</h2></div><span v-if="isDemo && section === 'learning'" class="wk-sample">{{ t('demoShort') }}</span></div>
     <template v-if="section === 'project'">
-      <ProjectTimeline v-if="projects.length" ref="timeline" :projects="projects" @readme="(repo, event) => emit('readme', repo, event)" />
+      <ProjectTimeline v-if="projects.length" ref="timeline" :projects="projects" @ripple="contributions?.ripple($event)" @readme="(repo, event) => emit('readme', repo, event)" />
       <ContentState v-else :title="query ? t('searchEmpty') : t('noProjects')" :note="query ? t('searchEmptyHint') : t('noProjectsNote')" icon="folder" />
-
+      <WorkspaceContributions ref="contributions" />
+      <p v-if="projects.length" class="wk-project-hint">{{ locale === 'zh' ? '拖动水面 · 滚轮缩放 · 选择节点阅读' : 'Drag the water · Scroll to zoom · Select a node to read' }}</p>
     </template>
     <template v-else-if="section === 'learning'">
       <ContentState v-if="state.editionsState !== 'ready'" :state="state.editionsState === 'idle' ? 'loading' : state.editionsState" :error="state.editionsError" @retry="loadEditions(true)" />

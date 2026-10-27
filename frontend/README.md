@@ -1,6 +1,6 @@
 # gulfcode 博客前端
 
-> 新工作台已成为 `/` 首页。旧公开首页、全站搜索侧栏与演示贡献日历已移除；`/preview` 旧链接自动跳转，`/studio` 继续保留本地编辑与导入原型。实际交互范围见 [视觉与交互设计](../docs/frontend-interaction-design.md)。
+> 新工作台已成为 `/` 首页。旧公开首页与全站搜索侧栏已移除；`/preview` 旧链接自动跳转，`/studio` 继续保留本地编辑与导入原型。实际交互范围见 [视觉与交互设计](../docs/frontend-interaction-design.md)。
 
 Vue 3 前端原型。展示名为 `gulfcode`，GitHub 账号已通过当前连接核实为 `gulfcode-cn`。前端核心目录在这里；Go 和 SQLite 仍位于项目的 `backend/`，本轮未实现或改动后端。
 
@@ -34,6 +34,8 @@ npm run preview
 - `/learning`：课程版本与学习清单；`?course=id` 在新外壳内显示课程详情占位。沿用已有 mock/API 数据边界。侧栏按课程 → 类别文件夹 → 具体学习项展开，点击学习项会定位并高亮对应行；清单按 Lectures / Homework / Project 三列纵排，无作业时省略中列。
 - `/blog`、`/friend`：共用框架与真实空状态，等待文章和友链内容。
 - About、Mail、README、终端均可拖动、关闭及最小化到底栏。标题栏支持 Alt + 方向键移动；README 恢复阅读位置，终端最小化保留输入。窗口状态仅在本次页面会话中保留。
+- Project 水面下方新增最近一年贡献图，独立于时间轴拖动/缩放，节点点击带来短暂水下光圈；格子位置固定。hover / 点击 / 键盘可查询日期和次数，方向键或 hjkl 移动，Home / End 到首尾，小屏局部横向滚动。
+- 贡献图在 mock 模式为明确标注的合成视觉样例；api 模式仅显示未同步与 GitHub 入口。没有接入真实贡献、每日同步或额外 API。预览日期按 UTC 计算，真实快照日期边界仍待后端契约验证。
 - 首页四个主入口为 Project / Blog / Learning / Friend，下方 Mail / About me 打开窗口。首页头像打开 About，内页头像回首页；轨道支持连续加减速、暂停与点击坠入。About 固定资料头，仅详细介绍滚动，隐藏词揭开后会话内保持显示。
 - Mail 显示 `hi@gulfcode.com`，可复制或通过 `mailto:` 调起邮件应用；未验证邮箱收信。Bilibili 地址在 `src/config/site.js` 配置为 `https://space.bilibili.com/418181563`。
 - Normal/Command 叠卡切换，装饰终端支持 `cd`、`exit`、Tab 补全，成功导航后退出 Command。`hjkl` 空间选中、Enter 激活，输入时保留正常打字；Esc 返回上一页，无站内历史时回首页，首页无历史不跳走。终端无圆角输入框，使用跟随编辑位置的闪烁块状光标；Tab 直接填入完整候选，多匹配时连续 Tab 轮换，Shift+Tab 离开输入。
@@ -203,3 +205,5 @@ FONTCONFIG_FILE=/tmp/blog-qa-fonts/fonts.conf PLAYWRIGHT_BROWSERS_PATH=/tmp/blog
 新界面由 `src/views/WorkspaceHomeView.vue`、`WorkspaceIdentity.vue`、`WorkspaceContent.vue`、`WorkspaceWindow.vue`、`WorkspaceDirectory.vue`、`ProjectTimeline.vue`、`TerminalCommandLine.vue`、`WorkspaceReadme.vue` 及 `workspace.css` / `workspace-interactions.css` 组成，通过路由元数据隔离旧外壳。主题沿用现有偏好存储，但使用 `toggleSoftTheme()`，不调用圆形截图揭幕。临时字体/浏览器路径不是项目依赖；其他环境按上面的安装与测试说明配置。
 
 `npm run build` 生成 `dist/`；`npm run preview` 可以本地检查构建产物。生产部署仍待后续设计：静态服务需要为页面路由回退到 `index.html`，并将 `/api/` 单独交给 Go，避免把 HTML 当作接口结果。当前没有执行部署。
+
+本轮新增验证（2026-10-27）：`npm test` 与构建通过；完整 Chromium 回归 44/45 通过，修正一项贡献图测试的自动滚动观察条件后，贡献图 4 项专项通过（其余 41 项此前已通过）。覆盖 About 固定头部、滚动与最小化、轨道交互、头像返家、贡献图键盘、独立缩放、波纹、手机溢出与 API 无快照状态。截图位于 `test-results/profile-*.png`、`test-results/contributions-*.png`，为不提交的本地产物。
