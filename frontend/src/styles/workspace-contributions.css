@@ -31,3 +31,11 @@
 }
 @media (prefers-reduced-motion: reduce) { .wk-contributions * { transition-duration: .01ms; } }
 @media (forced-colors: active) { .wk-contribution-day { border: 1px solid ButtonText; } }
+
+/* Teleport escapes the graph's scroll clipping and backdrop-filter containing block. */
+.wk-contribution-tooltip { position: fixed; z-index: 1000; pointer-events: none; display: grid; gap: 5px; width: max-content; max-width: min(280px, calc(100vw - 16px)); padding: 11px 14px; border: 1px solid var(--wk-window-line); border-radius: 10px; background-color: var(--wk-page); color: var(--wk-ink); box-shadow: 0 6px 24px var(--wk-shadow); font-size: 12px; line-height: 1.5; font-variant-numeric: tabular-nums; transition: background-color 420ms ease, color 420ms ease, border-color 420ms ease; }
+.wk-contribution-tooltip strong { font-weight: 500; }
+.wk-contribution-tooltip span { color: var(--wk-muted); }
+.wk-contribution-tip-enter-active, .wk-contribution-tip-leave-active { transition: opacity 120ms ease; }
+.wk-contribution-tip-enter-from, .wk-contribution-tip-leave-to { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .wk-contribution-tooltip { transition-duration: .01ms; } }
