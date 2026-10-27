@@ -334,9 +334,9 @@
 
 #### 需求描述（Description）
 
-首页展示配置账号的贡献日历，优先使用 GitHub 官方 GraphQL；真实数据阶段每天获取一次存数据库，访客仅查询数据库。账号、时间范围、认证与统计口径需做小规模验证；若官方方案不能满足已确认要求，再讨论替代。
+Project 页面水面时间轴下方展示配置账号的贡献日历（按 2026-10-27 新草图迁移），优先使用 GitHub 官方 GraphQL；真实数据阶段每天获取一次存数据库，访客仅查询数据库。账号、时间范围、认证与统计口径需做小规模验证；若官方方案不能满足已确认要求，再讨论替代。
 
-> Prefer official GitHub GraphQL for the configured contribution calendar. Fetch daily into a database and serve visitors from it only. Validate account, dates, authentication, and counting. Discuss alternatives only if the preferred source cannot meet approved requirements.
+> Display the configured contribution calendar below the Project timeline, following the 2026-10-27 design update. Prefer official GitHub GraphQL. Fetch daily into a database and serve visitors from it only. Validate account, dates, authentication, and counting. Discuss alternatives only if the preferred source cannot meet approved requirements.
 
 “实时”指每日更新一次，不要求页面内刷新；时区、执行时间和失败补跑策略待设计。此规则不延迟管理员保存的课程进度。
 
@@ -514,7 +514,7 @@
 
 > - **AC-10.7** Mail opens an in-page contact window with provisional `hi@gulfcode.com`, a mail-app link, and address copying. Mail, README, and terminal windows support dragging, closing, minimizing to the bottom bar, and restoration, with keyboard movement. README retains scroll; minimizing the terminal retains its input and Command state, while closing returns to Normal. No real desktop-system logic is introduced.
 
-- **AC-10.8** 首页 Project、Blog、Learning、Mail 悬停或键盘选中时，从头像起的完整对应箭头路径发光，保持克制。中央玻璃区底部使用 Bilibili 图标，链接本人主页 `https://space.bilibili.com/418181563`，替换 personal space 字样。
+- **AC-10.8** 首页 Project、Blog、Learning、Friend 悬停或键盘选中时，从头像起的完整对应箭头路径发光，保持克制。中央玻璃区底部使用 Bilibili 图标，链接本人主页 `https://space.bilibili.com/418181563`，替换 personal space 字样。
 
 > - **AC-10.8** Hovering or keyboard-selecting a homepage destination lights its full arrow path from the avatar with restrained feedback. Replace personal space at the bottom of the central glass panel with a Bilibili icon linking to the owner's profile at `https://space.bilibili.com/418181563`.
 
@@ -835,3 +835,15 @@ M0 验收 FR-1 至 FR-5、FR-8、FR-9、FR-10 的展示与交互原型，以及�
 | v0.5.3（窗口交互 / window interactions） | 2026-10-26 | 新增 AC-10.7/10.8：Mail 原地弹窗、共享窗口拖动/最小化/关闭、首页路径光效与本人 Bilibili 链接；更新交互预览状态，保留真实内容和后端边界。<br>Add in-page Mail, shared window controls, full-path glow and the owner’s Bilibili link; record preview status without claiming content/backend completion. | 用户确认，AI 实现预览 / Owner confirmed, AI implemented preview |
 | v0.5.4（体验修正 / interaction feedback） | 2026-10-26 | 新增 AC-10.9–12：Esc、真实命令行补全、稳定底栏、局部目录、三列清单、半透明窗口、项目时间/仓库入口与可缩放水面时间轴；删除左右移动按钮。<br>Add Escape, terminal completion, persistent bar, local contents, checklist columns, translucent windows, dated repository links and a zoomable water timeline; remove pan buttons. | 用户反馈，AI 实现 / Owner feedback, AI implementation |
 | v0.5.5（目录与搜索 / contents and search） | 2026-10-26 | 新增 AC-10.13：项目侧栏激活 README、类别文件夹与学习项定位、当前页内容搜索和错误重试；保留原只读接口。<br>Add sidebar README activation, category folders, item location, current-section content search and retry, preserving existing read-only APIs. | 用户反馈，AI 实现 / Owner feedback, AI implementation |
+
+### 2026-10-27 设计补充：身份与 About / Profile and About
+
+已确认：首页四个页面入口为 Project / Blog / Learning / Friend，下方 Mail / About me 打开窗口；首页头像打开 About，内页头像平滑返回首页。弧线与圆点异速旋转，头像悬停加速，圆点悬停暂停并显示邮件图标，点击坠入头像并打开 Mail，随后淡回轨道；键盘等价，减少动态效果时静态可用。About 仅详细介绍区滚动，可拖动、关闭和最小化；隐藏词揭开后本次会话保持显示。
+
+> Confirmed: four main page links plus secondary Mail / About windows. The home avatar opens About; inner avatars return home smoothly. Independent orbit speeds, gradual acceleration, pause-on-focus and Mail plunge/return have keyboard equivalents and reduced-motion fallbacks. About scrolls only its details, supports shared window controls, and retains revealed text during the session.
+
+### 2026-10-27 设计补充：水下贡献图 / Underwater contributions
+
+已确认：最近一年，悬停、点击或键盘查看日期和贡献数；不参与时间轴拖动和缩放。节点下沉回弹的波纹只带来轻微光照变化，格子及命中位置固定。操作提示放在图表下方。此轮为明确标记的前端视觉样例，api 模式无快照时显示占位和 GitHub 入口，FR-4 的每日同步及数据库能力不视为已完成。
+
+> Confirmed: show the last year with inspectable dates and counts, independent of timeline pan/zoom. Node ripples affect light only, keeping cells and hit targets fixed. Place interaction hints below the graph. This phase provides labeled frontend samples and an honest no-snapshot state in API mode; FR-4 daily sync and persistence remain unimplemented.

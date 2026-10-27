@@ -1,6 +1,8 @@
 <script setup>
 defineProps({ name: { type: String, default: 'arrow' }, size: { type: [Number, String], default: 20 } })
 const paths = {
+  about: 'M15 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM6 20v-2a6 6 0 0 1 12 0v2M3 9V4h4m10 0h4v5M3 15v5h4m10 0h4v-5',
+  friends: 'M10 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM20 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM2 20v-2a5 5 0 0 1 10 0v2m0 0v-2a5 5 0 0 1 10 0v2',
   bilibili: 'm7 2 3 3m7-3-3 3M5 5h14a2 2 0 0 1 2 2v12H3V7a2 2 0 0 1 2-2Zm2 5v3m10-3v3m-8 3 3 1 3-1M6 19v2m12-2v2',
   minus: 'M5 12h14',
   terminal: 'm4 6 6 6-6 6m9 0h7',

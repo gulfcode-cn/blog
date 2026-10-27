@@ -4,7 +4,7 @@ import { site } from '../config/site.js'
 import { useLanguage } from '../composables/useLanguage.js'
 
 const props = defineProps({ projects: Array })
-const emit = defineEmits(['readme'])
+const emit = defineEmits(['readme', 'ripple'])
 const { locale } = useLanguage()
 const ui = (zh, en) => locale.value === 'zh' ? zh : en
 const viewport = ref(null), width = ref(600), zoom = ref(1), pan = ref(0), vertical = ref(0)
@@ -60,6 +60,8 @@ function press(repo, index, event) {
     ball.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(14px)', offset: .2 }, { transform: 'translateY(-9px)', offset: .55 }, { transform: 'translateY(3px)', offset: .78 }, { transform: 'translateY(0)' }], { duration: 620, easing: 'ease-out' })
     pulses.value = [...pulses.value, { x: pointX(index), time: phase.value }].slice(-4)
   }
+  const box = event.currentTarget.getBoundingClientRect()
+  emit('ripple', box.x + box.width / 2)
   emit('readme', repo, event)
 }
 async function focusProject(id) {
@@ -110,6 +112,5 @@ defineExpose({ focusProject })
         </button>
       </div>
     </div>
-    <p class="wk-timeline-bottom">{{ ui('拖动水面 · 滚轮缩放 · 选择节点阅读', 'Drag the water · Scroll to zoom · Select a node to read') }}</p>
   </section>
 </template>
