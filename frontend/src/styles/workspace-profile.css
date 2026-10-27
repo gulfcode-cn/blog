@@ -1,0 +1,48 @@
+/* Keep the same identity element mounted through route transitions. */
+.wk-shared-identity .wk-avatar-frame { pointer-events: auto; cursor: pointer; color: var(--wk-ink); }
+.wk-shared-identity .wk-avatar-frame:hover { border-color: var(--wk-accent); }
+.wk-satellite-plane { position: absolute; inset: 0; width: 280px; height: 280px; transform: scale(var(--identity-scale)); transform-origin: top left; transition: opacity 300ms; }
+.is-compact .wk-satellite-plane { opacity: 0; pointer-events: none; }
+.wk-satellite { position: absolute; left: 256px; top: 122px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: auto; background: transparent; color: var(--wk-accent); }
+.is-compact .wk-satellite { pointer-events: none; }
+.wk-satellite-core { display: grid; place-items: center; width: 6px; height: 6px; border-radius: 50%; background: var(--wk-brand); transition: width 220ms, height 220ms, background-color 420ms, box-shadow 220ms; }
+.wk-satellite-core svg { opacity: 0; transform: scale(.4); transition: opacity 180ms, transform 220ms; }
+.wk-satellite.is-engaged .wk-satellite-core { width: 34px; height: 34px; background: var(--wk-mode); box-shadow: 0 0 0 1px var(--wk-line), 0 0 18px var(--wk-focus-halo); }
+.wk-satellite.is-engaged .wk-satellite-core svg { opacity: 1; transform: scale(1); }
+.wk-secondary-entries { display: flex; justify-content: center; gap: 18px; margin-top: 22px; }
+.wk-secondary-entries button { display: inline-flex; align-items: center; gap: 9px; min-height: 40px; padding: 8px 14px; border: 1px solid transparent; border-radius: 12px; color: var(--wk-muted); font-size: 12px; transition: var(--wk-colors); }
+.wk-secondary-entries button:hover, .wk-secondary-entries button:focus-visible { color: var(--wk-accent); border-color: var(--wk-line); background-color: var(--wk-panel); }
+.wk-secondary-entries svg { color: var(--wk-accent); }
+.wk-window[data-window="about"] .wk-window-body { overflow: hidden; display: flex; }
+.wk-about { display: flex; flex-direction: column; min-height: 0; width: 100%; }
+.wk-about-profile { flex-shrink: 0; display: flex; gap: 25px; align-items: center; padding: 30px 34px; border-bottom: 1px solid var(--wk-line); }
+.wk-about-avatar { flex-shrink: 0; display: grid; place-items: center; width: 100px; height: 100px; border: 1px solid var(--wk-line); border-radius: 50%; overflow: hidden; background: var(--wk-mode); font-size: 34px; color: var(--wk-accent); }
+.wk-about-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.wk-about-eyebrow { color: var(--wk-muted); font: 10px ui-monospace, monospace; letter-spacing: .12em; }
+.wk-about-profile h2 { font-size: clamp(25px, 3vw, 36px); line-height: 1.3; font-weight: 500; letter-spacing: -.04em; margin: 5px 0 8px; }
+.wk-about-profile h2 span, .wk-about-email { color: var(--wk-accent); }
+.wk-about-profile p { font-size: 12px; line-height: 1.7; }
+.wk-about-subtitle { color: var(--wk-muted); max-width: 360px; }
+.wk-about-details { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--wk-muted) transparent; padding: 28px 36px; font-size: 14px; line-height: 1.9; }
+.wk-about-details:focus-visible { outline: 1px solid var(--wk-focus); outline-offset: -3px; }
+.wk-about-details section + section { margin-top: 30px; }
+.wk-about-details h3 { color: var(--wk-muted); font: 11px ui-monospace, monospace; letter-spacing: .12em; margin: 0 0 14px; }
+.wk-about-details p + p { margin-top: 12px; }
+.wk-about-field { padding-left: 12px; border-left: 2px solid var(--wk-brand); font-size: 18px; }
+.wk-about-details ul { padding-left: 18px; }
+.wk-about-email { text-decoration: underline; text-underline-offset: 5px; }
+.wk-about-draft { color: var(--wk-muted); font-size: 10px; margin-top: 36px; }
+.wk-spoiler { display: inline; padding: 0 5px; border: 0; border-radius: 3px; background: #172426; line-height: inherit; vertical-align: baseline; }
+.wk-spoiler span { opacity: 0; transition: opacity 300ms; }
+.wk-spoiler.is-revealed { background: transparent; color: var(--wk-accent); }
+.wk-spoiler.is-revealed span { opacity: 1; }
+@media (max-width: 520px) {
+  .wk-about-profile { padding: 20px 18px; gap: 14px; }
+  .wk-about-avatar { width: 64px; height: 64px; }
+  .wk-about-details { padding: 22px; }
+  .wk-about-subtitle { font-size: 11px !important; }
+  .wk-secondary-entries { gap: 8px; margin-top: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .workspace-home :is(.wk-satellite-plane, .wk-satellite-core, .wk-satellite-core svg, .wk-spoiler span) { transition-duration: .01ms; }
+}

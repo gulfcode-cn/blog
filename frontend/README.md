@@ -33,7 +33,8 @@ npm run preview
 - `/project`：当前项目目录、内容搜索、可拖动缩放的水面时间轴与 README 阅读窗口。侧栏项目点击或 Enter 会直接打开对应 README。项目使用已核实的三个公开仓库快照，显示创建日期和明确的仓库外链。头像缩小平移到左上，环绕姓名同步展开。
 - `/learning`：课程版本与学习清单；`?course=id` 在新外壳内显示课程详情占位。沿用已有 mock/API 数据边界。侧栏按课程 → 类别文件夹 → 具体学习项展开，点击学习项会定位并高亮对应行；清单按 Lectures / Homework / Project 三列纵排，无作业时省略中列。
 - `/blog`、`/friend`：共用框架与真实空状态，等待文章和友链内容。
-- Mail、README、终端均可拖动、关闭及最小化到底栏。标题栏支持 Alt + 方向键移动；README 恢复阅读位置，终端最小化保留输入。窗口状态仅在本次页面会话中保留。
+- About、Mail、README、终端均可拖动、关闭及最小化到底栏。标题栏支持 Alt + 方向键移动；README 恢复阅读位置，终端最小化保留输入。窗口状态仅在本次页面会话中保留。
+- 首页四个主入口为 Project / Blog / Learning / Friend，下方 Mail / About me 打开窗口。首页头像打开 About，内页头像回首页；轨道支持连续加减速、暂停与点击坠入。About 固定资料头，仅详细介绍滚动，隐藏词揭开后会话内保持显示。
 - Mail 显示 `hi@gulfcode.com`，可复制或通过 `mailto:` 调起邮件应用；未验证邮箱收信。Bilibili 地址在 `src/config/site.js` 配置为 `https://space.bilibili.com/418181563`。
 - Normal/Command 叠卡切换，装饰终端支持 `cd`、`exit`、Tab 补全，成功导航后退出 Command。`hjkl` 空间选中、Enter 激活，输入时保留正常打字；Esc 返回上一页，无站内历史时回首页，首页无历史不跳走。终端无圆角输入框，使用跟随编辑位置的闪烁块状光标；Tab 直接填入完整候选，多匹配时连续 Tab 轮换，Shift+Tab 离开输入。
 
