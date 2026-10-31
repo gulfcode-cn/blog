@@ -4,13 +4,15 @@
 > 用途：让 VS Code / WSL2 中的 Codex 接续当前开发；本文件实际位于项目根目录。
 > 旧对话的实验结果依然按“用户报告”记录；本轮已访问 WSL 仓库，实现前端并执行检查。区分两类证据，不重做已经完成的学习任务。
 
-## 2026-10-31 当前阶段：课程列表数据库读取已跑通，下一步接 HTTP
+## 2026-10-31 当前阶段：课程列表真实接口已接通，下一步建立学习项表
 
 - 用户已在 Network 观察到 `/learning` 文档请求、304 状态和 HTML 响应；已讲解页面请求与数据请求、mock 模式、Vite 开发服务/代理/构建的区别。用户表示理解，不据此记为已独立完成 API 排错。
 - 用户新增 `backend/main.go`、`go.mod`、`go.sum`，实现 `readCourseEditions()`；首稿 SQL 表名/列名有误，并在 Query 失败后调用 nil rows 的 Err，已复现 panic 并讲解原因，由用户自行修正。
 - 本次实际执行 `cd backend && go run .` 成功，输出 `[{ID:1 CourseName:CS168 EditionLabel:Spring 2025 SourceURL:https://sp25.cs168.io/}]`。源码已包含正确查询、Query/Scan/遍历错误检查、db/rows 关闭和非 nil 空切片初始化。未改数据库；未实际测试空表或故障注入，不把正常读取通过当作全部边界通过。
-- 当前 main 仅打印列表；正式 HTTP 接口、JSON 字段标签和真实前端联调尚未实现。下一小任务由用户添加 `handleCourseEditions`，注册 `GET /api/course-editions`：成功返回 200 JSON 数组，字段按约定映射；查询失败记录日志并返回 500 JSON 错误。先直连 Go 验证，再切换前端 API 模式。
-- 本轮只审查、运行现有代码和更新交接文档，未代写核心后端。`backend/`、`experiments/` 仍是用户未跟踪文件，本次文档提交不包含这些目录及数据库。下文第 4 节的读取任务现已完成正常路径，后续从第 5 节接口继续。
+- 用户已实现 JSON 字段标签、`handleCourseEditions` 和 HTTP 启动；读取失败返回 500 通用 JSON 错误并记录内部日志。期间已讲解函数注册/回调、监听主机端口与 URL 路径的区别；Codex 按用户要求仅补充处理函数注释。
+- 用户报告课程列表联调成功；本次独立请求 Vite 的 `http://127.0.0.1:5173/api/course-editions` 得到 200、application/json 和真实 CS168 数组，检查 Vite 提供的模块确认 `VITE_DATA_SOURCE=api`。此前变量拼成 SOURSE 导致 mock，后端未运行导致代理 502，已排除。本次未自动操作浏览器验证画面，未测试空表/故障响应，不能扩大验证结论。
+- 本次只读核实数据库仍只有 `course_editions`，没有 `learning_items`。下一小任务由用户按 docs/design.md 第 3 节在 `backend/schema.sql` 起草学习项建表语句，理解 edition_id 外键、kind/status 检查约束及 position 排序；先审查草稿，再执行建表和少量开发样例。随后实现 `GET /api/course-editions/{id}/items`，不一次代写数据库和处理函数。
+- `backend/`、`experiments/` 仍是用户未跟踪文件，本次文档提交不包含这些目录及数据库。下文第 4 节读取任务和第 5 节课程列表接口已完成正常路径；第二个学习项接口未完成。
 
 ## 2026-10-28 历史阶段：课程列表的前后端协作教学
 
