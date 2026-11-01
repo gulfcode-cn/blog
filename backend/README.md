@@ -1,0 +1,76 @@
+# Go 后端：课程与学习清单
+
+使用 `net/http`、`database/sql`、`modernc.org/sqlite` 和 `encoding/json/v2`，目前仅提供只读接口。数据是开发样例，尚无管理写入、认证、导入接口或进度计算。
+
+## 启动和检查
+
+在 WSL 中从本目录运行（数据库路径相对于当前工作目录）：
+
+```sh
+cd ~/blog_project/backend
+go run .
+```
+
+多个 `.go` 文件属于同一个 `package main`，需要 `go run .`，不要只运行 `go run main.go`。修改 Go 文件后需停止并重启进程。服务监听 `127.0.0.1:8080`，只读打开 `data/blog.db`，不会自动建表、迁移或插入样例。
+
+```sh
+go test ./...
+go vet ./...
+curl -i http://127.0.0.1:8080/api/course-editions
+curl -i http://127.0.0.1:8080/api/course-editions/1/items
+```
+
+前端在另一个 WSL 终端运行：
+
+```sh
+cd ~/blog_project/frontend
+VITE_DATA_SOURCE=api npm run dev
+```
+
+打开 `/learning` 并展开课程清单。浏览器请求 `5173/api/...`，Vite 将其代理到 Go 的 8080；两个服务需要同时运行。
+
+## 文件职责
+
+| 文件 | 职责 |
+| --- | --- |
+| `main.go` | 打开并检查数据库、启动 HTTP 服务 |
+| `models.go` | 课程和学习项结构体、JSON 字段映射 |
+| `store.go` | 参数化 SQL、结果读取、排序 |
+| `handlers.go` | 注册路由、解析路径 ID、选择 HTTP 状态码 |
+| `response.go` | 共用 JSON 响应输出 |
+| `handlers_test.go` | 临时数据库上的接口和迁移回归测试 |
+
+`application` 只保存共享的 `*sql.DB` 连接池。处理函数和读取函数都是它的方法，通过接收者 `app` 使用数据库；没有引入新的框架或跨包分层。
+
+## 表结构、开发样例和迁移
+
+数据库列使用 `learning_items.course_edition_id`；Go 字段为 `CourseEditionID`，JSON 保留前端约定的 `edition_id`。`position` 决定显示顺序，相同时按 `id` 排序。
+
+- `schema.sql`：为**空数据库**创建两张表，先课程版本、后学习项；不是升级已有库的脚本。
+- `seed.example.sql`：在新建结构中先插入 CS168 样例课程，再插入三条明确标记的开发学习项；不是可重复执行的导入器。
+- `migrations/001_rename_course_edition_id.sql`：仅为仍有 `edition_id` 列的旧库执行一次，保留数据重命名该列。已迁移的库不要重复执行。
+- 数据库文件和 SQLite 日志不提交 Git；结构和样例脚本提交 Git，以便重建。
+
+**当前工作区的 `data/blog.db` 已完成迁移并有三条样例，不要重新执行建表或样例脚本。** 可先查询：
+
+```sh
+sqlite3 -header -column data/blog.db 'SELECT id, course_edition_id, kind, title, status, position FROM learning_items ORDER BY position, id;'
+```
+
+如需验证全新初始化，在临时目录创建另一个数据库，不覆盖当前数据：
+
+```sh
+demo_dir=$(mktemp -d)
+sqlite3 -bail "$demo_dir/blog.db" < schema.sql
+sqlite3 -bail "$demo_dir/blog.db" < seed.example.sql
+sqlite3 -header -column "$demo_dir/blog.db" 'SELECT * FROM learning_items;'
+```
+
+脚本中的 `PRAGMA foreign_keys = ON` 只对执行它的连接生效；将来添加 Go 写接口时，需要为每个实际写连接配置并验证外键，不能依赖之前 CLI 开过开关。
+
+## 读取接口
+
+- `GET /api/course-editions`：200 JSON 数组，无课程时为 `[]`。
+- `GET /api/course-editions/{id}/items`：200 JSON 数组；ID 非法为 400，课程不存在为 404，已存在课程没有学习项为 200 `[]`，数据库故障为 500 通用 JSON 错误。内部错误细节只写服务端日志。
+
+完整字段约定见 [设计文档](../docs/design.md)。后端不回退模拟数据。

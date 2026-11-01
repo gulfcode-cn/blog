@@ -1,0 +1,33 @@
+package main
+
+import (
+	"database/sql"
+	"fmt"
+	"log"
+	"net/http"
+
+	_ "modernc.org/sqlite"
+)
+
+// main 只负责启动程序；从 backend 目录执行 go run .。
+func main() {
+	if err := run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run() error {
+	// sql.DB 是可共享的连接池，整个服务复用它，不必每次请求重新打开。
+	db, err := sql.Open("sqlite", "file:data/blog.db?mode=ro")
+	if err != nil {
+		return fmt.Errorf("open database: %w", err)
+	}
+	defer db.Close()
+	if err := db.Ping(); err != nil {
+		return fmt.Errorf("connect to database: %w", err)
+	}
+
+	app := application{db: db}
+	log.Println("listening on http://127.0.0.1:8080/api/course-editions")
+	return http.ListenAndServe("127.0.0.1:8080", app.routes())
+}

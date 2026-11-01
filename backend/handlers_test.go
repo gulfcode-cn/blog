@@ -1,0 +1,159 @@
+package main
+
+import (
+	"database/sql"
+	"encoding/json/v2"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func testApplication(t *testing.T) *application {
+	t.Helper()
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 测试只用一个连接，使测试脚本中的 PRAGMA 对后续写入保持生效。
+	db.SetMaxOpenConns(1)
+	t.Cleanup(func() { db.Close() })
+	for _, file := range []string{"schema.sql", "seed.example.sql"} {
+		script, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(string(script)); err != nil {
+			t.Fatalf("%s: %v", file, err)
+		}
+	}
+	return &application{db: db}
+}
+
+func getResponse(t *testing.T, app *application, path string, status int) *httptest.ResponseRecorder {
+	t.Helper()
+	w := httptest.NewRecorder()
+	app.routes().ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+	if w.Code != status || w.Header().Get("Content-Type") != "application/json" {
+		t.Fatalf("%s: status=%d type=%q body=%s", path, w.Code, w.Header().Get("Content-Type"), w.Body.String())
+	}
+	return w
+}
+
+func TestCourseItemsFilterOrderAndJSONContract(t *testing.T) {
+	app := testApplication(t)
+	_, err := app.db.Exec(`
+		INSERT INTO course_editions VALUES (2,'Other course','Test','https://example.com/other');
+		INSERT INTO learning_items VALUES (4,2,'lecture','Other course item','not_started',0);
+		INSERT INTO learning_items VALUES (5,1,'lecture','Earlier item','not_started',0);
+		INSERT INTO learning_items VALUES (6,1,'lecture','Tied item','not_started',1);`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := getResponse(t, app, "/api/course-editions/1/items", http.StatusOK)
+	var items []CourseItem
+	if err := json.Unmarshal(w.Body.Bytes(), &items); err != nil {
+		t.Fatal(err)
+	}
+	wantIDs := []int{5, 1, 6, 2, 3}
+	if len(items) != len(wantIDs) {
+		t.Fatalf("items: %+v", items)
+	}
+	for i, item := range items {
+		if item.ID != wantIDs[i] || item.CourseEditionID != 1 {
+			t.Fatalf("wrong filtering/order: %+v", items)
+		}
+	}
+	if strings.Contains(w.Body.String(), `"course_edition_id"`) || !strings.Contains(w.Body.String(), `"edition_id":1`) {
+		t.Fatalf("JSON contract changed: %s", w.Body.String())
+	}
+	// 同一处理函数必须从每次请求读取 ID，不能固定读取课程 1。
+	w = getResponse(t, app, "/api/course-editions/2/items", http.StatusOK)
+	if err := json.Unmarshal(w.Body.Bytes(), &items); err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || items[0].ID != 4 || items[0].CourseEditionID != 2 {
+		t.Fatalf("wrong course 2 response: %s", w.Body.String())
+	}
+}
+
+func TestCourseItemErrorResponses(t *testing.T) {
+	app := testApplication(t)
+	for _, tc := range []struct {
+		id   string
+		code int
+		body string
+	}{
+		{"abc", 400, `{"error":"invalid_edition_id"}`},
+		{"0", 400, `{"error":"invalid_edition_id"}`},
+		{"-1", 400, `{"error":"invalid_edition_id"}`},
+		{"999999999999999999999999", 400, `{"error":"invalid_edition_id"}`},
+		{"999", 404, `{"error":"course_edition_not_found"}`},
+	} {
+		t.Run(tc.id, func(t *testing.T) {
+			w := getResponse(t, app, "/api/course-editions/"+tc.id+"/items", tc.code)
+			if w.Body.String() != tc.body {
+				t.Fatalf("unexpected body: %s", w.Body.String())
+			}
+		})
+	}
+	if err := app.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/api/course-editions", "/api/course-editions/1/items"} {
+		w := getResponse(t, app, path, http.StatusInternalServerError)
+		if w.Body.String() != `{"error":"internal_error"}` {
+			t.Fatalf("internal error exposed: %s", w.Body.String())
+		}
+	}
+}
+
+func TestExistingEmptyCourseAndEmptyCourseList(t *testing.T) {
+	app := testApplication(t)
+	if _, err := app.db.Exec("DELETE FROM learning_items"); err != nil {
+		t.Fatal(err)
+	}
+	w := getResponse(t, app, "/api/course-editions/1/items", http.StatusOK)
+	if w.Body.String() != "[]" {
+		t.Fatalf("empty list must be []: %s", w.Body.String())
+	}
+	w = getResponse(t, app, "/api/course-editions", http.StatusOK)
+	var courses []CourseEdition
+	if err := json.Unmarshal(w.Body.Bytes(), &courses); err != nil || len(courses) != 1 || courses[0].CourseName != "CS168" {
+		t.Fatalf("course regression: %s; err=%v", w.Body.String(), err)
+	}
+	if _, err := app.db.Exec("DELETE FROM course_editions"); err != nil {
+		t.Fatal(err)
+	}
+	w = getResponse(t, app, "/api/course-editions", http.StatusOK)
+	if w.Body.String() != "[]" {
+		t.Fatalf("empty courses must be []: %s", w.Body.String())
+	}
+}
+
+func TestRenameMigrationPreservesDataAndForeignKey(t *testing.T) {
+	app := testApplication(t)
+	// 将临时库恢复为用户原来的列名，随后执行真实迁移脚本。
+	if _, err := app.db.Exec("ALTER TABLE learning_items RENAME COLUMN course_edition_id TO edition_id"); err != nil {
+		t.Fatal(err)
+	}
+	script, err := os.ReadFile("migrations/001_rename_course_edition_id.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.db.Exec(string(script)); err != nil {
+		t.Fatal(err)
+	}
+	items, err := app.readCourseItems(1)
+	if err != nil || len(items) != 3 || items[1].Title != "开发样例 Homework 1" || items[1].Status != "in_progress" {
+		t.Fatalf("migration changed data: %+v; err=%v", items, err)
+	}
+	if _, err := app.db.Exec("INSERT INTO learning_items (course_edition_id,kind,title,status) VALUES (999,'lecture','Invalid parent','not_started')"); err == nil {
+		t.Fatal("foreign key no longer enforced")
+	}
+	if _, err := app.db.Exec("DELETE FROM course_editions WHERE id=1"); err == nil {
+		t.Fatal("parent with learning items was deleted")
+	}
+}

@@ -4,7 +4,20 @@
 > 用途：让 VS Code / WSL2 中的 Codex 接续当前开发；本文件实际位于项目根目录。
 > 旧对话的实验结果依然按“用户报告”记录；本轮已访问 WSL 仓库，实现前端并执行检查。区分两类证据，不重做已经完成的学习任务。
 
-## 2026-11-01 当前阶段：学习项表和三条开发样例已建立
+## 2026-11-01 当前阶段：字段迁移、动态学习项接口和同包拆分已完成
+
+- 用户要求修正 edition_id/course_edition_id 混用、补课程建表 SQL，并询问动态路由、重复代码优化及文件拆分。以用户已写的四个函数为基础完成本轮修改；核心后端长期仍由用户主写，本轮直接修改不等于已独立掌握这些新概念。
+- 分支 `feat/course-items-api` 承载本轮完整改动，不合并、不推送。后端源码、模块依赖、schema/seed、迁移脚本、测试和说明首次纳入 Git；`backend/.gitignore` 排除数据库及日志，experiments/ 不纳入本轮提交。
+- 修改前源码及数据库备份位于 `/tmp/blog-course-items-before-yy3k97wz`（临时本地备份，不在 Git 中）。对实际 blog.db 在事务内执行保留数据的列重命名，逐值对比全部课程及学习项、执行 foreign_key_check/integrity_check 并重连验证：原有课程和三条学习项完整保留，外键列现在为 `course_edition_id`。
+- `schema.sql` 现在包含两张表，seed 先建样例课程再插入学习项，均供新数据库初始化；既有库仅执行一次对应迁移，不能重复导入 seed。迁移脚本为 `backend/migrations/001_rename_course_edition_id.sql`，已在临时库测试。
+- Go 字段 `CourseEditionID` 通过 `json:"edition_id"` 保持现有前端约定。修正用户 SQL 中 CHECK 误用、position 拼写及 SQL 中直接写 Go 变量名的问题，采用 `WHERE course_edition_id = ?` 单独传参，按 position,id 排序。
+- 路由使用 `GET /api/course-editions/{id}/items`，处理函数从 `r.PathValue("id")` 取得字符串并转换、检查正整数。区分 400 非法 ID、404 课程不存在、200 空数组及 500 通用错误，内部错误仅记录日志。
+- 同一 package main 按 main/models/store/handlers/response 文件拆分，使用 application 保存一次打开的 sql.DB 连接池，通过方法接收者复用；writeJSON 提取共用响应代码。没有引入框架、ORM 或多层跨包结构。启动目录为 backend，使用 `go run .`，数据库改为相对路径 data/blog.db 且仍为只读。
+- 实际验证：`go test ./...`、`go vet ./...`、构建通过。测试涵盖不同课程筛选、排序号并列、JSON 字段兼容、空课程列表/空学习清单、非法 ID/不存在课程/数据库关闭、迁移保留数据及外键拒绝错误写入。测试只写临时数据库。
+- 临时启动新编译的 Go 服务，使用实际 blog.db 请求两个接口均为 200；学习项返回三条记录，通过现有前端 validateEditions/validateItems 校验；实际 HTTP 非法 ID 为 400、不存在课程为 404。测试服务结束后已关闭。本轮未启动 Vite 或浏览器验收展开后的画面，也未重跑无改动的前端 E2E。
+- 下一步先带用户阅读 handlers.go 的路径参数、store.go 的参数化筛选和 application 方法接收者；用户在两个终端重启 Go 和 API 模式前端，检查展开课程的真实请求及三列清单。不要自动推进管理写入、进度算法或认证。
+
+## 2026-11-01 历史阶段：学习项表和三条开发样例已建立
 
 - 用户已完成 `backend/schema.sql` 中的 `learning_items` 定义并执行建表，完成 `backend/seed.example.sql` 中的三条 INSERT。已在内存数据库验证表约束和样例脚本；正式数据库此前只有课程 1，学习项为空。
 - 本轮用户授权执行样例导入。Codex 开启当前写连接的外键检查，在事务内确认学习项表仍为空，执行用户脚本，验证三条数据和 `foreign_key_check` 后提交；重新建立只读连接确认已持久化。三条记录均属于 edition_id=1：Lecture 1/not_started/position=1，Homework 1/in_progress/2，Project 1/completed/3；标题均带“开发样例”。没有重复插入、改列名或代写 Go 核心逻辑。

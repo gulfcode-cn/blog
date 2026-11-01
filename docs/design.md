@@ -1,13 +1,13 @@
 # 个人博客最小系统设计：公开课学习清单
 
-> 版本：v0.2.1；日期：2026-10-28。
+> 版本：v0.2.2；日期：2026-11-01。
 > 用途：第一个真实功能切片的设计与编码任务；当前目标是本地只读展示。
 > 本文件位于 WSL 项目的 docs/design.md；本次更新记录前端原型、主题与真实后端的边界。
 > 依据：用户已确认决定、requirements-v0.5.md 及实际仓库。未实现的后端设计不记为完成。
 
 > 最新视觉进度（2026-10-26）：新工作台内页、身份迁移、抽屉、键盘导航和 Mail / README / 终端窗口已提供预览，详见 [视觉与交互设计](frontend-interaction-design.md) 第 14 节及前端 README 的验证记录。真实内容与后端仍按原边界推进，视觉效果待用户反馈；下文早期视觉实现为历史记录。
 
-> 2026-10-28 核对：前端初版已合入 master；课程列表默认读本地 mock，真实 Go 课程接口仍待开发者实现。当前源码链路与学习任务见根目录 [handoff.md](../handoff.md) 最新进度。下文接口为双方已约定的目标，不表示后端已经完成。
+> 2026-11-01：课程列表已通过真实 Go/Vite 联调；学习项查询与接口已在用户初稿上修正并拆分文件，数据库外键列已迁移为 course_edition_id，JSON 仍使用 edition_id。检查证据与学习进度见 [handoff.md](../handoff.md)，启动、初始化和迁移说明见 [后端 README](../backend/README.md)。前端仍默认 mock，需要以 API 模式启动；管理写入等后续功能尚未完成。
 
 ## 1. 第一个交付目标
 
@@ -81,7 +81,7 @@ blog_project/
 | 字段 | 含义与约束 |
 | --- | --- |
 | id | INTEGER PRIMARY KEY |
-| edition_id | INTEGER NOT NULL；引用 course_editions.id |
+| course_edition_id | INTEGER NOT NULL；引用 course_editions.id；JSON 字段保留 edition_id |
 | kind | TEXT NOT NULL；仅 lecture、homework、project |
 | title | TEXT NOT NULL；原始任务名称 |
 | status | TEXT NOT NULL；仅 not_started、in_progress、completed；初始化样例以外的首次导入默认 not_started |
@@ -89,7 +89,9 @@ blog_project/
 
 status 对应已确认的 0/0.5/1 分值；当前不冗余保存总百分比。lecture 在本切片表示课程学习项，后续章节容器与 Project 子阶段不应和它们的计分叶子项重复计分。
 
-edition_id 建立外键，删除版本时先拒绝存在学习项的删除，不默认级联删除进度。实施时要在每个实际用于写入的 SQLite 连接上开启并验证外键；仅写 REFERENCES 不足以保证约束生效。[SQLite 外键说明](https://www.sqlite.org/foreignkeys.html)
+course_edition_id 建立外键，删除版本时先拒绝存在学习项的删除，不默认级联删除进度。实施时要在每个实际用于写入的 SQLite 连接上开启并验证外键；仅写 REFERENCES 不足以保证约束生效。[SQLite 外键说明](https://www.sqlite.org/foreignkeys.html)
+
+现有数据库通过 `ALTER TABLE learning_items RENAME COLUMN edition_id TO course_edition_id` 保留记录迁移；新数据库使用完整 `backend/schema.sql`。Go 的 `CourseEditionID` 使用 `json:"edition_id"` 标签，数据库改名不改变现有前端接口契约。
 
 ## 4. 给前后端共同使用的最小接口约定
 
@@ -147,11 +149,11 @@ edition_id 建立外键，删除版本时先拒绝存在学习项的删除，不
 
 ## 6. 实现顺序与当前编码任务
 
-1. 已只读确认 backend/data/blog.db 存在 course_editions 表及 CS168 Spring 2025 样例；尚无保存的 schema.sql，重建脚本与约束行为未验证。
-2. 当前由开发者实现 readCourseEditions() ([]CourseEdition, error)，再接版本列表接口。与 QueryRow 读取一行不同，这里需要遍历查询结果并检查读取错误。[Go 查询说明](https://go.dev/doc/database/querying)
-3. 建立 learning_items 及外键，用少量开发样例实现按版本读取清单的接口。
-4. Vue 原型及只读接口调用已实现；Go 接口就绪后切换数据模式，完成真实联调。浏览器拦截响应的测试不替代联调。
-5. 再收口总进度规则，开发进度计算、维护与导入等后续功能。
+1. 已建立两张表及三条开发学习项，完整 schema/seed 可用于空数据库重建；已有数据库已保留数据迁移外键列名。
+2. 开发者完成课程列表与学习项初稿；本次按授权修正查询、动态路由并拆分为同包文件，复用连接池与 JSON 响应。多行查询仍分别保留具体 Scan，方便阅读。[Go 查询说明](https://go.dev/doc/database/querying)
+3. 两个只读接口均已实现；课程不存在、空清单、非法参数和内部错误的验证证据见 handoff.md。临时数据库测试不替代真实浏览器验收。
+4. 当前学习任务是理解路径参数 → 参数化 SQL → JSON 映射，并在 API 模式展开清单核对结果；不因本轮直接修正就记为开发者已独立掌握。
+5. 后续再收口总进度规则，开发进度计算、维护与导入等功能。
 
 已存在的表样例输入：
 - course_name：CS168
