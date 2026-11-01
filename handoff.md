@@ -1,10 +1,19 @@
 # 个人博客开发交接
 
-> 更新时间：2026-10-31。
+> 更新时间：2026-11-01。
 > 用途：让 VS Code / WSL2 中的 Codex 接续当前开发；本文件实际位于项目根目录。
 > 旧对话的实验结果依然按“用户报告”记录；本轮已访问 WSL 仓库，实现前端并执行检查。区分两类证据，不重做已经完成的学习任务。
 
-## 2026-10-31 当前阶段：课程列表真实接口已接通，下一步建立学习项表
+## 2026-11-01 当前阶段：学习项表和三条开发样例已建立
+
+- 用户已完成 `backend/schema.sql` 中的 `learning_items` 定义并执行建表，完成 `backend/seed.example.sql` 中的三条 INSERT。已在内存数据库验证表约束和样例脚本；正式数据库此前只有课程 1，学习项为空。
+- 本轮用户授权执行样例导入。Codex 开启当前写连接的外键检查，在事务内确认学习项表仍为空，执行用户脚本，验证三条数据和 `foreign_key_check` 后提交；重新建立只读连接确认已持久化。三条记录均属于 edition_id=1：Lecture 1/not_started/position=1，Homework 1/in_progress/2，Project 1/completed/3；标题均带“开发样例”。没有重复插入、改列名或代写 Go 核心逻辑。
+- 用户建议把数据库列 `edition_id` 改为 `course_edition_id`，已讨论该名字更明确；尚未执行迁移。当前数据库、schema、seed、前端 JSON 校验仍使用 `edition_id`。建议数据库/Go 字段更名时保留现有 JSON `edition_id` 映射；是否同时调整接口字段尚未确认，不把建议记为已实施。
+- `schema.sql` 目前仅含学习项表；后续应补课程版本表，先父表后子表。样例脚本目前依赖课程 1 已存在，并非完整从零初始化脚本，不能重复执行或误当幂等导入。
+- 下一教学目标：由用户编写按课程版本 ID 查询学习项的 Go 函数，使用参数化 WHERE 和 ORDER BY position,id，再接 `GET /api/course-editions/{id}/items`。接口需要区分课程不存在与课程存在但清单为空；当前尚未实现。
+- 本轮验证为实际 SQLite 写入与重连读取，不代表学习项 HTTP 或前端展开已接通。仅提交本交接文档；未跟踪的 backend/、experiments/ 和数据库不包含在提交中。
+
+## 2026-10-31 历史阶段：课程列表真实接口已接通，下一步建立学习项表
 
 - 用户已在 Network 观察到 `/learning` 文档请求、304 状态和 HTML 响应；已讲解页面请求与数据请求、mock 模式、Vite 开发服务/代理/构建的区别。用户表示理解，不据此记为已独立完成 API 排错。
 - 用户新增 `backend/main.go`、`go.mod`、`go.sum`，实现 `readCourseEditions()`；首稿 SQL 表名/列名有误，并在 Query 失败后调用 nil rows 的 Err，已复现 panic 并讲解原因，由用户自行修正。
