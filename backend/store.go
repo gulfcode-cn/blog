@@ -1,5 +1,11 @@
 package main
 
+import (
+	"database/sql"
+	"fmt"
+	"slices"
+)
+
 // readCourseEditions 按 ID 读取全部课程版本，无记录时返回非 nil 空切片。
 func (app *application) readCourseEditions() ([]CourseEdition, error) {
 	rows, err := app.db.Query("SELECT id, course_name, edition_label, source_url FROM course_editions ORDER BY id")
@@ -50,4 +56,30 @@ func (app *application) readCourseItems(courseEditionID int) ([]CourseItem, erro
 		return nil, err
 	}
 	return items, nil
+}
+
+// updateCourseItemStatus 修改指定学习项的状态；学习项不存在时返回 sql.ErrNoRows。
+// 重复设置为当前状态也视为成功。
+func (app *application) updateCourseItemStatus(itemID int, status string) error {
+	if itemID <= 0 {
+		return fmt.Errorf("item id must be positive")
+	}
+	if !slices.Contains([]string{"in_progress", "completed", "not_started"}, status) {
+		return fmt.Errorf("invalid status")
+	}
+	result, err := app.db.Exec(`
+		UPDATE learning_items
+		SET status = ?
+		WHERE id = ?`, status, itemID)
+	if err != nil {
+		return err
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if count == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
 }
