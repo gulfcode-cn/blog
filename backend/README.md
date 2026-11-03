@@ -11,7 +11,7 @@ cd ~/blog_project/backend
 go run .
 ```
 
-多个 `.go` 文件属于同一个 `package main`，需要 `go run .`，不要只运行 `go run main.go`。修改 Go 文件后需停止并重启进程。服务监听 `127.0.0.1:8080`，只读打开 `data/blog.db`，不会自动建表、迁移或插入样例。
+多个 `.go` 文件属于同一个 `package main`，需要 `go run .`，不要只运行 `go run main.go`。修改 Go 文件后需停止并重启进程。服务监听 `127.0.0.1:8080`，以 `mode=rw` 可读写打开现有 `data/blog.db`，文件不存在时报错，不会自动建表、迁移或插入样例。当前 HTTP 仍只有读取接口。
 
 ```sh
 go test ./...
@@ -66,7 +66,7 @@ sqlite3 -bail "$demo_dir/blog.db" < seed.example.sql
 sqlite3 -header -column "$demo_dir/blog.db" 'SELECT * FROM learning_items;'
 ```
 
-脚本中的 `PRAGMA foreign_keys = ON` 只对执行它的连接生效；将来添加 Go 写接口时，需要为每个实际写连接配置并验证外键，不能依赖之前 CLI 开过开关。
+脚本中的 `PRAGMA foreign_keys = ON` 只对执行它的连接生效。Go 连接字符串使用 `_pragma=foreign_keys(1)`，由驱动为每个新连接启用外键检查；启动时读取并记录开关。已在临时库验证两个独立连接均启用并实际执行外键约束，不能依赖之前 CLI 开过开关。
 
 ## 读取接口
 

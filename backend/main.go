@@ -9,6 +9,12 @@ import (
 	_ "modernc.org/sqlite"
 )
 
+/* name rule of edition id:
+* SQL: course_edition_id
+* Golang: CourseEditionID
+* JSON: edition_id
+ */
+
 // main 只负责启动程序；从 backend 目录执行 go run .。
 func main() {
 	if err := run(); err != nil {
@@ -18,7 +24,7 @@ func main() {
 
 func run() error {
 	// sql.DB 是可共享的连接池，整个服务复用它，不必每次请求重新打开。
-	db, err := sql.Open("sqlite", "file:data/blog.db?mode=ro")
+	db, err := sql.Open("sqlite", "file:data/blog.db?mode=rw&_pragma=foreign_keys(1)")
 	if err != nil {
 		return fmt.Errorf("open database: %w", err)
 	}
@@ -26,7 +32,12 @@ func run() error {
 	if err := db.Ping(); err != nil {
 		return fmt.Errorf("connect to database: %w", err)
 	}
-
+	var foreignKeys int
+	err = db.QueryRow("PRAGMA foreign_keys").Scan(&foreignKeys)
+	if err != nil {
+		return fmt.Errorf("query row: %w", err)
+	}
+	log.Printf("foreignKeys: %d", foreignKeys)
 	app := application{db: db}
 	log.Println("listening on http://127.0.0.1:8080/api/course-editions")
 	return http.ListenAndServe("127.0.0.1:8080", app.routes())
