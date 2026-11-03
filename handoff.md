@@ -1,4 +1,4 @@
-# 项目交接：单条学习项状态更新函数
+# 项目交接：状态更新处理函数通过临时路由验证
 
 > 更新：2026-11-03（Asia/Shanghai）。本文件只保存当前状态和下一步，不作为聊天流水账。
 > 历史细节保留在 Git 历史与专题文档中；接续时先读 AGENTS.md，再核对工作区。
@@ -7,21 +7,21 @@
 
 - **课程列表和学习项的只读后端实现已完成，浏览器展开学习清单的最终验收待用户确认。** 不能因此宣称整个后端或需求文档中的 M2/M3 已完成。
 - 用户报告 SQL 修改练习成功，并亲写、按审查提示修正了 `updateCourseItemStatus`。Codex 整理该函数风格并新增临时库测试。随后用户完成可写连接配置并修正 Scan 指针、PRAGMA 拼写；本次验证没有修改工作数据库。
-- 已完成单条状态更新函数，尚未接入 HTTP 或前端。可写连接与外键配置已验证，下一步讨论写入接口契约和鉴权边界；分步范围见 [设计文档第 6 节](docs/design.md#6-实现顺序与当前编码任务)。
+- 用户已完成状态更新处理函数，在临时 HTTP 路由和临时数据库中验证通过；实际 routes() 仍只有两个 GET 接口，前端保存未接入。下一步讨论管理员鉴权方案与正式接入边界；分步范围见 [设计文档第 6 节](docs/design.md#6-实现顺序与当前编码任务)。
 - 先前待确认的浏览器验收仍保留：API 模式展开 CS168 后，items 请求 200、三条 JSON 与页面名称和状态一致；用户本轮确认的是 SQL 修改成功，不能代替浏览器验收。
 
 ## 2. 工作区与 Git
 
-- 仓库：`/home/crop/blog_project`，WSL2；当前分支 `feat/course-items-api`，实现提交 `5c0351b`。本分支未合并、未推送，不自动合并。
-- `backend/main.go` 的字段命名注释按用户明确要求与本次可写连接配置一起提交；`experiments/` 未跟踪，不纳入提交。
+- 仓库：`/home/crop/blog_project`，WSL2；当前分支 `feat/course-items-api`，只读接口提交 `5c0351b`，更新函数 `b5e39d5`，连接配置 `cdaf48d`；最新处理函数提交见 Git 日志。本分支未合并、未推送，不自动合并。
+- `backend/main.go` 的字段命名注释已随 cdaf48d 提交；本次纳入用户 store.go 中的缺失学习项注释。未跟踪文件以 git status 为准，不夹带无关工作。
 - 数据库及日志被 `backend/.gitignore` 排除，不能提交；不要重复执行已有库的 seed 或迁移脚本。
 - 已有本地提交授权；仍不自动推送、合并或部署。上一轮用户直接授权的接口修正和重构已经结束，后续核心后端恢复用户主写。
 
 ## 3. 实际实现与数据
 
 - Go `net/http` + `database/sql` + `modernc.org/sqlite`；JSON 使用实际项目中的 `encoding/json/v2`。当前 go.mod 为 Go 1.27.3，SQLite 驱动 v1.61.0；先核对环境，不因旧印象替换库或升级依赖。
-- 同一 `package main`：main 启动、models 定义数据、store 查询、handlers 路由/参数、response 输出。`application` 保存共享 `*sql.DB`；main 使用 `file:data/blog.db?mode=rw&_pragma=foreign_keys(1)` 打开现有库，每个新连接启用外键检查；启动用 Scan(&foreignKeys) 读取并记录开关。没有 HTTP 写接口。
-- `store.go` 新增更新方法：校验正整数学习项 ID 和三种状态，参数化 UPDATE，检查 Exec/RowsAffected 错误；零行返回 sql.ErrNoRows，重复设置当前状态成功。目前仅在测试的可写临时库调用。
+- 同一 `package main`：main 启动、models 定义数据、store 查询、handlers 路由/参数、response 输出。`application` 保存共享 `*sql.DB`；main 使用 `file:data/blog.db?mode=rw&_pragma=foreign_keys(1)` 打开现有库，每个新连接启用外键检查；启动用 Scan(&foreignKeys) 读取并记录开关。有状态更新 handler，但未注册实际 HTTP 写路由。
+- `store.go` 新增更新方法：校验正整数学习项 ID 和三种状态，参数化 UPDATE，检查 Exec/RowsAffected 错误；零行返回 sql.ErrNoRows，重复设置当前状态成功。非法状态返回统一错误值 errInvalidStatus，handler 通过 errors.Is 映射为 400，不重复校验状态、不比较错误提示文字。目前仅在测试的可写临时库调用。
 - `GET /api/course-editions` 返回课程数组；`GET /api/course-editions/{id}/items` 用 PathValue/Atoi 取正整数 ID，参数化查询并按 position,id 排序。非法 ID 400；不存在课程 404；存在课程无学习项 200 `[]`；内部故障 500 通用 JSON 错误。
 - 命名已确定：数据库 `course_edition_id` → Go `CourseEditionID` → JSON `edition_id`。前端仍校验 `edition_id`，不要误作遗留错误全局替换。
 - 2026-11-03 只读核对：course_editions 有 CS168 Spring 2025（id=1）；learning_items 有 3 条开发样例，ID 1/2/3 分别为 lecture/not_started/position=1、homework/in_progress/2、project/completed/3，均属于课程 1。
@@ -50,6 +50,8 @@
 
 本次连接配置验证：从 main.go 读取实际连接字符串，仅替换为临时库路径；两个同时占用的连接均返回 foreign_keys=1，且都拒绝无效外键插入；合法更新成功、另一个连接读到更新、失败插入未增加记录、缺失数据库被 mode=rw 拒绝。`go test ./...` 通过（缓存结果）。未启动实际 HTTP 服务或写入工作数据库。
 
+2026-11-03 处理函数验证：新增 status_handler_test.go，使用仅测试注册的 PATCH /api/learning-items/{id}/status 路由；三种状态、重复请求、非法 ID、缺失/非法状态、错误/空/未知字段/错误类型/多值 JSON、缺失项、数据库关闭均验证响应正文和状态码。数据库可读时同时确认成功只改目标状态、失败不改数据；实际 routes() 的 PATCH 请求保持 404 且不写入。go test ./... 通过。没有启动服务或改工作数据库。
+
 以前的前端测试与视觉记录见 Git 历史/专题文档，不将模拟 HTTP 拦截测试当作真实 Go 联调。启动端口不能假定仍在运行。
 
 ## 6. 学习进度和下一轮节奏
@@ -59,7 +61,7 @@
 - 已讲解但不据此记为全部独立掌握：Query 零行不等于错误、课程存在性检查、路径参数、JSON 标签、SQL 文件与数据库区别、外键检查按连接生效、同包拆文件、方法接收者、连接池与 rows 生命周期。
 - 已澄清：defer 在所在函数返回时执行；强制终止不保证执行。优雅停机属于后续工程化事项，不为此扩大当前任务。
 - 用户反馈一次改动太多难以消化：以后区分必要修复和可选重构，沿一个请求讲解，每轮只安排一个小目标；不要同时重构、换目录、加接口和新业务。
-- SQL 修改练习由用户报告成功；Go 更新函数由用户完成并根据提示修正错误传播、成功返回和缺失记录错误。用户已修正并完成写连接配置。下一步先讨论 HTTP 写入契约和管理员鉴权边界，不自动生成后续业务。
+- SQL 修改练习由用户报告成功；Go 更新函数由用户完成并根据提示修正错误传播、成功返回和缺失记录错误。用户已修正并完成写连接配置。处理函数也由用户完成，按提示修复响应后缺少 return、错误分类及状态码；用户主动选择复用 store 校验，已引入统一错误值并正确使用 errors.Is。下一步讨论管理员鉴权及正式接入，不自动生成认证或前端保存。
 
 ## 7. 保持的需求与未决事项
 

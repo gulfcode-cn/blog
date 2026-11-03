@@ -2,9 +2,12 @@ package main
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"slices"
 )
+
+var errInvalidStatus = errors.New("invalid status")
 
 // readCourseEditions 按 ID 读取全部课程版本，无记录时返回非 nil 空切片。
 func (app *application) readCourseEditions() ([]CourseEdition, error) {
@@ -65,7 +68,7 @@ func (app *application) updateCourseItemStatus(itemID int, status string) error 
 		return fmt.Errorf("item id must be positive")
 	}
 	if !slices.Contains([]string{"in_progress", "completed", "not_started"}, status) {
-		return fmt.Errorf("invalid status")
+		return errInvalidStatus
 	}
 	result, err := app.db.Exec(`
 		UPDATE learning_items
@@ -79,7 +82,7 @@ func (app *application) updateCourseItemStatus(itemID int, status string) error 
 		return err
 	}
 	if count == 0 {
-		return sql.ErrNoRows
+		return sql.ErrNoRows // 学习项不存在
 	}
 	return nil
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"encoding/json/v2"
 	"errors"
 	"log"
 	"net/http"
@@ -49,4 +50,38 @@ func (app *application) handleCourseItems(w http.ResponseWriter, r *http.Request
 		return
 	}
 	writeJSON(w, http.StatusOK, items)
+}
+
+// handleUpdateCourseItemStatus 解析状态修改请求并映射更新错误；当前仅在测试路由注册。
+func (app *application) handleUpdateCourseItemStatus(w http.ResponseWriter, r *http.Request) {
+	itemID, err := strconv.Atoi(r.PathValue("id"))
+	if err != nil || itemID <= 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_item_id"})
+		return
+	}
+	var input struct {
+		Status string `json:"status"`
+	}
+	err = json.UnmarshalRead(
+		r.Body,
+		&input,
+		json.RejectUnknownMembers(true),
+	)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_json"})
+		return
+	}
+	if err = app.updateCourseItemStatus(itemID, input.Status); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "learning_item_not_found"})
+			return
+		} else if errors.Is(err, errInvalidStatus) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_status"})
+			return
+		} else {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal_error"})
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": input.Status})
 }
