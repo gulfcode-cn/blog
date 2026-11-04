@@ -582,9 +582,9 @@ Project 页面水面时间轴下方展示配置账号的贡献日历（按 2026-
 
 ### Q1 管理员如何登录？（Admin Sign-in）
 
-【已确认】当前不做登录，UI 和技术栈确定后讨论；正式公网写入先完成鉴权，不开放匿名管理。
+【2026-11-04 已确认】进入正式管理阶段时采用本站管理员密码登录；管理员仍仅站点所有者，不采用第三方登录。原型阶段暂缓登录的安排已结束，开始设计认证；正式公网写入先完成鉴权，不开放匿名管理。会话、Cookie 和具体实现按设计文档分步确定，尚未实现。
 
-> [Confirmed] Defer sign-in until after UI/stack confirmation. Authenticate before public writes; no anonymous administration.
+> [Confirmed 2026-11-04] Use site-owned administrator password sign-in for the sole owner. Authentication design now begins; public writes require authorization. Session and Cookie details remain to be designed and implemented.
 
 ### Q2 头像和姓名如何修改？（Profile Editing）
 
