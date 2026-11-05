@@ -13,6 +13,8 @@ go run .
 
 多个 `.go` 文件属于同一个 `package main`，需要 `go run .`，不要只运行 `go run main.go`。修改 Go 文件后需停止并重启进程。服务监听 `127.0.0.1:8080`，以 `mode=rw` 可读写打开现有 `data/blog.db`，文件不存在时报错，不会自动建表、迁移或插入样例。当前 HTTP 仍只有读取接口。
 
+启动还需要本地 `data/admin-password.json`：包含 salt、hash、time、memory、threads，字节字段由 JSON 编码为 Base64；目前固定为 16 字节盐、32 字节哈希、time=2、memory=19456（KiB）、threads=1，使用 Argon2id。文件缺失或格式/参数错误时启动失败，不自动创建默认密码。开发阶段可使用本地实验生成的样例记录；正式凭证初始化方式尚未实现。记录不能含明文密码且已被 Git 忽略；不要提交或贴出真实凭证。密码函数已完成，不代表登录接口已开放。
+
 ```sh
 go test ./...
 go vet ./...
@@ -38,9 +40,11 @@ VITE_DATA_SOURCE=api npm run dev
 | `store.go` | 参数化 SQL、结果读取、排序 |
 | `handlers.go` | 注册路由、解析路径 ID、选择 HTTP 状态码 |
 | `response.go` | 共用 JSON 响应输出 |
+| `password.go` | 加载管理员密码记录、校验密码（记录须先通过加载校验） |
+| `password_test.go` | 临时记录上的密码校验和启动失败检查 |
 | `handlers_test.go` | 临时数据库上的接口和迁移回归测试 |
 
-`application` 只保存共享的 `*sql.DB` 连接池。处理函数和读取函数都是它的方法，通过接收者 `app` 使用数据库；没有引入新的框架或跨包分层。
+`application` 保存共享的 `*sql.DB` 连接池和启动时加载的管理员密码记录。处理函数和读取函数都是它的方法，通过接收者 `app` 使用数据库；没有引入新的框架或跨包分层。
 
 ## 表结构、开发样例和迁移
 

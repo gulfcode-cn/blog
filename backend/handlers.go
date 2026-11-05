@@ -11,7 +11,8 @@ import (
 
 // application 保存处理请求时共用的资源；方法通过 app.db 使用数据库。
 type application struct {
-	db *sql.DB
+	db            *sql.DB
+	adminPassword passwordRecord
 }
 
 func (app *application) routes() *http.ServeMux {

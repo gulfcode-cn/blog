@@ -6,3 +6,4 @@
 
 # 临时密码教学实验保留在本地，不纳入项目提交。
 /experiments/password-hash/
+/data/admin-password.json

@@ -38,7 +38,11 @@ func run() error {
 		return fmt.Errorf("query row: %w", err)
 	}
 	log.Printf("foreignKeys: %d", foreignKeys)
-	app := application{db: db}
+	record, err := loadPasswordRecord("data/admin-password.json")
+	if err != nil {
+		return fmt.Errorf("error: read file %w", err)
+	}
+	app := application{db: db, adminPassword: record}
 	log.Println("listening on http://127.0.0.1:8080/api/course-editions")
 	return http.ListenAndServe("127.0.0.1:8080", app.routes())
 }
