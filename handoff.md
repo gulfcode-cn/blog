@@ -1,4 +1,4 @@
-# 项目交接：管理员会话创建已验证
+# 项目交接：登录处理函数与 Cookie 已验证
 
 > 更新：2026-11-06（Asia/Shanghai）。本文件只保存当前状态和下一步，不作为聊天流水账。
 > 历史细节保留在 Git 历史与专题文档中；接续时先读 AGENTS.md，再核对工作区。
@@ -7,7 +7,8 @@
 
 - **最新：2026-11-05 正式密码模块验证通过。** 用户修正相对路径并让 verifyPassword 返回 bool；仍有打印匹配结果的调试行，属于可后续删除的输出，不影响校验。Codex 仅整理 Go 格式、补充正式功能测试和文档，未代写下一阶段认证逻辑。go test ./... 与 go vet ./... 均通过；临时样例覆盖正确/错误/空密码、损坏/缺字段/未知字段/非法参数或盐长度、缺失文件、校验不改文件，临时数据库验证启动遇到缺失/非法记录返回错误。未读取真实凭证、未改工作数据库、未验证有效配置下的 HTTP 启动。
 - **2026-11-06 会话创建阶段完成：** 用户完成 schema.sql 中的 admin_sessions 表定义，以及 session.go 的 createAdminSession。生成 32 字节安全随机数，编码成十六进制 token；对 token 文本计算 SHA-256，将摘要与 24 小时后的 Unix 秒数入库，返回原始 token。前轮临时数据库检查通过：两次 token 不同、摘要可查、原始 token 未入库、到期时间正确，数据库关闭时返回错误与空 token。本轮仅整理格式、同步进度并提交快照；未修改工作数据库。
-- 下一阶段由用户编写 handleAdminLogin：解析密码 → verifyPassword → createAdminSession → 设置 Cookie → 成功响应。暂不注册正式路由。登录接口、Cookie、会话查询/权限中间件尚未实现；已有 blog.db 新增会话表的迁移尚未提供/验证。凭证初始化入口仍待完成；临时密码实验保持本地、不提交。
+- **2026-11-06 登录 handler 阶段完成：** 用户完成 handleAdminLogin 并修正成功响应的 authenticated 布尔值；Codex 按授权整理错误提前返回、统一 invalid_json/invalid_credentials/internal_error 并修正日志拼写。新增 login_handler_test.go，在临时数据库直接调用 handler：成功返回 200、Cookie 与入库摘要/有效期一致；错误密码不创建会话，非法 JSON 和数据库失败不设置 Cookie；正式 POST /api/admin/login 仍为 404。go test ./...、go vet ./... 均通过，未操作浏览器或工作数据库。
+- 下一阶段由用户在 session.go 编写 validateAdminSession(token string) (bool, error)：对 token 文本取摘要，查询到期时间，区分有效、无记录/过期与数据库错误；随后再编写读取 Cookie 的权限中间件。课程列表和学习项 GET 保持公开，登录接口不要求已有会话，状态修改 PATCH 才需会话权限。正式路由仍不注册；请求体限制、来源/CSRF 防护、登录限流等入口保护尚未实现。已有数据库的新增表迁移、正式凭证初始化入口仍待完成；临时密码实验保持本地、不提交。
 
 - **课程列表和学习项的只读后端实现已完成，浏览器展开学习清单的最终验收待用户确认。** 不能因此宣称整个后端或需求文档中的 M2/M3 已完成。
 - 用户报告 SQL 修改练习成功，并亲写、按审查提示修正了 `updateCourseItemStatus`。Codex 整理该函数风格并新增临时库测试。随后用户完成可写连接配置并修正 Scan 指针、PRAGMA 拼写；本次验证没有修改工作数据库。

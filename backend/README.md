@@ -42,6 +42,8 @@ VITE_DATA_SOURCE=api npm run dev
 | `response.go` | 共用 JSON 响应输出 |
 | `password.go` | 加载管理员密码记录、校验密码（记录须先通过加载校验） |
 | `password_test.go` | 临时记录上的密码校验和启动失败检查 |
+| `session.go` | 创建会话，保存 token 摘要和到期时间 |
+| `login_handler_test.go` | 登录响应、Cookie、失败不创建会话及路由未开放的检查 |
 | `handlers_test.go` | 临时数据库上的接口和迁移回归测试 |
 
 `application` 保存共享的 `*sql.DB` 连接池和启动时加载的管理员密码记录。处理函数和读取函数都是它的方法，通过接收者 `app` 使用数据库；没有引入新的框架或跨包分层。
@@ -78,3 +80,7 @@ sqlite3 -header -column "$demo_dir/blog.db" 'SELECT * FROM learning_items;'
 - `GET /api/course-editions/{id}/items`：200 JSON 数组；ID 非法为 400，课程不存在为 404，已存在课程没有学习项为 200 `[]`，数据库故障为 500 通用 JSON 错误。内部错误细节只写服务端日志。
 
 完整字段约定见 [设计文档](../docs/design.md)。后端不回退模拟数据。
+
+## 认证开发进度
+
+密码加载、会话创建和 handleAdminLogin 已完成函数级验证。登录 handler 会在密码正确且会话入库成功后设置 Cookie，再返回 authenticated 布尔值；实际路由仍只注册两个 GET，POST /api/admin/login 尚不可用。会话查询、权限中间件、入口保护及现有数据库新增会话表的迁移仍待完成。当前 Secure=false 仅对应本地 HTTP，正式 HTTPS 部署需启用 Secure。测试使用临时数据库，不会初始化或迁移工作库。

@@ -86,3 +86,34 @@ func (app *application) handleUpdateCourseItemStatus(w http.ResponseWriter, r *h
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": input.Status})
 }
+
+// handleAdminLogin 校验管理员密码并设置会话 Cookie；当前未注册正式路由。
+func (app *application) handleAdminLogin(w http.ResponseWriter, r *http.Request) {
+	var inputPassword struct {
+		Password string `json:"password"`
+	}
+	if err := json.UnmarshalRead(r.Body, &inputPassword, json.RejectUnknownMembers(true)); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_json"})
+		return
+	}
+	if !verifyPassword(inputPassword.Password, app.adminPassword) {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_credentials"})
+		return
+	}
+	cookieToken, err := app.createAdminSession()
+	if err != nil {
+		log.Printf("create admin session: %v", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal_error"})
+		return
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     "admin_session",
+		Value:    cookieToken,
+		Path:     "/",
+		HttpOnly: true,
+		SameSite: http.SameSiteStrictMode,
+		MaxAge:   24 * 60 * 60,
+		Secure:   false, // 本地 HTTP 开发使用；正式 HTTPS 部署时设为 true。
+	})
+	writeJSON(w, http.StatusOK, map[string]bool{"authenticated": true})
+}
