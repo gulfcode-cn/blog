@@ -184,7 +184,7 @@ course_edition_id 建立外键，删除版本时先拒绝存在学习项的删�
 
 ### 管理员登录方向（2026-11-04）
 
-已确认：采用本站管理员密码登录，管理员仅站点所有者，不采用第三方登录。认证核心继续由用户主写。建议通过服务端会话记录登录状态、浏览器 Cookie 携带随机会话凭证；本轮先讲解登录、后续请求、过期和退出的数据流，不将讲解记为用户已独立掌握。2026-11-05：用户已完成正式 password.go，使用 golang.org/x/crypto/argon2 v0.58.0；启动从 data/admin-password.json 加载盐、哈希及固定计算参数，记录无效则启动失败，加载结果保存在 application 中。verifyPassword 对已通过加载校验的记录返回 bool，使用 ConstantTimeCompare 比较；具体格式见 backend/README.md。正式凭证初始化工具尚未实现。会话存储及有效期、接口与 Cookie 属性尚未落地；下一步建议使用现有 SQLite 保存会话摘要与到期时间，先由用户编写创建会话函数，再接入登录、Cookie 与权限检查。
+已确认：采用本站管理员密码登录，管理员仅站点所有者，不采用第三方登录。认证核心继续由用户主写。建议通过服务端会话记录登录状态、浏览器 Cookie 携带随机会话凭证；本轮先讲解登录、后续请求、过期和退出的数据流，不将讲解记为用户已独立掌握。2026-11-05：用户已完成正式 password.go，使用 golang.org/x/crypto/argon2 v0.58.0；启动从 data/admin-password.json 加载盐、哈希及固定计算参数，记录无效则启动失败，加载结果保存在 application 中。verifyPassword 对已通过加载校验的记录返回 bool，使用 ConstantTimeCompare 比较；具体格式见 backend/README.md。正式凭证初始化工具尚未实现。2026-11-06：用户已在 schema.sql 定义 admin_sessions(token_hash TEXT PRIMARY KEY, expires_at INTEGER NOT NULL)，并完成 createAdminSession：32 字节安全随机数编码为十六进制 token，对 token 文本计算 SHA-256 摘要入库，设置 24 小时有效期，成功返回原始 token，数据库失败返回错误与空 token。仅在临时数据库验证；已有工作数据库的新增表迁移尚未提供/验证。下一步由用户编写登录 handler，串接密码校验、会话创建和 Cookie；接口尚未注册，Cookie、会话查询与权限检查尚未实现。
 
 ## 7. 进度与完成边界
 
