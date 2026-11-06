@@ -1,6 +1,6 @@
-# 项目交接：登录处理函数与 Cookie 已验证
+# 项目交接：管理员会话有效性校验已验证
 
-> 更新：2026-11-06（Asia/Shanghai）。本文件只保存当前状态和下一步，不作为聊天流水账。
+> 更新：2026-11-07（Asia/Shanghai）。本文件只保存当前状态和下一步，不作为聊天流水账。
 > 历史细节保留在 Git 历史与专题文档中；接续时先读 AGENTS.md，再核对工作区。
 
 ## 1. 阶段结论与当前任务
@@ -8,7 +8,8 @@
 - **最新：2026-11-05 正式密码模块验证通过。** 用户修正相对路径并让 verifyPassword 返回 bool；仍有打印匹配结果的调试行，属于可后续删除的输出，不影响校验。Codex 仅整理 Go 格式、补充正式功能测试和文档，未代写下一阶段认证逻辑。go test ./... 与 go vet ./... 均通过；临时样例覆盖正确/错误/空密码、损坏/缺字段/未知字段/非法参数或盐长度、缺失文件、校验不改文件，临时数据库验证启动遇到缺失/非法记录返回错误。未读取真实凭证、未改工作数据库、未验证有效配置下的 HTTP 启动。
 - **2026-11-06 会话创建阶段完成：** 用户完成 schema.sql 中的 admin_sessions 表定义，以及 session.go 的 createAdminSession。生成 32 字节安全随机数，编码成十六进制 token；对 token 文本计算 SHA-256，将摘要与 24 小时后的 Unix 秒数入库，返回原始 token。前轮临时数据库检查通过：两次 token 不同、摘要可查、原始 token 未入库、到期时间正确，数据库关闭时返回错误与空 token。本轮仅整理格式、同步进度并提交快照；未修改工作数据库。
 - **2026-11-06 登录 handler 阶段完成：** 用户完成 handleAdminLogin 并修正成功响应的 authenticated 布尔值；Codex 按授权整理错误提前返回、统一 invalid_json/invalid_credentials/internal_error 并修正日志拼写。新增 login_handler_test.go，在临时数据库直接调用 handler：成功返回 200、Cookie 与入库摘要/有效期一致；错误密码不创建会话，非法 JSON 和数据库失败不设置 Cookie；正式 POST /api/admin/login 仍为 404。go test ./...、go vet ./... 均通过，未操作浏览器或工作数据库。
-- 下一阶段由用户在 session.go 编写 validateAdminSession(token string) (bool, error)：对 token 文本取摘要，查询到期时间，区分有效、无记录/过期与数据库错误；随后再编写读取 Cookie 的权限中间件。课程列表和学习项 GET 保持公开，登录接口不要求已有会话，状态修改 PATCH 才需会话权限。正式路由仍不注册；请求体限制、来源/CSRF 防护、登录限流等入口保护尚未实现。已有数据库的新增表迁移、正式凭证初始化入口仍待完成；临时密码实验保持本地、不提交。
+- **2026-11-07 会话校验阶段完成：** 用户修正 validateAdminSession 的 WHERE token_hash = ?、无效会话返回 false/nil，以及其他数据库错误的传播。保留用户 if/else if 组织方式，仅 gofmt 整理格式；新增 session_test.go。go test ./... 与 go vet ./... 通过：有效/未知 token（含其他有效会话存在的情况）、空/短/长 token、空表、过期/刚好到期、数据库关闭错误，以及创建后立即校验均覆盖。仅使用临时库，未改工作数据库。
+- 下一阶段由用户编写读取 admin_session Cookie 的权限中间件，调用 validateAdminSession，区分 401 无效会话、500 数据库故障和放行下游 handler。课程列表和学习项 GET 保持公开，登录接口不要求已有会话，状态修改 PATCH 才需会话权限。正式路由仍不注册；请求体限制、来源/CSRF 防护、登录限流等入口保护尚未实现。已有数据库的新增表迁移、正式凭证初始化入口仍待完成；临时密码实验保持本地、不提交。
 
 - **课程列表和学习项的只读后端实现已完成，浏览器展开学习清单的最终验收待用户确认。** 不能因此宣称整个后端或需求文档中的 M2/M3 已完成。
 - 用户报告 SQL 修改练习成功，并亲写、按审查提示修正了 `updateCourseItemStatus`。Codex 整理该函数风格并新增临时库测试。随后用户完成可写连接配置并修正 Scan 指针、PRAGMA 拼写；本次验证没有修改工作数据库。
@@ -30,7 +31,7 @@
 - `GET /api/course-editions` 返回课程数组；`GET /api/course-editions/{id}/items` 用 PathValue/Atoi 取正整数 ID，参数化查询并按 position,id 排序。非法 ID 400；不存在课程 404；存在课程无学习项 200 `[]`；内部故障 500 通用 JSON 错误。
 - 命名已确定：数据库 `course_edition_id` → Go `CourseEditionID` → JSON `edition_id`。前端仍校验 `edition_id`，不要误作遗留错误全局替换。
 - 2026-11-03 只读核对：course_editions 有 CS168 Spring 2025（id=1）；learning_items 有 3 条开发样例，ID 1/2/3 分别为 lecture/not_started/position=1、homework/in_progress/2、project/completed/3，均属于课程 1。
-- `schema.sql` 为新库创建完整两表；`seed.example.sql` 先插入课程再插入三条学习项，不可重复执行。当前 blog.db 已迁移为新列名，不要重新初始化。
+- `schema.sql` 为新库创建两张课程表和 admin_sessions 表；`seed.example.sql` 先插入课程再插入三条学习项，不可重复执行。当前 blog.db 已迁移为新列名，不要重新初始化。
 - `migrations/001_rename_course_edition_id.sql` 仅对旧列名数据库执行一次。迁移保留记录、更新外键；此前临时备份为 `/tmp/blog-course-items-before-yy3k97wz`，不保证永久存在。
 - 启动/测试/临时库重建命令见 [backend/README.md](backend/README.md)。Go 必须从 backend 运行 `go run .`，不能只运行 main.go；源码改变需重启。Vite 和 Go 需要两个独立运行的进程。
 
@@ -76,6 +77,6 @@
 
 - 用户确认上线目标：先完成真实 GitHub 同步，再考虑上线；不采用先以本地项目配置和贡献图占位上线的缩减建议。贡献同步成功入库、失败保留快照及访客只读需按现有需求验收。
 - 单项状态为 not_started / in_progress / completed；0/0.5/1 分值已确认，总进度权重、空类别、父子计分和总体状态仍未定。单项状态更新不需要先发明总进度算法。
-- 先实现本地函数与临时库验证；实际 HTTP 写接口、请求体、鉴权、前端确认/取消和错误回显应在下一阶段相应步骤设计。登录方式已确定为本站管理员密码；会话存储、有效期及具体认证实现仍待设计，不能把原型接成公开可写服务。
+- 先实现本地函数与临时库验证；实际 HTTP 写接口、请求体、鉴权、前端确认/取消和错误回显应在下一阶段相应步骤设计。登录方式已确定为本站管理员密码；会话已使用 SQLite 保存摘要和 24 小时到期时间，权限中间件及正式 HTTP 接入仍待实现，不能把原型接成公开可写服务。
 - 导入路线：聊天 AI 整理课程文件 → 站内预览修正并确认导入 → 后续再做站内 URL 提取。贡献图优先官方 GraphQL 每日入库，访客只读快照；仓库同步和选择另行推进。
 - 需求入口 [requirements-v0.5.md](docs/requirements-v0.5.md)、技术依据 [research.md](docs/research.md)、接口设计 [design.md](docs/design.md)。不复制完整规范或把计划标成完成。

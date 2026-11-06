@@ -42,7 +42,8 @@ VITE_DATA_SOURCE=api npm run dev
 | `response.go` | 共用 JSON 响应输出 |
 | `password.go` | 加载管理员密码记录、校验密码（记录须先通过加载校验） |
 | `password_test.go` | 临时记录上的密码校验和启动失败检查 |
-| `session.go` | 创建会话，保存 token 摘要和到期时间 |
+| `session.go` | 创建会话，保存 token 摘要和到期时间；检查会话有效性 |
+| `session_test.go` | 会话匹配、到期边界和数据库错误的回归测试 |
 | `login_handler_test.go` | 登录响应、Cookie、失败不创建会话及路由未开放的检查 |
 | `handlers_test.go` | 临时数据库上的接口和迁移回归测试 |
 
@@ -52,7 +53,7 @@ VITE_DATA_SOURCE=api npm run dev
 
 数据库列使用 `learning_items.course_edition_id`；Go 字段为 `CourseEditionID`，JSON 保留前端约定的 `edition_id`。`position` 决定显示顺序，相同时按 `id` 排序。
 
-- `schema.sql`：为**空数据库**创建两张表，先课程版本、后学习项；不是升级已有库的脚本。
+- `schema.sql`：为**空数据库**创建课程版本、学习项和管理员会话三张表；不是升级已有库的脚本。
 - `seed.example.sql`：在新建结构中先插入 CS168 样例课程，再插入三条明确标记的开发学习项；不是可重复执行的导入器。
 - `migrations/001_rename_course_edition_id.sql`：仅为仍有 `edition_id` 列的旧库执行一次，保留数据重命名该列。已迁移的库不要重复执行。
 - 数据库文件和 SQLite 日志不提交 Git；结构和样例脚本提交 Git，以便重建。
@@ -83,4 +84,4 @@ sqlite3 -header -column "$demo_dir/blog.db" 'SELECT * FROM learning_items;'
 
 ## 认证开发进度
 
-密码加载、会话创建和 handleAdminLogin 已完成函数级验证。登录 handler 会在密码正确且会话入库成功后设置 Cookie，再返回 authenticated 布尔值；实际路由仍只注册两个 GET，POST /api/admin/login 尚不可用。会话查询、权限中间件、入口保护及现有数据库新增会话表的迁移仍待完成。当前 Secure=false 仅对应本地 HTTP，正式 HTTPS 部署需启用 Secure。测试使用临时数据库，不会初始化或迁移工作库。
+密码加载、会话创建/有效性校验和 handleAdminLogin 已完成函数级验证。登录 handler 会在密码正确且会话入库成功后设置 Cookie，再返回 authenticated 布尔值；实际路由仍只注册两个 GET，POST /api/admin/login 尚不可用。权限中间件、入口保护及现有数据库新增会话表的迁移仍待完成。当前 Secure=false 仅对应本地 HTTP，正式 HTTPS 部署需启用 Secure。测试使用临时数据库，不会初始化或迁移工作库。

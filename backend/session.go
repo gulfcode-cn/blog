@@ -3,7 +3,9 @@ package main
 import (
 	"crypto/rand"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"time"
 )
@@ -23,4 +25,26 @@ func (app *application) createAdminSession() (string, error) {
 		return "", fmt.Errorf("error: sqlite command %w", err)
 	}
 	return token, nil
+}
+
+func (app *application) validateAdminSession(token string) (bool, error) {
+	if len(token) != 64 {
+		return false, nil
+	}
+	sum := sha256.Sum256([]byte(token))
+	keyHash := hex.EncodeToString(sum[:])
+	var expireTime int64
+	if err := app.db.QueryRow(`
+		SELECT expires_at
+		FROM admin_sessions
+		WHERE token_hash = ?
+	`, keyHash).Scan(&expireTime); errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	} else if err != nil {
+		return false, err
+	}
+	if expireTime <= time.Now().Unix() {
+		return false, nil
+	}
+	return true, nil
 }
