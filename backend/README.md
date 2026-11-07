@@ -1,6 +1,6 @@
 # Go 后端：课程与学习清单
 
-使用 `net/http`、`database/sql`、`modernc.org/sqlite` 和 `encoding/json/v2`，目前仅提供只读接口。数据是开发样例，尚无管理写入、认证、导入接口或进度计算。
+使用 `net/http`、`database/sql`、`modernc.org/sqlite` 和 `encoding/json/v2`，现已注册课程读取、管理员登录和受会话保护的单项状态修改路由。数据仍是开发样例；正式运行配置、入口保护和前端联调尚未完成，导入与进度计算尚未实现。
 
 ## 启动和检查
 
@@ -11,9 +11,9 @@ cd ~/blog_project/backend
 go run .
 ```
 
-多个 `.go` 文件属于同一个 `package main`，需要 `go run .`，不要只运行 `go run main.go`。修改 Go 文件后需停止并重启进程。服务监听 `127.0.0.1:8080`，以 `mode=rw` 可读写打开现有 `data/blog.db`，文件不存在时报错，不会自动建表、迁移或插入样例。当前 HTTP 仍只有读取接口。
+多个 `.go` 文件属于同一个 `package main`，需要 `go run .`，不要只运行 `go run main.go`。修改 Go 文件后需停止并重启进程。服务监听 `127.0.0.1:8080`，以 `mode=rw` 可读写打开现有 `data/blog.db`，文件不存在时报错，不会自动建表、迁移或插入样例。登录和状态修改还要求数据库已有 admin_sessions 表；不要对现有库重跑整份 schema.sql。
 
-启动还需要本地 `data/admin-password.json`：包含 salt、hash、time、memory、threads，字节字段由 JSON 编码为 Base64；目前固定为 16 字节盐、32 字节哈希、time=2、memory=19456（KiB）、threads=1，使用 Argon2id。文件缺失或格式/参数错误时启动失败，不自动创建默认密码。开发阶段可使用本地实验生成的样例记录；正式凭证初始化方式尚未实现。记录不能含明文密码且已被 Git 忽略；不要提交或贴出真实凭证。密码函数已完成，不代表登录接口已开放。
+启动还需要本地 `data/admin-password.json`：包含 salt、hash、time、memory、threads，字节字段由 JSON 编码为 Base64；目前固定为 16 字节盐、32 字节哈希、time=2、memory=19456（KiB）、threads=1，使用 Argon2id。文件缺失或格式/参数错误时启动失败，不自动创建默认密码。开发阶段可使用本地实验生成的样例记录；正式凭证初始化方式尚未实现。记录不能含明文密码且已被 Git 忽略；不要提交或贴出真实凭证。路由已注册，但测试使用独立样例配置，不代表本地密码记录已初始化。
 
 ```sh
 go test ./...
@@ -46,7 +46,8 @@ VITE_DATA_SOURCE=api npm run dev
 | `session_test.go` | 会话匹配、到期边界和数据库错误的回归测试 |
 | `middleware.go` | 检查会话后才允许调用下游 handler |
 | `middleware_test.go` | 权限拦截、数据库故障和有效会话仅放行一次的检查 |
-| `login_handler_test.go` | 登录响应、Cookie、失败不创建会话及路由未开放的检查 |
+| `login_handler_test.go` | 经实际路由验证登录响应、Cookie 与失败不创建会话 |
+| `auth_routes_test.go` | 登录 Cookie、受保护状态修改、公开读回和 404/405 的集成测试 |
 | `handlers_test.go` | 临时数据库上的接口和迁移回归测试 |
 
 `application` 保存共享的 `*sql.DB` 连接池和启动时加载的管理员密码记录。处理函数和读取函数都是它的方法，通过接收者 `app` 使用数据库；没有引入新的框架或跨包分层。
@@ -86,4 +87,6 @@ sqlite3 -header -column "$demo_dir/blog.db" 'SELECT * FROM learning_items;'
 
 ## 认证开发进度
 
-密码加载、会话创建/有效性校验、handleAdminLogin 和 requireAdmin 中间件已完成函数级验证。登录 handler 会在密码正确且会话入库成功后设置 Cookie，再返回 authenticated 布尔值；实际路由仍只注册两个 GET，POST /api/admin/login 尚不可用。中间件尚未接入实际路由；入口保护及现有数据库新增会话表的迁移仍待完成。当前 Secure=false 仅对应本地 HTTP，正式 HTTPS 部署需启用 Secure。测试使用临时数据库，不会初始化或迁移工作库。
+2026-11-07：实际 routes() 已注册 POST /api/admin/login 和 PATCH /api/learning-items/{id}/status；后者由 requireAdmin 保护，两个 GET 仍公开。登录响应为 authenticated 布尔值及会话 Cookie。临时数据库集成测试验证登录 → 携带 Cookie 修改 → 公开读回；缺失、未知或过期会话均不能修改，数据库故障返回通用 500。无匹配路径由 ServeMux 返回 404，方法不匹配返回 405。
+
+测试不启动实际服务器，也不初始化或迁移工作库。2026-11-07 只读检查时，工作库尚无 admin_sessions 表，data/admin-password.json 尚不存在；新增表迁移与正式密码初始化入口仍待完成。请求体限制、来源/CSRF 防护、登录限流和浏览器联调尚未完成。当前 Secure=false 仅对应本地 HTTP，正式 HTTPS 部署需启用 Secure。

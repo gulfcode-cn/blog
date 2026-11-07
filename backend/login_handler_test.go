@@ -12,7 +12,7 @@ import (
 	"golang.org/x/crypto/argon2"
 )
 
-func TestAdminLogin(t *testing.T) {
+func TestAdminLoginRoute(t *testing.T) {
 	record := passwordRecord{Salt: []byte("0123456789abcdef"), Time: 2, Memory: 19 * 1024, Threads: 1}
 	record.Hash = argon2.IDKey([]byte("test-only-password"), record.Salt, record.Time, record.Memory, record.Threads, 32)
 	for _, tc := range []struct {
@@ -38,7 +38,9 @@ func TestAdminLogin(t *testing.T) {
 			}
 			w := httptest.NewRecorder()
 			before := time.Now().Add(24 * time.Hour).Unix()
-			app.handleAdminLogin(w, httptest.NewRequest(http.MethodPost, "/api/admin/login", strings.NewReader(tc.body)))
+			request := httptest.NewRequest(http.MethodPost, "/api/admin/login", strings.NewReader(tc.body))
+			request.Header.Set("Content-Type", "application/json")
+			app.routes().ServeHTTP(w, request)
 			if w.Code != tc.status || w.Body.String() != tc.response || w.Header().Get("Content-Type") != "application/json" {
 				t.Fatalf("status=%d body=%s type=%s", w.Code, w.Body.String(), w.Header().Get("Content-Type"))
 			}
@@ -85,18 +87,5 @@ func TestAdminLogin(t *testing.T) {
 				t.Fatal("login must create exactly one session")
 			}
 		})
-	}
-}
-
-func TestLoginRouteRemainsUnregistered(t *testing.T) {
-	app := testApplication(t)
-	w := httptest.NewRecorder()
-	app.routes().ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/admin/login", strings.NewReader(`{"password":"test-only-password"}`)))
-	if w.Code != http.StatusNotFound || len(w.Result().Cookies()) != 0 {
-		t.Fatal("login route unexpectedly exposed")
-	}
-	var count int
-	if err := app.db.QueryRow("SELECT COUNT(*) FROM admin_sessions").Scan(&count); err != nil || count != 0 {
-		t.Fatal("unregistered route created session")
 	}
 }

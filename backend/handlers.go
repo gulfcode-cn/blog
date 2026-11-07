@@ -19,6 +19,8 @@ func (app *application) routes() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/course-editions", app.handleCourseEditions)
 	mux.HandleFunc("GET /api/course-editions/{id}/items", app.handleCourseItems)
+	mux.HandleFunc("POST /api/admin/login", app.handleAdminLogin)
+	mux.HandleFunc("PATCH /api/learning-items/{id}/status", app.requireAdmin(app.handleUpdateCourseItemStatus))
 	return mux
 }
 
@@ -53,7 +55,7 @@ func (app *application) handleCourseItems(w http.ResponseWriter, r *http.Request
 	writeJSON(w, http.StatusOK, items)
 }
 
-// handleUpdateCourseItemStatus 解析状态修改请求并映射更新错误；当前仅在测试路由注册。
+// handleUpdateCourseItemStatus 解析状态修改请求并映射更新错误；实际路由由 requireAdmin 保护。
 func (app *application) handleUpdateCourseItemStatus(w http.ResponseWriter, r *http.Request) {
 	itemID, err := strconv.Atoi(r.PathValue("id"))
 	if err != nil || itemID <= 0 {
@@ -87,7 +89,7 @@ func (app *application) handleUpdateCourseItemStatus(w http.ResponseWriter, r *h
 	writeJSON(w, http.StatusOK, map[string]string{"status": input.Status})
 }
 
-// handleAdminLogin 校验管理员密码并设置会话 Cookie；当前未注册正式路由。
+// handleAdminLogin 校验管理员密码并设置会话 Cookie。
 func (app *application) handleAdminLogin(w http.ResponseWriter, r *http.Request) {
 	var inputPassword struct {
 		Password string `json:"password"`

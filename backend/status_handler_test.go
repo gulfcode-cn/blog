@@ -41,7 +41,7 @@ func TestUpdateCourseItemStatusHandler(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			// 写路由仅注册在测试中，不开放到实际服务。
+			// 单独验证业务 handler；实际路由上的权限检查由路由集成测试覆盖。
 			mux := http.NewServeMux()
 			mux.HandleFunc("PATCH /api/learning-items/{id}/status", app.handleUpdateCourseItemStatus)
 			for range 2 {
@@ -67,16 +67,16 @@ func TestUpdateCourseItemStatusHandler(t *testing.T) {
 	}
 }
 
-func TestStatusWriteRouteIsNotExposed(t *testing.T) {
+func TestStatusWriteRouteRequiresAdmin(t *testing.T) {
 	app := testApplication(t)
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest("PATCH", "/api/learning-items/1/status", strings.NewReader(`{"status":"completed"}`))
 	app.routes().ServeHTTP(w, r)
-	if w.Code != http.StatusNotFound {
-		t.Fatalf("write route unexpectedly exposed: %d", w.Code)
+	if w.Code != http.StatusUnauthorized || w.Body.String() != `{"error":"unauthorized"}` {
+		t.Fatalf("unauthenticated write: status=%d body=%s", w.Code, w.Body.String())
 	}
 	items, err := app.readCourseItems(1)
 	if err != nil || len(items) != 3 || items[0].Status != "not_started" {
-		t.Fatalf("unregistered request changed data: %+v; err=%v", items, err)
+		t.Fatalf("unauthenticated request changed data: %+v; err=%v", items, err)
 	}
 }

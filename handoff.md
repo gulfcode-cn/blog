@@ -1,4 +1,4 @@
-# 项目交接：管理员权限中间件已验证
+# 项目交接：登录与受保护写路由已通过集成测试
 
 > 更新：2026-11-07（Asia/Shanghai）。本文件只保存当前状态和下一步，不作为聊天流水账。
 > 历史细节保留在 Git 历史与专题文档中；接续时先读 AGENTS.md，再核对工作区。
@@ -10,11 +10,12 @@
 - **2026-11-06 登录 handler 阶段完成：** 用户完成 handleAdminLogin 并修正成功响应的 authenticated 布尔值；Codex 按授权整理错误提前返回、统一 invalid_json/invalid_credentials/internal_error 并修正日志拼写。新增 login_handler_test.go，在临时数据库直接调用 handler：成功返回 200、Cookie 与入库摘要/有效期一致；错误密码不创建会话，非法 JSON 和数据库失败不设置 Cookie；正式 POST /api/admin/login 仍为 404。go test ./...、go vet ./... 均通过，未操作浏览器或工作数据库。
 - **2026-11-07 会话校验阶段完成：** 用户修正 validateAdminSession 的 WHERE token_hash = ?、无效会话返回 false/nil，以及其他数据库错误的传播。保留用户 if/else if 组织方式，仅 gofmt 整理格式；新增 session_test.go。go test ./... 与 go vet ./... 通过：有效/未知 token（含其他有效会话存在的情况）、空/短/长 token、空表、过期/刚好到期、数据库关闭错误，以及创建后立即校验均覆盖。仅使用临时库，未改工作数据库。
 - **2026-11-07 权限中间件阶段完成：** 用户完成 requireAdmin，修正 Cookie 名称、统一 unauthorized 错误码并记录数据库错误日志。Codex 仅 gofmt 整理格式、补充 middleware_test.go，未改核心逻辑。go test ./... 与 go vet ./... 通过：缺失/空/短/未知/过期 token 和错误 Cookie 名称均返回 401 且不调用 next；数据库故障返回 500 且不放行；有效会话恰好调用一次 next 并保留其响应。仅在临时库调用函数，未启动 HTTP 或操作浏览器。
-- 下一步围绕登录与受保护状态修改的路由接入继续教学：先用测试路由串联验证，再处理既有库迁移与正式入口保护，不能因中间件通过就称为已上线认证。课程列表和学习项 GET 保持公开，登录接口不要求已有会话，状态修改 PATCH 才需会话权限。正式路由仍不注册；请求体限制、来源/CSRF 防护、登录限流等入口保护尚未实现。已有数据库的新增表迁移、正式凭证初始化入口仍待完成；临时密码实验保持本地、不提交。
+- **2026-11-07 实际路由接入：** 用户在 routes() 注册 POST /api/admin/login 和受 requireAdmin 保护的 PATCH /api/learning-items/{id}/status。Codex 按授权更新旧 404 测试：登录用配置了样例密码的 app，经实际路由验证；匿名写请求预期 401。新增集成测试验证登录 Cookie → 修改 → 公开读回、重复修改、非法状态不改数据、未知/过期 token 拦截、数据库故障，以及 404/405。go test ./... 与 go vet ./... 通过；没有启动真实 HTTP 服务、操作浏览器或修改工作数据库。
+- 下一步补齐本地运行配置和入口保护。2026-11-07 只读检查确认工作库还没有 admin_sessions，data/admin-password.json 不存在。新增表迁移与正式密码初始化入口仍待完成；初始化入口建议与正常服务共用 Go 程序，通过显式命令选择，尚未实现。请求体限制、来源/CSRF 防护、登录限流及浏览器联调尚未完成。两个 GET 保持公开，登录不要求已有会话。临时密码实验继续仅保留本地。
 
 - **课程列表和学习项的只读后端实现已完成，浏览器展开学习清单的最终验收待用户确认。** 不能因此宣称整个后端或需求文档中的 M2/M3 已完成。
 - 用户报告 SQL 修改练习成功，并亲写、按审查提示修正了 `updateCourseItemStatus`。Codex 整理该函数风格并新增临时库测试。随后用户完成可写连接配置并修正 Scan 指针、PRAGMA 拼写；本次验证没有修改工作数据库。
-- 用户已完成状态更新处理函数，在临时 HTTP 路由和临时数据库中验证通过；实际 routes() 仍只有两个 GET 接口，前端保存未接入。下一步按本站管理员密码方案讲解并实现认证，服务端会话与 Cookie 从基础开始说明；分步范围见 [设计文档第 6 节](docs/design.md#6-实现顺序与当前编码任务)。
+- 用户已完成状态更新处理函数，在临时 HTTP 路由和临时数据库中验证通过；实际 routes() 已新增登录和受保护写接口，前端保存未接入；分步范围见 [设计文档第 6 节](docs/design.md#6-实现顺序与当前编码任务)。
 - 先前待确认的浏览器验收仍保留：API 模式展开 CS168 后，items 请求 200、三条 JSON 与页面名称和状态一致；用户本轮确认的是 SQL 修改成功，不能代替浏览器验收。
 
 ## 2. 工作区与 Git
@@ -27,7 +28,7 @@
 ## 3. 实际实现与数据
 
 - Go `net/http` + `database/sql` + `modernc.org/sqlite`；JSON 使用实际项目中的 `encoding/json/v2`。当前 go.mod 为 Go 1.27.3，SQLite 驱动 v1.61.0；先核对环境，不因旧印象替换库或升级依赖。
-- 同一 `package main`：main 启动、models 定义数据、store 查询、handlers 路由/参数、response 输出。`application` 保存共享 `*sql.DB`；main 使用 `file:data/blog.db?mode=rw&_pragma=foreign_keys(1)` 打开现有库，每个新连接启用外键检查；启动用 Scan(&foreignKeys) 读取并记录开关。有状态更新 handler，但未注册实际 HTTP 写路由。
+- 同一 `package main`：main 启动、models 定义数据、store 查询、handlers 路由/参数、response 输出。`application` 保存共享 `*sql.DB`；main 使用 `file:data/blog.db?mode=rw&_pragma=foreign_keys(1)` 打开现有库，每个新连接启用外键检查；启动用 Scan(&foreignKeys) 读取并记录开关。已注册登录与受保护的状态修改路由。
 - `store.go` 新增更新方法：校验正整数学习项 ID 和三种状态，参数化 UPDATE，检查 Exec/RowsAffected 错误；零行返回 sql.ErrNoRows，重复设置当前状态成功。非法状态返回统一错误值 errInvalidStatus，handler 通过 errors.Is 映射为 400，不重复校验状态、不比较错误提示文字。目前仅在测试的可写临时库调用。
 - `GET /api/course-editions` 返回课程数组；`GET /api/course-editions/{id}/items` 用 PathValue/Atoi 取正整数 ID，参数化查询并按 position,id 排序。非法 ID 400；不存在课程 404；存在课程无学习项 200 `[]`；内部故障 500 通用 JSON 错误。
 - 命名已确定：数据库 `course_edition_id` → Go `CourseEditionID` → JSON `edition_id`。前端仍校验 `edition_id`，不要误作遗留错误全局替换。
@@ -78,6 +79,6 @@
 
 - 用户确认上线目标：先完成真实 GitHub 同步，再考虑上线；不采用先以本地项目配置和贡献图占位上线的缩减建议。贡献同步成功入库、失败保留快照及访客只读需按现有需求验收。
 - 单项状态为 not_started / in_progress / completed；0/0.5/1 分值已确认，总进度权重、空类别、父子计分和总体状态仍未定。单项状态更新不需要先发明总进度算法。
-- 先实现本地函数与临时库验证；实际 HTTP 写接口、请求体、鉴权、前端确认/取消和错误回显应在下一阶段相应步骤设计。登录方式已确定为本站管理员密码；会话已使用 SQLite 保存摘要和 24 小时到期时间，权限中间件及正式 HTTP 接入仍待实现，不能把原型接成公开可写服务。
+- 先实现本地函数与临时库验证；实际 HTTP 写接口、请求体、鉴权、前端确认/取消和错误回显应在下一阶段相应步骤设计。登录方式已确定为本站管理员密码；会话已使用 SQLite 保存摘要和 24 小时到期时间，权限中间件与实际路由已实现，本地运行配置、入口保护及浏览器联调仍待完成，不能把原型接成公开可写服务。
 - 导入路线：聊天 AI 整理课程文件 → 站内预览修正并确认导入 → 后续再做站内 URL 提取。贡献图优先官方 GraphQL 每日入库，访客只读快照；仓库同步和选择另行推进。
 - 需求入口 [requirements-v0.5.md](docs/requirements-v0.5.md)、技术依据 [research.md](docs/research.md)、接口设计 [design.md](docs/design.md)。不复制完整规范或把计划标成完成。
