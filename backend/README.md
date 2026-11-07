@@ -44,6 +44,8 @@ VITE_DATA_SOURCE=api npm run dev
 | `password_test.go` | 临时记录上的密码校验和启动失败检查 |
 | `session.go` | 创建会话，保存 token 摘要和到期时间；检查会话有效性 |
 | `session_test.go` | 会话匹配、到期边界和数据库错误的回归测试 |
+| `middleware.go` | 检查会话后才允许调用下游 handler |
+| `middleware_test.go` | 权限拦截、数据库故障和有效会话仅放行一次的检查 |
 | `login_handler_test.go` | 登录响应、Cookie、失败不创建会话及路由未开放的检查 |
 | `handlers_test.go` | 临时数据库上的接口和迁移回归测试 |
 
@@ -84,4 +86,4 @@ sqlite3 -header -column "$demo_dir/blog.db" 'SELECT * FROM learning_items;'
 
 ## 认证开发进度
 
-密码加载、会话创建/有效性校验和 handleAdminLogin 已完成函数级验证。登录 handler 会在密码正确且会话入库成功后设置 Cookie，再返回 authenticated 布尔值；实际路由仍只注册两个 GET，POST /api/admin/login 尚不可用。权限中间件、入口保护及现有数据库新增会话表的迁移仍待完成。当前 Secure=false 仅对应本地 HTTP，正式 HTTPS 部署需启用 Secure。测试使用临时数据库，不会初始化或迁移工作库。
+密码加载、会话创建/有效性校验、handleAdminLogin 和 requireAdmin 中间件已完成函数级验证。登录 handler 会在密码正确且会话入库成功后设置 Cookie，再返回 authenticated 布尔值；实际路由仍只注册两个 GET，POST /api/admin/login 尚不可用。中间件尚未接入实际路由；入口保护及现有数据库新增会话表的迁移仍待完成。当前 Secure=false 仅对应本地 HTTP，正式 HTTPS 部署需启用 Secure。测试使用临时数据库，不会初始化或迁移工作库。

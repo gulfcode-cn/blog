@@ -1,4 +1,4 @@
-# 项目交接：管理员会话有效性校验已验证
+# 项目交接：管理员权限中间件已验证
 
 > 更新：2026-11-07（Asia/Shanghai）。本文件只保存当前状态和下一步，不作为聊天流水账。
 > 历史细节保留在 Git 历史与专题文档中；接续时先读 AGENTS.md，再核对工作区。
@@ -9,7 +9,8 @@
 - **2026-11-06 会话创建阶段完成：** 用户完成 schema.sql 中的 admin_sessions 表定义，以及 session.go 的 createAdminSession。生成 32 字节安全随机数，编码成十六进制 token；对 token 文本计算 SHA-256，将摘要与 24 小时后的 Unix 秒数入库，返回原始 token。前轮临时数据库检查通过：两次 token 不同、摘要可查、原始 token 未入库、到期时间正确，数据库关闭时返回错误与空 token。本轮仅整理格式、同步进度并提交快照；未修改工作数据库。
 - **2026-11-06 登录 handler 阶段完成：** 用户完成 handleAdminLogin 并修正成功响应的 authenticated 布尔值；Codex 按授权整理错误提前返回、统一 invalid_json/invalid_credentials/internal_error 并修正日志拼写。新增 login_handler_test.go，在临时数据库直接调用 handler：成功返回 200、Cookie 与入库摘要/有效期一致；错误密码不创建会话，非法 JSON 和数据库失败不设置 Cookie；正式 POST /api/admin/login 仍为 404。go test ./...、go vet ./... 均通过，未操作浏览器或工作数据库。
 - **2026-11-07 会话校验阶段完成：** 用户修正 validateAdminSession 的 WHERE token_hash = ?、无效会话返回 false/nil，以及其他数据库错误的传播。保留用户 if/else if 组织方式，仅 gofmt 整理格式；新增 session_test.go。go test ./... 与 go vet ./... 通过：有效/未知 token（含其他有效会话存在的情况）、空/短/长 token、空表、过期/刚好到期、数据库关闭错误，以及创建后立即校验均覆盖。仅使用临时库，未改工作数据库。
-- 下一阶段由用户编写读取 admin_session Cookie 的权限中间件，调用 validateAdminSession，区分 401 无效会话、500 数据库故障和放行下游 handler。课程列表和学习项 GET 保持公开，登录接口不要求已有会话，状态修改 PATCH 才需会话权限。正式路由仍不注册；请求体限制、来源/CSRF 防护、登录限流等入口保护尚未实现。已有数据库的新增表迁移、正式凭证初始化入口仍待完成；临时密码实验保持本地、不提交。
+- **2026-11-07 权限中间件阶段完成：** 用户完成 requireAdmin，修正 Cookie 名称、统一 unauthorized 错误码并记录数据库错误日志。Codex 仅 gofmt 整理格式、补充 middleware_test.go，未改核心逻辑。go test ./... 与 go vet ./... 通过：缺失/空/短/未知/过期 token 和错误 Cookie 名称均返回 401 且不调用 next；数据库故障返回 500 且不放行；有效会话恰好调用一次 next 并保留其响应。仅在临时库调用函数，未启动 HTTP 或操作浏览器。
+- 下一步围绕登录与受保护状态修改的路由接入继续教学：先用测试路由串联验证，再处理既有库迁移与正式入口保护，不能因中间件通过就称为已上线认证。课程列表和学习项 GET 保持公开，登录接口不要求已有会话，状态修改 PATCH 才需会话权限。正式路由仍不注册；请求体限制、来源/CSRF 防护、登录限流等入口保护尚未实现。已有数据库的新增表迁移、正式凭证初始化入口仍待完成；临时密码实验保持本地、不提交。
 
 - **课程列表和学习项的只读后端实现已完成，浏览器展开学习清单的最终验收待用户确认。** 不能因此宣称整个后端或需求文档中的 M2/M3 已完成。
 - 用户报告 SQL 修改练习成功，并亲写、按审查提示修正了 `updateCourseItemStatus`。Codex 整理该函数风格并新增临时库测试。随后用户完成可写连接配置并修正 Scan 指针、PRAGMA 拼写；本次验证没有修改工作数据库。
