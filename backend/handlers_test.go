@@ -157,3 +157,37 @@ func TestRenameMigrationPreservesDataAndForeignKey(t *testing.T) {
 		t.Fatal("parent with learning items was deleted")
 	}
 }
+
+func TestSessionMigrationPreservesCoursesAndSupportsSessions(t *testing.T) {
+	app := testApplication(t)
+	// 仅在临时库中模拟尚无会话表的旧版本。
+	if _, err := app.db.Exec("DROP TABLE admin_sessions"); err != nil {
+		t.Fatal(err)
+	}
+	coursesBefore := getResponse(t, app, "/api/course-editions", http.StatusOK).Body.String()
+	itemsBefore := getResponse(t, app, "/api/course-editions/1/items", http.StatusOK).Body.String()
+	script, err := os.ReadFile("migrations/002_add_admin_sessions.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.db.Exec(string(script)); err != nil {
+		t.Fatal(err)
+	}
+	if got := getResponse(t, app, "/api/course-editions", http.StatusOK).Body.String(); got != coursesBefore {
+		t.Fatal("session migration changed courses")
+	}
+	if got := getResponse(t, app, "/api/course-editions/1/items", http.StatusOK).Body.String(); got != itemsBefore {
+		t.Fatal("session migration changed learning items")
+	}
+	var count int
+	if err := app.db.QueryRow("SELECT COUNT(*) FROM admin_sessions").Scan(&count); err != nil || count != 0 {
+		t.Fatalf("expected empty session table: count=%d err=%v", count, err)
+	}
+	token, err := app.createAdminSession()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if valid, err := app.validateAdminSession(token); err != nil || !valid {
+		t.Fatalf("session on migrated database: valid=%t err=%v", valid, err)
+	}
+}

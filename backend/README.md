@@ -59,9 +59,10 @@ VITE_DATA_SOURCE=api npm run dev
 - `schema.sql`：为**空数据库**创建课程版本、学习项和管理员会话三张表；不是升级已有库的脚本。
 - `seed.example.sql`：在新建结构中先插入 CS168 样例课程，再插入三条明确标记的开发学习项；不是可重复执行的导入器。
 - `migrations/001_rename_course_edition_id.sql`：仅为仍有 `edition_id` 列的旧库执行一次，保留数据重命名该列。已迁移的库不要重复执行。
+- `migrations/002_add_admin_sessions.sql`：仅对已有课程表、缺少 admin_sessions 的数据库执行一次。已在临时库验证保留课程数据并支持会话创建/校验；应用到工作库前先备份，用 sqlite3 -bail 执行，不重跑整份 schema/seed。
 - 数据库文件和 SQLite 日志不提交 Git；结构和样例脚本提交 Git，以便重建。
 
-**当前工作区的 `data/blog.db` 已完成迁移并有三条样例，不要重新执行建表或样例脚本。** 可先查询：
+**当前工作库已完成课程外键列名迁移并有三条样例；会话表迁移 002 的实际应用另行确认，不要重跑整份建表或样例脚本。** 可先查询：
 
 ```sh
 sqlite3 -header -column data/blog.db 'SELECT id, course_edition_id, kind, title, status, position FROM learning_items ORDER BY position, id;'
@@ -89,7 +90,7 @@ sqlite3 -header -column "$demo_dir/blog.db" 'SELECT * FROM learning_items;'
 
 2026-11-07：实际 routes() 已注册 POST /api/admin/login 和 PATCH /api/learning-items/{id}/status；后者由 requireAdmin 保护，两个 GET 仍公开。登录响应为 authenticated 布尔值及会话 Cookie。临时数据库集成测试验证登录 → 携带 Cookie 修改 → 公开读回；缺失、未知或过期会话均不能修改，数据库故障返回通用 500。无匹配路径由 ServeMux 返回 404，方法不匹配返回 405。
 
-测试不启动实际服务器，也不初始化或迁移工作库。2026-11-07 只读检查时，工作库尚无 admin_sessions 表，data/admin-password.json 尚不存在；新增表迁移仍待完成；2026-11-08 已实现密码初始化命令，但未在工作目录执行，输入不回显等改进仍待完成。请求体限制、来源/CSRF 防护、登录限流和浏览器联调尚未完成。当前 Secure=false 仅对应本地 HTTP，正式 HTTPS 部署需启用 Secure。
+测试不启动实际服务器，也不初始化或迁移工作库。2026-11-08 用户已自行初始化密码文件，只读检查确认存在、权限为 0600、记录格式符合约定，未验证真实密码匹配。会话表迁移 002 已提供且临时库验证通过，工作库实际应用尚待确认。密码输入不回显等改进仍待完成。请求体限制、来源/CSRF 防护、登录限流和浏览器联调尚未完成。当前 Secure=false 仅对应本地 HTTP，正式 HTTPS 部署需启用 Secure。
 
 ## 开发阶段密码初始化
 
