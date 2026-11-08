@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os"
 
 	_ "modernc.org/sqlite"
 )
@@ -17,6 +18,22 @@ import (
 
 // main 只负责启动程序；从 backend 目录执行 go run .。
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "init-password" {
+		var inputPassword string
+		fmt.Printf("please input password: ")
+		//for fmt.Scan(&inputPassword); initPassword(inputPassword); fmt.Printf("please try again: "){}
+		_, err := fmt.Scan(&inputPassword)
+		if err != nil {
+			fmt.Printf("error: input error %v", err)
+			os.Exit(1)
+		}
+		if initPassword(inputPassword) {
+			fmt.Printf("init success!\n")
+		} else {
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(); err != nil {
 		log.Fatal(err)
 	}

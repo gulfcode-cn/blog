@@ -13,7 +13,7 @@ go run .
 
 多个 `.go` 文件属于同一个 `package main`，需要 `go run .`，不要只运行 `go run main.go`。修改 Go 文件后需停止并重启进程。服务监听 `127.0.0.1:8080`，以 `mode=rw` 可读写打开现有 `data/blog.db`，文件不存在时报错，不会自动建表、迁移或插入样例。登录和状态修改还要求数据库已有 admin_sessions 表；不要对现有库重跑整份 schema.sql。
 
-启动还需要本地 `data/admin-password.json`：包含 salt、hash、time、memory、threads，字节字段由 JSON 编码为 Base64；目前固定为 16 字节盐、32 字节哈希、time=2、memory=19456（KiB）、threads=1，使用 Argon2id。文件缺失或格式/参数错误时启动失败，不自动创建默认密码。开发阶段可使用本地实验生成的样例记录；正式凭证初始化方式尚未实现。记录不能含明文密码且已被 Git 忽略；不要提交或贴出真实凭证。路由已注册，但测试使用独立样例配置，不代表本地密码记录已初始化。
+启动还需要本地 `data/admin-password.json`：包含 salt、hash、time、memory、threads，字节字段由 JSON 编码为 Base64；目前固定为 16 字节盐、32 字节哈希、time=2、memory=19456（KiB）、threads=1，使用 Argon2id。文件缺失或格式/参数错误时启动失败，不自动创建默认密码。开发阶段可使用本地实验生成的样例记录；已实现显式 init-password 命令，当前终端输入仍会回显且按空白分词，只用于开发样例；真实密码使用前需完成输入改进。记录不能含明文密码且已被 Git 忽略；不要提交或贴出真实凭证。路由已注册，但测试使用独立样例配置，不代表本地密码记录已初始化。
 
 ```sh
 go test ./...
@@ -89,4 +89,10 @@ sqlite3 -header -column "$demo_dir/blog.db" 'SELECT * FROM learning_items;'
 
 2026-11-07：实际 routes() 已注册 POST /api/admin/login 和 PATCH /api/learning-items/{id}/status；后者由 requireAdmin 保护，两个 GET 仍公开。登录响应为 authenticated 布尔值及会话 Cookie。临时数据库集成测试验证登录 → 携带 Cookie 修改 → 公开读回；缺失、未知或过期会话均不能修改，数据库故障返回通用 500。无匹配路径由 ServeMux 返回 404，方法不匹配返回 405。
 
-测试不启动实际服务器，也不初始化或迁移工作库。2026-11-07 只读检查时，工作库尚无 admin_sessions 表，data/admin-password.json 尚不存在；新增表迁移与正式密码初始化入口仍待完成。请求体限制、来源/CSRF 防护、登录限流和浏览器联调尚未完成。当前 Secure=false 仅对应本地 HTTP，正式 HTTPS 部署需启用 Secure。
+测试不启动实际服务器，也不初始化或迁移工作库。2026-11-07 只读检查时，工作库尚无 admin_sessions 表，data/admin-password.json 尚不存在；新增表迁移仍待完成；2026-11-08 已实现密码初始化命令，但未在工作目录执行，输入不回显等改进仍待完成。请求体限制、来源/CSRF 防护、登录限流和浏览器联调尚未完成。当前 Secure=false 仅对应本地 HTTP，正式 HTTPS 部署需启用 Secure。
+
+## 开发阶段密码初始化
+
+从 backend 目录执行 `go run . init-password`，交互输入一个不含空白的开发样例密码。需要 data 目录已经存在；该分支不连接数据库、不启动服务器。当前使用 fmt.Scan，会回显输入且按空白分词；真实密码输入方式尚未完成。
+
+命令使用 16 字节随机盐和现有 Argon2id 参数，JSON 记录写入 data/admin-password.json。通过 O_CREATE|O_EXCL 拒绝覆盖已有文件，权限为 0600；打开失败不注册关闭操作，写入/关闭失败返回失败。编译后的程序成功退出码为 0，读取输入或初始化失败为 1。写入中途失败可能留下不完整文件，当前不会自动删除或覆盖它。测试只创建临时样例，不生成实际管理员密码。

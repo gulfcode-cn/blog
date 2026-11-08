@@ -1,12 +1,12 @@
 package main
 
 import (
+	"crypto/rand"
 	"crypto/subtle"
 	"encoding/json/v2"
 	"fmt"
-	"os"
-
 	"golang.org/x/crypto/argon2"
+	"os"
 )
 
 type passwordRecord struct {
@@ -45,4 +45,50 @@ func verifyPassword(password string, record passwordRecord) bool {
 	matched := subtle.ConstantTimeCompare(candidateHash, record.Hash) == 1
 	fmt.Printf("password matched: %t\n", matched)
 	return matched
+}
+
+func initPassword(inputPassword string) (ok bool) {
+	if inputPassword == "" {
+		fmt.Printf("connt input air")
+		return false
+	}
+	salt := make([]byte, 16)
+	salt_len, err := rand.Read(salt)
+	if salt_len != 16 && err != nil {
+		fmt.Printf("error: init salt: %v", err)
+		return false
+	}
+	hash := argon2.IDKey([]byte(inputPassword), salt, 2, 19*1024, 1, 32)
+	data, err := json.Marshal(passwordRecord{
+		Hash:    hash,
+		Salt:    salt,
+		Time:    2,
+		Memory:  19 * 1024,
+		Threads: 1,
+	})
+	if err != nil {
+		fmt.Printf("error: trans passwordRecord into json data %v", err)
+		return false
+	}
+	file, err := os.OpenFile(
+		"data/admin-password.json",
+		os.O_WRONLY|os.O_CREATE|os.O_EXCL,
+		0o600,
+	)
+	if err != nil {
+		fmt.Printf("error: open file %v", err)
+		return false
+	}
+	defer func() {
+		err := file.Close()
+		if err != nil {
+			fmt.Printf("close password file: %v\n", err)
+			ok = false
+		}
+	}()
+	if _, err = file.Write(data); err != nil {
+		fmt.Printf("error: write file %v", err)
+		return false
+	}
+	return true
 }

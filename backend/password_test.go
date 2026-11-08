@@ -89,3 +89,61 @@ func TestStartupRejectsMissingOrInvalidPasswordRecord(t *testing.T) {
 		t.Fatalf("invalid record: %v", err)
 	}
 }
+
+func TestInitPasswordCreatesUsableRecordWithoutOverwriting(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.Mkdir("data", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if !initPassword("test-only-password") {
+		t.Fatal("password initialization failed")
+	}
+	const path = "data/admin-password.json"
+	record, err := loadPasswordRecord(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !verifyPassword("test-only-password", record) || verifyPassword("wrong-password", record) {
+		t.Fatal("initialized record did not verify passwords correctly")
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Fatalf("password file permissions: %o", info.Mode().Perm())
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if initPassword("different-test-password") {
+		t.Fatal("initialization accepted an existing file")
+	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before, after) {
+		t.Fatal("existing password record was changed")
+	}
+}
+
+func TestInitPasswordRejectsEmptyInputAndMissingDirectory(t *testing.T) {
+	for _, input := range []string{"", "test-only-password"} {
+		t.Run(input, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			if input == "" {
+				if err := os.Mkdir("data", 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if initPassword(input) {
+				t.Fatal("invalid initialization reported success")
+			}
+			if _, err := os.Stat("data/admin-password.json"); !os.IsNotExist(err) {
+				t.Fatalf("unexpected password file: %v", err)
+			}
+		})
+	}
+}
