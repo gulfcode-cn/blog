@@ -186,6 +186,17 @@ course_edition_id 建立外键，删除版本时先拒绝存在学习项的删�
 
 已确认：采用本站管理员密码登录，管理员仅站点所有者，不采用第三方登录。认证核心继续由用户主写。建议通过服务端会话记录登录状态、浏览器 Cookie 携带随机会话凭证；本轮先讲解登录、后续请求、过期和退出的数据流，不将讲解记为用户已独立掌握。2026-11-05：用户已完成正式 password.go，使用 golang.org/x/crypto/argon2 v0.58.0；启动从 data/admin-password.json 加载盐、哈希及固定计算参数，记录无效则启动失败，加载结果保存在 application 中。verifyPassword 对已通过加载校验的记录返回 bool，使用 ConstantTimeCompare 比较；具体格式见 backend/README.md。2026-11-08 用户实现同程序 init-password 命令：输入样例密码后生成盐与哈希，以排他创建方式写入 JSON，检查写入/关闭错误并通过 main 返回失败退出码；当前 fmt.Scan 的回显和空白分词限制仍待改进，用户随后在工作目录初始化凭证，只读检查验证记录格式和文件权限，未验证真实密码匹配。2026-11-06：用户已在 schema.sql 定义 admin_sessions(token_hash TEXT PRIMARY KEY, expires_at INTEGER NOT NULL)，并完成 createAdminSession：32 字节安全随机数编码为十六进制 token，对 token 文本计算 SHA-256 摘要入库，设置 24 小时有效期，成功返回原始 token，数据库失败返回错误与空 token。仅在临时数据库验证；2026-11-08 已提供迁移 002 并在临时库验证课程数据不变、会话创建和校验可用；用户随后执行迁移，2026-11-08 只读确认工作库表结构及完整性检查通过。工作库副本上的真实 HTTP 请求验证登录 Cookie、受保护修改、公开读回、过期拒绝和重连持久化；只用样例密码，未修改工作数据，真实密码与浏览器联调仍待用户验收。登录 handler 随后已由用户完成，Codex 按授权整理风格并补测试。接口 POST /api/admin/login（初期直接调用测试，现已注册实际路由）：请求 password，成功 200 {"authenticated":true} 并设置 admin_session Cookie（Path=/、HttpOnly、SameSite=Strict、MaxAge=86400，本地 HTTP Secure=false）；非法 JSON 400 invalid_json，密码不匹配 401 invalid_credentials，创建会话失败 500 internal_error。失败均不设置 Cookie。2026-11-07：用户完成 validateAdminSession，按 token 文本摘要精确查询到期时间；长度不符、无记录及过期返回 false/nil，其他数据库错误向上传递。临时库回归覆盖未知 token 不误用其他会话、过期边界及数据库错误，创建与校验可衔接。用户随后完成 requireAdmin 中间件：从 admin_session Cookie 取 token，缺失/无效返回 401 unauthorized，数据库故障记录日志并返回 500 internal_error，有效会话才调用下游 handler。临时库测试验证拦截分支不调用下游、有效会话恰好放行一次且保留下游响应。2026-11-07 用户完成实际路由注册；已通过 app.routes() 集成测试验证登录、Cookie、受保护修改与公开读回，并更新原有未注册路由的测试预期。下阶段处理工作库迁移、密码输入改进、入口保护及浏览器联调。请求体限制、来源/CSRF 防护和登录限流仍未实现；课程列表和学习项 GET 保持公开。
 
+### 退出登录（2026-11-09）
+
+用户已完成 `POST /api/admin/logout`，直接注册处理函数，不套 requireAdmin：退出需要允许无效或过期会话清理浏览器 Cookie。
+
+- 读取 admin_session Cookie；有 Cookie 时对 token 文本计算 SHA-256 十六进制摘要，按 token_hash 参数化 DELETE，不预先查询，也不要求会话未过期。长度不为 64 时直接结束删除函数；没有匹配记录同样成功。校验与删除共用 hashSessionToken，其布尔返回值只表示长度符合约定，不表示会话有效。
+- 成功返回 `200 {"authenticated":false}`，通过 Set-Cookie 清除 admin_session：Path=/、不设置 Domain、Value 为空、Go MaxAge=-1，HttpOnly/SameSite=Strict/本地 Secure=false 与登录一致。没有 Cookie、未知 token、过期或重复退出都走成功响应。
+- 数据库删除失败时记录服务端日志，返回 `500 {"error":"internal_error"}`，不清除 Cookie、不终止进程；只注销当前 token，其他会话不变。
+- 临时库实际路由回归已通过：直接核对会话行删除、旧 Cookie 重放被拒绝且学习项不变、其他会话保持原样，覆盖缺失/异常长度/未知/过期/重复退出，以及数据库关闭和 DELETE 被拒绝。现有登录与权限测试、go vet 均通过；不代表浏览器退出已验收。
+
+下一小步为登录状态查询，让前端刷新后能询问当前 Cookie 是否仍然有效；接口尚未实现，不在本次自动生成。密码输入改进、请求入口保护和前端登录/保存联调仍待完成。
+
 ## 7. 进度与完成边界
 
 截至 2026-11-03，两个只读接口的代码阶段完成：2026-11-01 已运行 Go 测试、静态检查和构建，并通过真实数据库 HTTP 响应与现有前端数据校验；临时库测试覆盖空结果、非法参数、404/500、排序、筛选和迁移。课程列表真实 Vite 联调已验证，学习项展开的浏览器最终验收仍待用户确认。最新更新函数及其验证见第 6 节，状态修改 handler 已有临时路由验证，实际服务仍无 HTTP 写路由。

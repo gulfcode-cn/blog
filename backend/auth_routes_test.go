@@ -1,11 +1,14 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/argon2"
 )
@@ -104,6 +107,7 @@ func TestRoutesRejectUnknownPathsAndWrongMethods(t *testing.T) {
 	}{
 		{http.MethodPost, "/api/not-exist", "", http.StatusNotFound},
 		{http.MethodGet, "/api/admin/login", http.MethodPost, http.StatusMethodNotAllowed},
+		{http.MethodGet, "/api/admin/logout", http.MethodPost, http.StatusMethodNotAllowed},
 		{http.MethodPost, "/api/learning-items/1/status", http.MethodPatch, http.StatusMethodNotAllowed},
 	} {
 		w := httptest.NewRecorder()
@@ -111,5 +115,126 @@ func TestRoutesRejectUnknownPathsAndWrongMethods(t *testing.T) {
 		if w.Code != tc.status || w.Header().Get("Allow") != tc.allow {
 			t.Errorf("%s %s: status=%d Allow=%q", tc.method, tc.path, w.Code, w.Header().Get("Allow"))
 		}
+	}
+}
+
+func TestAdminLogoutRoute(t *testing.T) {
+	known := strings.Repeat("1", 64)
+	other := strings.Repeat("2", 64)
+	sum := sha256.Sum256([]byte(known))
+	knownHash := hex.EncodeToString(sum[:])
+	sum = sha256.Sum256([]byte(other))
+	otherHash := hex.EncodeToString(sum[:])
+	for _, tc := range []struct {
+		name, token                          string
+		cookie, expired, repeat, wantDeleted bool
+		closed, rejectDelete                 bool
+		status                               int
+	}{
+		{name: "valid", token: known, cookie: true, wantDeleted: true, status: 200},
+		{name: "expired", token: known, cookie: true, expired: true, wantDeleted: true, status: 200},
+		{name: "repeat", token: known, cookie: true, repeat: true, wantDeleted: true, status: 200},
+		{name: "missing cookie", status: 200},
+		{name: "unknown token", token: strings.Repeat("3", 64), cookie: true, status: 200},
+		{name: "empty token", cookie: true, status: 200},
+		{name: "short token", token: "abc", cookie: true, status: 200},
+		{name: "long token", token: strings.Repeat("1", 65), cookie: true, status: 200},
+		{name: "closed database", token: known, cookie: true, closed: true, status: 500},
+		{name: "delete failure", token: known, cookie: true, rejectDelete: true, status: 500},
+		{name: "no cookie needs no database", closed: true, status: 200},
+		{name: "invalid length needs no database", token: "abc", cookie: true, closed: true, status: 200},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := testApplication(t)
+			expires := time.Now().Add(time.Hour).Unix()
+			knownExpires := expires
+			if tc.expired {
+				knownExpires = time.Now().Add(-time.Hour).Unix()
+			}
+			if _, err := app.db.Exec("INSERT INTO admin_sessions VALUES (?, ?), (?, ?)", knownHash, knownExpires, otherHash, expires); err != nil {
+				t.Fatal(err)
+			}
+			before, err := app.readCourseItems(1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.rejectDelete {
+				// 保持查询可用，只让删除失败，验证 handler 不会假报成功或终止进程。
+				if _, err := app.db.Exec(`CREATE TRIGGER reject_session_delete BEFORE DELETE ON admin_sessions
+					BEGIN SELECT RAISE(ABORT, 'test delete failure'); END;`); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.closed {
+				if err := app.db.Close(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			mux := app.routes()
+			attempts := 1
+			if tc.repeat {
+				attempts = 2
+			}
+			for range attempts {
+				r := httptest.NewRequest(http.MethodPost, "/api/admin/logout", nil)
+				if tc.cookie {
+					r.AddCookie(&http.Cookie{Name: "admin_session", Value: tc.token})
+				}
+				w := httptest.NewRecorder()
+				mux.ServeHTTP(w, r)
+				wantBody := `{"authenticated":false}`
+				if tc.status == http.StatusInternalServerError {
+					wantBody = `{"error":"internal_error"}`
+				}
+				if w.Code != tc.status || w.Body.String() != wantBody || w.Header().Get("Content-Type") != "application/json" {
+					t.Fatalf("status=%d body=%s type=%q", w.Code, w.Body.String(), w.Header().Get("Content-Type"))
+				}
+				response := w.Result()
+				cookies := response.Cookies()
+				response.Body.Close()
+				if tc.status == http.StatusInternalServerError {
+					if len(cookies) != 0 {
+						t.Fatal("failed logout must not clear the cookie")
+					}
+				} else {
+					if len(cookies) != 1 {
+						t.Fatalf("clearing cookies=%d", len(cookies))
+					}
+					cookie := cookies[0]
+					if cookie.Name != "admin_session" || cookie.Value != "" || cookie.Path != "/" || cookie.Domain != "" || cookie.MaxAge >= 0 || !cookie.HttpOnly || cookie.SameSite != http.SameSiteStrictMode || cookie.Secure {
+						t.Fatal("incorrect local clearing cookie attributes")
+					}
+				}
+			}
+			if tc.closed {
+				return
+			}
+			// 直接检查数据库，避免校验函数也出错时把“校验失败”误当作“删除成功”。
+			wantCount := 1
+			if tc.wantDeleted {
+				wantCount = 0
+			}
+			var count int
+			if err := app.db.QueryRow("SELECT COUNT(*) FROM admin_sessions WHERE token_hash = ?", knownHash).Scan(&count); err != nil || count != wantCount {
+				t.Fatalf("remaining target sessions=%d want=%d err=%v", count, wantCount, err)
+			}
+			var otherExpires int64
+			if err := app.db.QueryRow("SELECT expires_at FROM admin_sessions WHERE token_hash = ?", otherHash).Scan(&otherExpires); err != nil || otherExpires != expires {
+				t.Fatalf("unrelated session changed: expires=%d err=%v", otherExpires, err)
+			}
+			if tc.wantDeleted {
+				r := httptest.NewRequest(http.MethodPatch, "/api/learning-items/1/status", strings.NewReader(`{"status":"completed"}`))
+				r.AddCookie(&http.Cookie{Name: "admin_session", Value: known})
+				w := httptest.NewRecorder()
+				mux.ServeHTTP(w, r)
+				if w.Code != http.StatusUnauthorized {
+					t.Fatalf("replayed cookie: status=%d", w.Code)
+				}
+			}
+			got, err := app.readCourseItems(1)
+			if err != nil || !reflect.DeepEqual(got, before) {
+				t.Fatalf("logout or rejected replay changed learning items: err=%v", err)
+			}
+		})
 	}
 }

@@ -21,6 +21,7 @@ func (app *application) routes() *http.ServeMux {
 	mux.HandleFunc("GET /api/course-editions/{id}/items", app.handleCourseItems)
 	mux.HandleFunc("POST /api/admin/login", app.handleAdminLogin)
 	mux.HandleFunc("PATCH /api/learning-items/{id}/status", app.requireAdmin(app.handleUpdateCourseItemStatus))
+	mux.HandleFunc("POST /api/admin/logout", app.handleAdminLogout)
 	return mux
 }
 
@@ -118,4 +119,27 @@ func (app *application) handleAdminLogin(w http.ResponseWriter, r *http.Request)
 		Secure:   false, // 本地 HTTP 开发使用；正式 HTTPS 部署时设为 true。
 	})
 	writeJSON(w, http.StatusOK, map[string]bool{"authenticated": true})
+}
+
+// handleAdminLogout 删除当前会话并清除 Cookie；无会话时也允许重复退出。
+func (app *application) handleAdminLogout(w http.ResponseWriter, r *http.Request) {
+	cookie, err := r.Cookie("admin_session")
+	if err == nil {
+		err = app.deleteAdminSession(cookie.Value)
+		if err != nil {
+			log.Printf("delete admin session: %v", err)
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal_error"})
+			return
+		}
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     "admin_session",
+		Value:    "",
+		Path:     "/",
+		MaxAge:   -1,
+		HttpOnly: true,
+		SameSite: http.SameSiteStrictMode,
+		Secure:   false,
+	})
+	writeJSON(w, http.StatusOK, map[string]bool{"authenticated": false})
 }
