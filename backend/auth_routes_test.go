@@ -28,6 +28,9 @@ func TestLoginCookieAuthorizesStatusUpdate(t *testing.T) {
 		}
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, r)
+		if w.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("%s %s: missing no-store", method, path)
+		}
 		return w
 	}
 	before, err := app.readCourseItems(1)
@@ -53,6 +56,9 @@ func TestLoginCookieAuthorizesStatusUpdate(t *testing.T) {
 	}
 	assertItems(before)
 
+	if w := request(http.MethodGet, "/api/admin/session", "", nil); w.Code != http.StatusOK || w.Body.String() != `{"authenticated":false}` {
+		t.Fatal("visitor session status should be false with HTTP 200")
+	}
 	login := request(http.MethodPost, "/api/admin/login", `{"password":"test-only-password"}`, nil)
 	response := login.Result()
 	defer response.Body.Close()
@@ -61,6 +67,9 @@ func TestLoginCookieAuthorizesStatusUpdate(t *testing.T) {
 		t.Fatal("login did not provide a session cookie")
 	}
 	cookie := cookies[0]
+	if w := request(http.MethodGet, "/api/admin/session", "", cookie); w.Code != http.StatusOK || w.Body.String() != `{"authenticated":true}` {
+		t.Fatal("login cookie did not produce authenticated session status")
+	}
 	// 使用真实登录响应中的 Cookie，验证中间件放行、路径 ID 提取和数据保存。
 	for range 2 {
 		if w := request(http.MethodPatch, path, `{"status":"completed"}`, cookie); w.Code != http.StatusOK || w.Body.String() != `{"status":"completed"}` {
@@ -90,6 +99,9 @@ func TestLoginCookieAuthorizesStatusUpdate(t *testing.T) {
 	if w := request(http.MethodPatch, path, `{"status":"not_started"}`, cookie); w.Code != http.StatusUnauthorized {
 		t.Fatalf("expired session: %d", w.Code)
 	}
+	if w := request(http.MethodGet, "/api/admin/session", "", cookie); w.Code != http.StatusOK || w.Body.String() != `{"authenticated":false}` {
+		t.Fatal("expired session status should be false with HTTP 200")
+	}
 	assertItems(want)
 	if err := app.db.Close(); err != nil {
 		t.Fatal(err)
@@ -108,6 +120,7 @@ func TestRoutesRejectUnknownPathsAndWrongMethods(t *testing.T) {
 		{http.MethodPost, "/api/not-exist", "", http.StatusNotFound},
 		{http.MethodGet, "/api/admin/login", http.MethodPost, http.StatusMethodNotAllowed},
 		{http.MethodGet, "/api/admin/logout", http.MethodPost, http.StatusMethodNotAllowed},
+		{http.MethodPost, "/api/admin/session", "GET, HEAD", http.StatusMethodNotAllowed},
 		{http.MethodPost, "/api/learning-items/1/status", http.MethodPatch, http.StatusMethodNotAllowed},
 	} {
 		w := httptest.NewRecorder()
@@ -223,6 +236,13 @@ func TestAdminLogoutRoute(t *testing.T) {
 				t.Fatalf("unrelated session changed: expires=%d err=%v", otherExpires, err)
 			}
 			if tc.wantDeleted {
+				statusRequest := httptest.NewRequest(http.MethodGet, "/api/admin/session", nil)
+				statusRequest.AddCookie(&http.Cookie{Name: "admin_session", Value: known})
+				statusResponse := httptest.NewRecorder()
+				mux.ServeHTTP(statusResponse, statusRequest)
+				if statusResponse.Code != http.StatusOK || statusResponse.Body.String() != `{"authenticated":false}` {
+					t.Fatal("deleted session still reported as authenticated")
+				}
 				r := httptest.NewRequest(http.MethodPatch, "/api/learning-items/1/status", strings.NewReader(`{"status":"completed"}`))
 				r.AddCookie(&http.Cookie{Name: "admin_session", Value: known})
 				w := httptest.NewRecorder()
@@ -234,6 +254,75 @@ func TestAdminLogoutRoute(t *testing.T) {
 			got, err := app.readCourseItems(1)
 			if err != nil || !reflect.DeepEqual(got, before) {
 				t.Fatalf("logout or rejected replay changed learning items: err=%v", err)
+			}
+		})
+	}
+}
+
+func TestAdminSessionRoute(t *testing.T) {
+	known := strings.Repeat("1", 64)
+	sum := sha256.Sum256([]byte(known))
+	digest := hex.EncodeToString(sum[:])
+	for _, tc := range []struct {
+		name, cookieName, token string
+		expired, closed, valid  bool
+	}{
+		{name: "valid", cookieName: "admin_session", token: known, valid: true},
+		{name: "missing cookie"},
+		{name: "unknown token", cookieName: "admin_session", token: strings.Repeat("2", 64)},
+		{name: "expired", cookieName: "admin_session", token: known, expired: true},
+		{name: "empty token", cookieName: "admin_session"},
+		{name: "short token", cookieName: "admin_session", token: "abc"},
+		{name: "long token", cookieName: "admin_session", token: strings.Repeat("1", 65)},
+		{name: "wrong cookie name", cookieName: "other_cookie", token: known},
+		{name: "database failure", cookieName: "admin_session", token: known, closed: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := testApplication(t)
+			expires := time.Now().Add(time.Hour).Unix()
+			if tc.expired {
+				expires = time.Now().Add(-time.Hour).Unix()
+			}
+			if _, err := app.db.Exec("INSERT INTO admin_sessions VALUES (?, ?)", digest, expires); err != nil {
+				t.Fatal(err)
+			}
+			if tc.closed {
+				if err := app.db.Close(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			r := httptest.NewRequest(http.MethodGet, "/api/admin/session", nil)
+			if tc.cookieName != "" {
+				r.AddCookie(&http.Cookie{Name: tc.cookieName, Value: tc.token})
+			}
+			w := httptest.NewRecorder()
+			app.routes().ServeHTTP(w, r)
+			wantStatus, wantBody := http.StatusOK, `{"authenticated":false}`
+			if tc.valid {
+				wantBody = `{"authenticated":true}`
+			}
+			if tc.closed {
+				wantStatus, wantBody = http.StatusInternalServerError, `{"error":"internal_error"}`
+			}
+			if w.Code != wantStatus || w.Body.String() != wantBody {
+				t.Fatalf("status=%d body=%s; want status=%d body=%s", w.Code, w.Body.String(), wantStatus, wantBody)
+			}
+			if w.Header().Get("Content-Type") != "application/json" || w.Header().Get("Cache-Control") != "no-store" {
+				t.Fatal("missing JSON or no-store response header")
+			}
+			if len(w.Header().Values("Set-Cookie")) != 0 {
+				t.Fatal("status query must not create, renew or clear a cookie")
+			}
+			if !tc.closed {
+				// 包括过期会话在内，查询不得删除记录、创建会话或延长有效期。
+				var count int
+				if err := app.db.QueryRow("SELECT COUNT(*) FROM admin_sessions").Scan(&count); err != nil || count != 1 {
+					t.Fatalf("session count=%d err=%v", count, err)
+				}
+				var storedExpires int64
+				if err := app.db.QueryRow("SELECT expires_at FROM admin_sessions WHERE token_hash = ?", digest).Scan(&storedExpires); err != nil || storedExpires != expires {
+					t.Fatalf("session changed: expires=%d err=%v", storedExpires, err)
+				}
 			}
 		})
 	}

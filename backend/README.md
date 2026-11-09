@@ -1,6 +1,6 @@
 # Go 后端：课程与学习清单
 
-使用 `net/http`、`database/sql`、`modernc.org/sqlite` 和 `encoding/json/v2`，现已注册课程读取、管理员登录/退出和受会话保护的单项状态修改路由。数据仍是开发样例；正式运行配置、入口保护和前端联调尚未完成，导入与进度计算尚未实现。
+使用 `net/http`、`database/sql`、`modernc.org/sqlite` 和 `encoding/json/v2`，现已注册课程读取、管理员登录/退出/状态查询和受会话保护的单项状态修改路由。数据仍是开发样例；正式运行配置、入口保护和前端联调尚未完成，导入与进度计算尚未实现。
 
 ## 启动和检查
 
@@ -39,7 +39,7 @@ VITE_DATA_SOURCE=api npm run dev
 | `models.go` | 课程和学习项结构体、JSON 字段映射 |
 | `store.go` | 参数化 SQL、结果读取、排序 |
 | `handlers.go` | 注册路由、解析路径 ID、选择 HTTP 状态码 |
-| `response.go` | 共用 JSON 响应输出 |
+| `response.go` | 共用 JSON 响应输出，当前统一设置 Cache-Control: no-store |
 | `password.go` | 加载管理员密码记录、校验密码（记录须先通过加载校验） |
 | `password_test.go` | 临时记录上的密码校验和启动失败检查 |
 | `session.go` | 创建、校验和删除会话；校验与删除共用 token 长度检查和摘要计算 |
@@ -47,7 +47,7 @@ VITE_DATA_SOURCE=api npm run dev
 | `middleware.go` | 检查会话后才允许调用下游 handler |
 | `middleware_test.go` | 权限拦截、数据库故障和有效会话仅放行一次的检查 |
 | `login_handler_test.go` | 经实际路由验证登录响应、Cookie 与失败不创建会话 |
-| `auth_routes_test.go` | 登录 Cookie、受保护修改、公开读回、退出/旧 Cookie 拒绝及 404/405 的集成测试 |
+| `auth_routes_test.go` | 登录状态查询、Cookie、受保护修改、公开读回、退出/旧 Cookie 拒绝及 404/405 的集成测试 |
 | `handlers_test.go` | 临时数据库上的接口和迁移回归测试 |
 
 `application` 保存共享的 `*sql.DB` 连接池和启动时加载的管理员密码记录。处理函数和读取函数都是它的方法，通过接收者 `app` 使用数据库；没有引入新的框架或跨包分层。
@@ -88,7 +88,9 @@ sqlite3 -header -column "$demo_dir/blog.db" 'SELECT * FROM learning_items;'
 
 ## 认证开发进度
 
-2026-11-09：用户完成 `POST /api/admin/logout`，删除当前数据库会话后清除浏览器 Cookie；没有 Cookie、未知或过期会话及重复退出均可成功，不要求先通过 requireAdmin。数据库失败返回通用 500 并记录日志。接口契约见 [设计文档](../docs/design.md#退出登录2026-11-09)。新增回归直接查询临时数据库确认删除，验证其他会话不变、旧 Cookie 无法继续修改、Cookie 清除属性及删除故障。`go test ./...` 和 `go vet ./...` 通过；未修改工作数据库，未做浏览器退出验收。下一步为登录状态查询接口，尚未实现。
+2026-11-09：用户完成 `GET /api/admin/session`，有效会话返回 200 和 authenticated=true，缺失/无效/过期会话返回 200 和 authenticated=false，数据库故障为 500；不会创建、续期或清除会话。writeJSON 当前对所有 JSON 响应统一设置 no-store，包括公开课程接口；以后需要公开数据 HTTP 缓存时再细分。实际路由的临时库回归验证状态分支、响应头、查询不改会话、登录/过期/退出前后的状态变化及受保护写接口仍返回 401，go test ./... 与 go vet ./... 通过。契约见 [设计文档](../docs/design.md#登录状态查询2026-11-09)；前端登录和真实保存尚未接入，本轮未启动浏览器或改工作数据库。
+
+2026-11-09：用户完成 `POST /api/admin/logout`，删除当前数据库会话后清除浏览器 Cookie；没有 Cookie、未知或过期会话及重复退出均可成功，不要求先通过 requireAdmin。数据库失败返回通用 500 并记录日志。接口契约见 [设计文档](../docs/design.md#退出登录2026-11-09)。新增回归直接查询临时数据库确认删除，验证其他会话不变、旧 Cookie 无法继续修改、Cookie 清除属性及删除故障。`go test ./...` 和 `go vet ./...` 通过；未修改工作数据库，未做浏览器退出验收。
 
 2026-11-07：实际 routes() 已注册 POST /api/admin/login 和 PATCH /api/learning-items/{id}/status；后者由 requireAdmin 保护，两个 GET 仍公开。登录响应为 authenticated 布尔值及会话 Cookie。临时数据库集成测试验证登录 → 携带 Cookie 修改 → 公开读回；缺失、未知或过期会话均不能修改，数据库故障返回通用 500。无匹配路径由 ServeMux 返回 404，方法不匹配返回 405。
 

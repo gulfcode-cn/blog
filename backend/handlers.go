@@ -22,6 +22,7 @@ func (app *application) routes() *http.ServeMux {
 	mux.HandleFunc("POST /api/admin/login", app.handleAdminLogin)
 	mux.HandleFunc("PATCH /api/learning-items/{id}/status", app.requireAdmin(app.handleUpdateCourseItemStatus))
 	mux.HandleFunc("POST /api/admin/logout", app.handleAdminLogout)
+	mux.HandleFunc("GET /api/admin/session", app.handleRequestAdminStatus)
 	return mux
 }
 
@@ -142,4 +143,23 @@ func (app *application) handleAdminLogout(w http.ResponseWriter, r *http.Request
 		Secure:   false,
 	})
 	writeJSON(w, http.StatusOK, map[string]bool{"authenticated": false})
+}
+
+// handleRequestAdminStatus 查询当前登录状态；未登录返回 false，数据库故障返回 500。
+func (app *application) handleRequestAdminStatus(w http.ResponseWriter, r *http.Request) {
+	cookie, err := r.Cookie("admin_session")
+	if errors.Is(err, http.ErrNoCookie) {
+		writeJSON(w, http.StatusOK, map[string]bool{"authenticated": false})
+		return
+	}
+	if authorized, err := app.validateAdminSession(cookie.Value); err != nil {
+		log.Printf("validate admin session: %v", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal_error"})
+		return
+	} else if authorized {
+		writeJSON(w, http.StatusOK, map[string]bool{"authenticated": true})
+		return
+	} else {
+		writeJSON(w, http.StatusOK, map[string]bool{"authenticated": false})
+	}
 }
