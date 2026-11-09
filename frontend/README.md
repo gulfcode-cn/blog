@@ -2,7 +2,7 @@
 
 > 新工作台已成为 `/` 首页。旧公开首页与全站搜索侧栏已移除；`/preview` 旧链接自动跳转，`/studio` 继续保留本地编辑与导入原型。实际交互范围见 [视觉与交互设计](../docs/frontend-interaction-design.md)。
 
-Vue 3 前端原型。展示名为 `gulfcode`，GitHub 账号已通过当前连接核实为 `gulfcode-cn`。前端核心目录在这里；Go 和 SQLite 仍位于项目的 `backend/`，本轮未实现或改动后端。
+Vue 3 前端。展示名为 `gulfcode`，GitHub 账号为 `gulfcode-cn`。前端核心目录在这里；Go 和 SQLite 位于 `backend/`。课程读取和管理员登录已接入真实接口，学习状态保存仍待前端接入。
 
 ## 本地启动
 
@@ -47,7 +47,7 @@ npm run preview
 - 界面支持中文/英文切换；语言与主题偏好保存到 `localStorage`，业务数据不存入其中。
 - 导航栏太阳表示当前浅色，点击切到深色并变成月亮；点击月亮切回浅色。覆盖首页、课程占位页、管理原型及错误页。
 
-**默认课程状态和管理页仓库列表是样例；Project 使用 2026-10-26 核实的公开仓库本地快照。** 管理修改保存在当前页面的内存中；站内跳转可以查看结果，刷新会恢复样例。没有登录、后台保存、GitHub 同步或上传接口。
+**默认课程状态和管理页仓库列表是样例；Project 使用 2026-10-26 核实的公开仓库本地快照。** 样例管理修改保存在当前页面内存中，刷新会恢复样例。API 模式已接入真实管理员登录/状态查询/退出；后台学习状态保存、GitHub 同步和导入尚未接入前端。
 
 总进度的权重与总体状态规则仍待确认，因此课程总体进度显示占位，不计算虚构的百分比。课程学习、HW、Project 各项状态可以独立查看和编辑。当前样例只覆盖少量交互，不是完整 CS168 清单。
 
@@ -80,7 +80,23 @@ GET /api/course-editions/{id}/items
 
 字段遵循 [现有系统设计](../docs/design.md)。没有新增后端路由。列表成功时必须返回 JSON 数组，空列表为 `[]`；学习项必须属于请求的课程版本。接口模式中的错误会显示错误与重试入口，**不会回退为样例并假装读取成功**。请求默认 10 秒超时，属于当前前端实现设置，并非产品性能承诺。
 
-接口模式下直接打开管理页只显示只读说明；Project 继续使用本地仓库快照，不向 GitHub 发请求。真实接口联调仍等待你完成 Go 读取功能。浏览器测试中的接口响应拦截仅验证前端处理行为，不代表 Go 或数据库接口已经通过验收。
+接口模式下直接打开 `/studio/progress` 显示管理员登录卡片，当前仍不提供学习状态保存。Project 继续使用本地仓库快照，不向 GitHub 发请求。浏览器测试中的接口响应拦截只验证前端行为；真实 Go 联调的证据单独记录在下方。
+
+## 管理员登录：第一阶段联调
+
+保持 Go 服务运行，从本目录用 `VITE_DATA_SOURCE=api npm run dev` 启动前端，打开 `http://127.0.0.1:5173/studio/progress`。mock 模式仍为原有演示管理页，不请求认证接口。管理员使用已有密码，无需重新初始化；页面不保存密码或 token 到 localStorage/sessionStorage，Cookie 交给浏览器管理。
+
+| 页面操作 | 请求 | 观察结果 |
+| --- | --- | --- |
+| 打开、刷新或重新聚焦窗口 | GET /api/admin/session | 200 和 authenticated 布尔值，查询故障显示状态无法确认与重试 |
+| 输入密码并点击登录或按 Enter | POST /api/admin/login | JSON 正文只有 password；200 后显示已登录，401 提示密码错误；提交完成清空密码输入 |
+| 点击退出登录 | POST /api/admin/logout | 200 后显示未登录；失败显示状态无法确认，重试查询，不假装退出成功 |
+
+在 Network 选择 Fetch/XHR 并过滤 `/api/admin/`。浏览器 Request URL 是 5173，由 Vite 转发至 Go 的 8080。认证响应必须含布尔类型 authenticated；HTTP 错误、连接失败及返回数据格式错误分开提示，不回退样例。页面当前不展示可写的课程/项目/导入操作，登录成功不代表保存功能已经接通。
+
+代码阅读顺序：`StudioAuth.vue` 的 submitLogin → `lib/api.js` 的 loginAdmin/requestJson → Go handleAdminLogin → JSON 响应 → 组件的 status → 模板切换登录/退出按钮。组件 `<script setup>` 保存状态与事件函数，`<template>` 根据状态展示控件，样式在 `styles/studio.css`。
+
+2026-11-09 验证：`npm test`、`npm run build` 及 13 项相关浏览器测试通过。另使用真实 Vue/Vite、当前 Go routes 和临时 SQLite/样例密码，实际浏览器验证错密码提示、正确登录、HttpOnly Cookie 自动保存、刷新恢复、退出清除 Cookie、旧 token 查询为 false；窄屏无横向溢出，无浏览器运行时错误。测试服务随后关闭，未读取真实密码或写入工作数据库。用户已确认直接访问 5173/api/admin/session 成功；新登录卡片的工作环境视觉与实际密码验收待用户反馈。
 
 ## 资料与代码位置
 
@@ -91,7 +107,8 @@ GET /api/course-editions/{id}/items
 | `src/views/` | 首页、课程占位、管理页与不存在页面 |
 | `src/components/` | 课程卡片、时间轴、浮动窗口、目录搜索和导入预览等 |
 | `src/composables/useBlog.js` | 样例状态与读取接口之间的边界 |
-| `src/lib/api.js` | 两个只读接口的调用、超时和响应检查 |
+| `src/lib/api.js` | 课程读取、管理员认证请求、超时和响应检查 |
+| `src/components/StudioAuth.vue` | 管理页登录卡片、状态查询、错误提示与退出 |
 | `src/composables/useLanguage.js` | 中英文界面文案 |
 | `src/composables/useTheme.js`、`index.html` | 主题切换、本地偏好及首屏恢复 |
 | `src/data/demo.js` | 明确标注的开发样例 |

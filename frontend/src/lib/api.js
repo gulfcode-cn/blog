@@ -30,13 +30,16 @@ export function validateItems(value, editionId) {
   return value
 }
 
-export async function requestJson(path, { timeout = 10000, fetcher = fetch } = {}) {
+export async function requestJson(path, { timeout = 10000, fetcher = fetch, method = 'GET', body } = {}) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeout)
   try {
     const response = await fetcher(path, {
+      method,
+      credentials: 'same-origin',
       signal: controller.signal,
-      headers: { Accept: 'application/json' },
+      headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
     if (!response.ok) throw new ApiError(response.status === 404 ? 'not_found' : 'request_failed', response.status)
     const type = response.headers.get('content-type') || ''
@@ -57,3 +60,18 @@ export async function requestJson(path, { timeout = 10000, fetcher = fetch } = {
 
 export const getEditions = async () => validateEditions(await requestJson('/api/course-editions'))
 export const getItems = async (id) => validateItems(await requestJson(`/api/course-editions/${id}/items`), id)
+
+export function validateSession(value) {
+  if (!value || typeof value.authenticated !== 'boolean') throw new ApiError('invalid_response')
+  return value.authenticated
+}
+
+export const getAdminSession = async () => validateSession(await requestJson('/api/admin/session'))
+export async function loginAdmin(password) {
+  const authenticated = validateSession(await requestJson('/api/admin/login', { method: 'POST', body: { password } }))
+  if (!authenticated) throw new ApiError('invalid_response')
+}
+export async function logoutAdmin() {
+  const authenticated = validateSession(await requestJson('/api/admin/logout', { method: 'POST' }))
+  if (authenticated) throw new ApiError('invalid_response')
+}

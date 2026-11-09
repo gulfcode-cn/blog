@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { ApiError, requestJson, validateEditions, validateItems } from '../src/lib/api.js'
+import { ApiError, requestJson, validateEditions, validateItems, validateSession } from '../src/lib/api.js'
 import { parseDraft, validateDraft, previewDifference, mergeDemoDraft } from '../src/lib/import-preview.js'
 import { demoItems } from '../src/data/demo.js'
 import { safeExternalUrl } from '../src/lib/urls.js'
@@ -25,6 +25,27 @@ test('HTTP errors, non-JSON responses and aborted requests surface without mock 
   await assert.rejects(requestJson('/test', { fetcher: async () => new Response('<html>fallback</html>', { headers: { 'Content-Type': 'text/html' } }) }), { code: 'invalid_response' })
   await assert.rejects(requestJson('/test', { timeout: 5, fetcher: (_, { signal }) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('abort')))) }), { code: 'timeout' })
   assert.deepEqual(await requestJson('/test', { fetcher: async () => new Response('[]', { headers: { 'Content-Type': 'application/json' } }) }), [])
+})
+
+test('auth responses require a boolean and JSON writes use same-origin cookies', async () => {
+  assert.equal(validateSession({ authenticated: true }), true)
+  assert.equal(validateSession({ authenticated: false }), false)
+  for (const value of [null, {}, { authenticated: 'false' }, { authenticated: 1 }]) {
+    assert.throws(() => validateSession(value), { code: 'invalid_response' })
+  }
+  // 前后空格属于密码内容，传输时不得擅自 trim。
+  const password = ' sample password '
+  await requestJson('/api/admin/login', {
+    method: 'POST', body: { password },
+    fetcher: async (path, options) => {
+      assert.equal(path, '/api/admin/login')
+      assert.equal(options.method, 'POST')
+      assert.equal(options.credentials, 'same-origin')
+      assert.equal(options.headers['Content-Type'], 'application/json')
+      assert.deepEqual(JSON.parse(options.body), { password })
+      return new Response('{"authenticated":true}', { headers: { 'Content-Type': 'application/json' } })
+    },
+  })
 })
 
 test('preview rejects malformed files, duplicate keys, unsafe URLs and dangling groups', () => {

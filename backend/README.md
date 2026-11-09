@@ -88,6 +88,8 @@ sqlite3 -header -column "$demo_dir/blog.db" 'SELECT * FROM learning_items;'
 
 ## 认证开发进度
 
+2026-11-09 前端接入：API 模式 `/studio/progress` 已调用登录、状态查询与退出接口，学习状态保存尚未接入。真实浏览器经独立 Vite 代理连接当前 Go routes 的临时服务，使用新建临时 SQLite 和样例密码验证 Cookie 自动保存/清除、刷新恢复和退出后旧 token 失效；没有读取真实密码或操作工作库。用户已确认在工作环境直接访问 5173/api/admin/session 返回预期 JSON；登录界面的用户验收仍待反馈。前端操作说明见 [frontend/README.md](../frontend/README.md#管理员登录第一阶段联调)。
+
 2026-11-09：用户完成 `GET /api/admin/session`，有效会话返回 200 和 authenticated=true，缺失/无效/过期会话返回 200 和 authenticated=false，数据库故障为 500；不会创建、续期或清除会话。writeJSON 当前对所有 JSON 响应统一设置 no-store，包括公开课程接口；以后需要公开数据 HTTP 缓存时再细分。实际路由的临时库回归验证状态分支、响应头、查询不改会话、登录/过期/退出前后的状态变化及受保护写接口仍返回 401，go test ./... 与 go vet ./... 通过。契约见 [设计文档](../docs/design.md#登录状态查询2026-11-09)；前端登录和真实保存尚未接入，本轮未启动浏览器或改工作数据库。
 
 2026-11-09：用户完成 `POST /api/admin/logout`，删除当前数据库会话后清除浏览器 Cookie；没有 Cookie、未知或过期会话及重复退出均可成功，不要求先通过 requireAdmin。数据库失败返回通用 500 并记录日志。接口契约见 [设计文档](../docs/design.md#退出登录2026-11-09)。新增回归直接查询临时数据库确认删除，验证其他会话不变、旧 Cookie 无法继续修改、Cookie 清除属性及删除故障。`go test ./...` 和 `go vet ./...` 通过；未修改工作数据库，未做浏览器退出验收。

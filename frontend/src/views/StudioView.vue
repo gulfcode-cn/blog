@@ -7,6 +7,7 @@ import AppIcon from '../components/AppIcon.vue'
 import ContentState from '../components/ContentState.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import ImportPreview from '../components/ImportPreview.vue'
+import StudioAuth from '../components/StudioAuth.vue'
 const route = useRoute()
 const { state, isDemo, loadEditions, loadItems, saveDemoStatuses, saveDemoSelection } = useBlog()
 const { t, locale } = useLanguage()
@@ -52,7 +53,7 @@ onBeforeRouteUpdate((to, from) => {
   importDirty.value = false
 })
 watch(editionId, prepareCourse)
-onMounted(async () => { await loadEditions(); if (isDemo) editionId.value = state.editions[0]?.id || null })
+onMounted(async () => { if (isDemo) { await loadEditions(); editionId.value = state.editions[0]?.id || null } })
 </script>
 
 <template>
@@ -77,6 +78,6 @@ onMounted(async () => { await loadEditions(); if (isDemo) editionId.value = stat
       <section v-else-if="activeTab === 'projects'" class="studio-panel" aria-labelledby="selection-heading"><div class="panel-heading"><h2 id="selection-heading">{{ t('selectProjects') }}</h2><p>{{ t('projectSelectionHint') }}</p></div><p class="selection-count">{{ t('selectedCount', { count: selections.length }) }}</p><div class="repo-selection"><label v-for="repo in state.repositories" :key="repo.id" class="repo-choice" :class="{ selected: selections.includes(repo.id) }"><input v-model="selections" type="checkbox" :value="repo.id" @change="applied = false" /><AppIcon name="folder" :size="23" /><span><strong>{{ repo.name }}</strong><span>{{ repo.description?.[locale] || t('noDescription') }}</span></span><span class="tag subtle">{{ t('repoSample') }}</span></label></div><div class="form-actions"><span class="small muted" aria-live="polite">{{ projectsDirty ? t('unapplied') : '' }}</span><button class="button button-secondary" :disabled="!projectsDirty" @click="resetSelections">{{ t('discard') }}</button><button class="button button-primary" :disabled="!projectsDirty" @click="applySelections">{{ t('applyPreview') }}<AppIcon name="check" :size="16" /></button></div></section>
       <ImportPreview v-else @dirty="importDirty = $event" />
     </template>
-    <RouterLink v-else class="button button-primary" to="/">{{ t('backHome') }}</RouterLink>
+    <StudioAuth v-else />
   </div>
 </template>
