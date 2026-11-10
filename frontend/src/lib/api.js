@@ -1,3 +1,5 @@
+import { LEARNING_KINDS } from './learning-kinds.js'
+
 export class ApiError extends Error {
   constructor(code, status = 0) {
     super(code)
@@ -21,7 +23,7 @@ export function validateEditions(value) {
 export function validateItems(value, editionId) {
   if (!Array.isArray(value) || !value.every((row) => row && isId(row.id)
     && row.edition_id === editionId && isText(row.title)
-    && ['lecture', 'homework', 'project'].includes(row.kind)
+    && LEARNING_KINDS.includes(row.kind)
     && ['not_started', 'in_progress', 'completed'].includes(row.status))
     || new Set(value.map((row) => row.id)).size !== value.length) {
     throw new ApiError('invalid_response')

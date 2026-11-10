@@ -18,6 +18,13 @@
       "group_key": ""
     },
     {
+      "key": "lab-1",
+      "kind": "lab",
+      "title": "Lab 1: Example experiment",
+      "source_url": "https://example.org/courses/example/labs/1/",
+      "group_key": ""
+    },
+    {
       "key": "hw-1",
       "kind": "homework",
       "title": "Homework 1",

@@ -47,6 +47,7 @@ const messages = {
   overall: ['总体进度', 'Overall progress'],
   progressPending: ['总体进度待配置', 'Overall progress is not configured yet'],
   lecture: ['课程学习', 'Lectures'],
+  lab: ['实验', 'Labs'],
   homework: ['作业', 'Homework'],
   project: ['项目实践', 'Projects'],
   not_started: ['未开始', 'Not started'],

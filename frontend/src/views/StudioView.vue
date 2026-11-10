@@ -9,6 +9,7 @@ import StatusBadge from '../components/StatusBadge.vue'
 import ImportPreview from '../components/ImportPreview.vue'
 import StudioAuth from '../components/StudioAuth.vue'
 import StudioProgress from '../components/StudioProgress.vue'
+import { LEARNING_KINDS } from '../lib/learning-kinds.js'
 const route = useRoute()
 const { state, isDemo, loadEditions, loadItems, saveDemoStatuses, saveDemoSelection } = useBlog()
 const { t, locale } = useLanguage()
@@ -84,7 +85,7 @@ onUnmounted(() => window.removeEventListener('beforeunload', beforeUnload))
         <template v-else><label class="course-select">{{ t('chooseCourse') }}<select :value="editionId" @change="changeCourse"><option v-for="course in state.editions" :key="course.id" :value="course.id">{{ course.course_name }} · {{ course.edition_label }}</option></select></label>
           <ContentState v-if="state.itemStates[editionId] !== 'ready'" :state="state.itemStates[editionId] || 'loading'" :error="state.itemErrors[editionId]" @retry="prepareCourse(editionId)" />
           <ContentState v-else-if="!editingItems.length" :title="t('noItems')" :note="t('noItemsNote')" />
-          <template v-else><div v-for="kind in ['lecture', 'homework', 'project']" :key="kind" class="edit-group"><h3>{{ t(kind) }}<span>{{ editingItems.filter(item => item.kind === kind).length }}</span></h3><div v-for="item in editingItems.filter(item => item.kind === kind)" :key="item.id" class="edit-row"><label :for="`status-${item.id}`"><small v-if="item._group" class="item-parent">{{ item._group }}</small>{{ item.title }}</label><div class="edit-control"><StatusBadge :status="statuses[item.id] || item.status" /><select :id="`status-${item.id}`" v-model="statuses[item.id]" @change="applied = false"><option v-for="status in ['not_started', 'in_progress', 'completed']" :key="status" :value="status">{{ t(status) }}</option></select></div></div><p v-if="!editingItems.some(item => item.kind === kind)" class="muted small">{{ t('emptyKind') }}</p></div>
+          <template v-else><div v-for="kind in LEARNING_KINDS" :key="kind" class="edit-group"><h3>{{ t(kind) }}<span>{{ editingItems.filter(item => item.kind === kind).length }}</span></h3><div v-for="item in editingItems.filter(item => item.kind === kind)" :key="item.id" class="edit-row"><label :for="`status-${item.id}`"><small v-if="item._group" class="item-parent">{{ item._group }}</small>{{ item.title }}</label><div class="edit-control"><StatusBadge :status="statuses[item.id] || item.status" /><select :id="`status-${item.id}`" v-model="statuses[item.id]" @change="applied = false"><option v-for="status in ['not_started', 'in_progress', 'completed']" :key="status" :value="status">{{ t(status) }}</option></select></div></div><p v-if="!editingItems.some(item => item.kind === kind)" class="muted small">{{ t('emptyKind') }}</p></div>
             <div class="form-actions"><span class="small muted" aria-live="polite">{{ progressDirty ? t('unapplied') : '' }}</span><button class="button button-secondary" :disabled="!progressDirty" @click="resetStatuses">{{ t('discard') }}</button><button class="button button-primary" :disabled="!progressDirty" @click="applyStatuses">{{ t('applyPreview') }}<AppIcon name="check" :size="16" /></button></div>
           </template>
         </template>

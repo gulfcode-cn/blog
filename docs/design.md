@@ -19,7 +19,7 @@
 
 这是一部分公开课展示功能，不代表完整 FR-2 已验收。本切片先交付：
 - 课程版本列表，以及每个版本独立的学习清单。
-- 回放/课程学习、HW、Project 三类条目的名称和状态。
+- 回放/课程学习、Lab、HW、Project 四类条目的名称和状态。
 - 正常、加载、空数据、读取失败及重试行为。
 - 课程名称链接与展开清单按钮分开；课程名称仍可进入占位页。
 
@@ -86,7 +86,7 @@ blog_project/
 | --- | --- |
 | id | INTEGER PRIMARY KEY |
 | course_edition_id | INTEGER NOT NULL；引用 course_editions.id；JSON 字段保留 edition_id |
-| kind | TEXT NOT NULL；仅 lecture、homework、project |
+| kind | TEXT NOT NULL；仅 lecture、lab、homework、project |
 | title | TEXT NOT NULL；原始任务名称 |
 | status | TEXT NOT NULL；仅 not_started、in_progress、completed；初始化样例以外的首次导入默认 not_started |
 | position | INTEGER NOT NULL，默认 0；非负排序号，相同排序号按 id 排序 |
@@ -235,7 +235,7 @@ API 模式在 /studio/progress 使用 StudioAuth 登录卡片；mock 管理原�
 
 ### 前端单项状态保存（2026-11-10）
 
-管理入口为 `/studio/progress`，目前首页不提供链接，使用说明与完整本地地址固定在前端 README。mock 继续使用内存原型；API 模式登录后挂载 `StudioProgress.vue`，重新读取课程和学习项，按 lecture / homework / project 分组。
+管理入口为 `/studio/progress`，目前首页不提供链接，使用说明与完整本地地址固定在前端 README。mock 继续使用内存原型；API 模式登录后挂载 `StudioProgress.vue`，重新读取课程和学习项，按 lecture / lab / homework / project 分组。
 
 - 下拉选择只修改草稿；每项分别保存或撤销。保存调用已有 `PATCH /api/learning-items/{id}/status`，仅发送 status，不发送整个学习项对象。
 - 200 响应中的 status 必须与请求一致，才更新 useBlog 共享数据和确认状态标签；公开学习页因此同步显示。刷新重新从 Go 读取，不把本地草稿当作持久化。
@@ -248,6 +248,8 @@ API 模式在 /studio/progress 使用 StudioAuth 登录卡片；mock 管理原�
 下一步建议先完成课程文件导入，再接真实 GitHub 贡献/仓库同步。导入前需确认服务端输入格式、稳定标识和重复导入规则；前端已有预览格式只是原型，不自动升级为后端契约。核心后端继续由用户分步实现。
 
 ### 课程文件导入 v1 文档（2026-11-10，规范先行）
+
+Lab 增补（2026-11-10）：用户提供的 [CS61B Spring 2021 镜像](https://cs61b-backup.zhuiguang.tech/) 日程独立列出 Debugging、BSTMap、HashMap 等实验，也列出服务于 Project 的 Lab。`kind` 增加 `lab`，继续存 learning_items，沿用三种状态；既不强行归为 Homework，也不与 Project 自动合并。前端读取校验、mock 导入预览、目录、搜索和状态编辑同步支持；公开清单按 Lectures / Labs / Homework / Projects 排列，无实验或作业时省略对应列。空库脚本已放行 lab，实际工作库的旧 CHECK 约束尚未迁移。没有生成完整 CS61B 清单或替 CS168 添加实验，也未定义总体权重。
 
 用户要求先编写给 AI 的输出规范，以及给管理员的文件输入操作指南。本轮完成以下文档，供审阅并作为后续实现依据；没有实现导入接口、迁移表结构或修改工作数据库。
 

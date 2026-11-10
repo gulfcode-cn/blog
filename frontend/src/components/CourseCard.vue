@@ -4,6 +4,7 @@ import { RouterLink } from 'vue-router'
 import { useBlog } from '../composables/useBlog.js'
 import { useLanguage } from '../composables/useLanguage.js'
 import { safeExternalUrl } from '../lib/urls.js'
+import { LEARNING_KINDS } from '../lib/learning-kinds.js'
 import AppIcon from './AppIcon.vue'
 import StatusBadge from './StatusBadge.vue'
 import ContentState from './ContentState.vue'
@@ -12,8 +13,9 @@ const { state, loadItems } = useBlog()
 const { t } = useLanguage()
 const expanded = ref(false)
 const article = ref(null), selectedItem = ref(null)
-const visibleKinds = computed(() => kinds.filter(kind => !props.detailTo || kind !== 'homework' || items.value.some(item => item.kind === kind)))
-const kinds = ['lecture', 'homework', 'project']
+const kinds = LEARNING_KINDS
+const visibleKinds = computed(() => kinds.filter(kind =>
+  (kind === 'lab' || (props.detailTo && kind === 'homework')) ? items.value.some(item => item.kind === kind) : true))
 const items = computed(() => state.itemLists[props.course.id] || [])
 const source = computed(() => safeExternalUrl(props.course.source_url))
 async function toggle() {
@@ -37,7 +39,7 @@ defineExpose({ reveal })
       <div class="course-summary">
         <div class="course-meta"><span>{{ course.edition_label }}</span></div>
         <h3><RouterLink :to="detailTo || `/learning?course=${course.id}`">{{ course.course_name }}<AppIcon name="arrow" :size="18" /></RouterLink></h3>
-        <div class="course-kinds"><span v-for="kind in kinds" :key="kind">{{ t(kind) }}</span></div>
+        <div class="course-kinds"><span v-for="kind in visibleKinds" :key="kind">{{ t(kind) }}</span></div>
       </div>
       <div class="course-aside">
         <svg class="course-network" viewBox="0 0 280 140" fill="none" aria-hidden="true" focusable="false">
@@ -53,7 +55,7 @@ defineExpose({ reveal })
       <a v-if="source" :href="source" target="_blank" rel="noopener noreferrer" class="text-link">{{ t('source') }}<AppIcon name="external" :size="14" /></a>
       <button class="checklist-toggle" :aria-expanded="expanded" :aria-controls="`checklist-${course.id}`" @click="toggle">{{ t(expanded ? 'collapse' : 'expand') }}<AppIcon name="chevron" :size="17" /></button>
     </div>
-    <div v-if="expanded" :id="`checklist-${course.id}`" class="checklist" :aria-label="t('courseChecklist')">
+    <div v-if="expanded" :id="`checklist-${course.id}`" class="checklist" :style="{ '--checklist-columns': visibleKinds.length }" :aria-label="t('courseChecklist')">
       <ContentState v-if="state.itemStates[course.id] !== 'ready'" :state="state.itemStates[course.id]" :error="state.itemErrors[course.id]" @retry="loadItems(course.id, true)" />
       <ContentState v-else-if="!items.length" :title="t('noItems')" :note="t('noItemsNote')" />
       <template v-else>

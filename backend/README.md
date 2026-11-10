@@ -56,6 +56,8 @@ VITE_DATA_SOURCE=api npm run dev
 
 数据库列使用 `learning_items.course_edition_id`；Go 字段为 `CourseEditionID`，JSON 保留前端约定的 `edition_id`。`position` 决定显示顺序，相同时按 `id` 排序。
 
+空库脚本中的 `kind` 允许 `lecture`、`lab`、`homework`、`project`；Lab 是独立学习项，沿用三种状态及现有读取/单项更新逻辑，不新增实验表。工作库的旧 CHECK 约束尚未迁移，当前不能据此声称实际 blog.db 已可写入 Lab。
+
 - `schema.sql`：为**空数据库**创建课程版本、课程分组、学习项和管理员会话四张表；不是升级已有库的脚本。
 - `seed.example.sql`：在新建结构中先插入 CS168 样例课程，再插入三条明确标记的开发学习项；不是可重复执行的导入器。
 - `migrations/001_rename_course_edition_id.sql`：仅为仍有 `edition_id` 列的旧库执行一次，保留数据重命名该列。已迁移的库不要重复执行。

@@ -2,9 +2,10 @@ import { computed, watch } from 'vue'
 import projectSnapshot from '../data/workspace-projects.json'
 import { useBlog } from './useBlog.js'
 import { useLanguage } from './useLanguage.js'
+import { LEARNING_KINDS } from '../lib/learning-kinds.js'
 
 const normalize = value => String(value || '').normalize('NFKC').toLowerCase()
-const kindWords = { lecture: 'lecture lectures 课程学习', homework: 'homework hw 作业', project: 'project projects 项目实践' }
+const kindWords = { lecture: 'lecture lectures 课程学习', lab: 'lab labs 实验', homework: 'homework hw 作业', project: 'project projects 项目实践' }
 
 // Search the current page's content, including checklists that are still collapsed.
 // These are the existing read-only course APIs, not a new server search endpoint.
@@ -22,7 +23,7 @@ export function useWorkspaceSearch(section, query) {
     for (const course of state.editions) {
       const context = `${course.course_name} ${course.edition_label}`
       if (matches(context)) results.push({ key: `course-${course.id}`, type: 'course', courseId: course.id, title: course.course_name, detail: course.edition_label })
-      for (const kind of ['lecture', 'homework', 'project']) {
+      for (const kind of LEARNING_KINDS) {
         const items = (state.itemLists[course.id] || []).filter(item => item.kind === kind)
         if (items.length && matches(`${context} ${kindWords[kind]}`)) results.push({ key: `group-${course.id}-${kind}`, type: 'group', courseId: course.id, kind, title: t(kind), detail: context })
         for (const item of items) {

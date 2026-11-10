@@ -27,6 +27,23 @@ test('HTTP errors, non-JSON responses and aborted requests surface without mock 
   assert.deepEqual(await requestJson('/test', { fetcher: async () => new Response('[]', { headers: { 'Content-Type': 'application/json' } }) }), [])
 })
 
+test('lab is accepted by API and import preview, remains a lab on reimport and keeps its progress', () => {
+  const lab = { key: 'lab-1', kind: 'lab', title: 'Example lab', source_url: 'https://example.org/lab/1', group_key: '' }
+  const draft = validateDraft({ ...example, groups: [], items: [lab] })
+  const [item] = mergeDemoDraft(draft, 1)
+  assert.equal(item.kind, 'lab')
+  assert.equal(item.status, 'not_started')
+  assert.deepEqual(validateItems([item], 1), [item])
+  const [updated] = mergeDemoDraft(draft, 1, [{ ...item, status: 'completed' }])
+  assert.equal(updated.kind, 'lab')
+  assert.equal(updated.status, 'completed')
+  assert.equal(updated.id, item.id)
+  for (const kind of ['Lab', 'labs', 'unknown']) {
+    assert.throws(() => validateItems([{ ...item, kind }], 1), ApiError)
+    assert.throws(() => validateDraft({ ...example, items: [{ ...lab, kind }] }), { code: 'draft_row' })
+  }
+})
+
 test('auth responses require a boolean and JSON writes use same-origin cookies', async () => {
   assert.equal(validateSession({ authenticated: true }), true)
   assert.equal(validateSession({ authenticated: false }), false)

@@ -143,6 +143,10 @@
   .wk-sidebar { background-color: var(--wk-window); }
   .wk-drawer-toggle { z-index: 11; }
   .wk-inner-content { padding: 30px 22px; }
+  .wk-learning-list .course-main { flex-direction: column; padding: 22px 18px; }
+  .wk-learning-list .course-aside { margin-left: 0; }
+  .wk-learning-list .course-progress { flex-direction: row; align-items: center; }
+  .wk-learning-list .course-toolbar { flex-wrap: wrap; }
   .wk-page-heading { padding-left: 12px; }
   .wk-page-heading h2 { font-size: 29px; }
   .wk-statusbar { flex-wrap: wrap; }
@@ -163,9 +167,8 @@
 .wk-course-directory small { display: block; margin-top: 4px; font-size: 10px; opacity: .75; }
 .wk-course-directory .folded { transform: rotate(-90deg); }
 .wk-directory-empty { padding: 14px 8px; font-size: 11px; color: var(--wk-muted); }
-.wk-learning-list .checklist { display: grid; grid-template-columns: repeat(3, minmax(180px, 1fr)); gap: 20px; padding: 0 20px 22px; overflow-x: auto; }
+.wk-learning-list .checklist { display: grid; grid-template-columns: repeat(var(--checklist-columns, 3), minmax(180px, 1fr)); gap: 20px; padding: 0 20px 22px; overflow-x: auto; }
 .wk-learning-list .checklist:has(> .content-state) { display: block; }
-.wk-learning-list .checklist:not(:has([data-kind="homework"])) { grid-template-columns: repeat(2, minmax(180px, 1fr)); }
 .wk-learning-list .item-list { display: flex; flex-direction: column; }
 .wk-learning-list .item-list li { align-items: flex-start; flex-direction: column; gap: 6px; font-size: 12px; }
 .wk-learning-list .item-group:focus-visible { outline: 1px solid var(--wk-focus); outline-offset: 6px; border-radius: 4px; }

@@ -1,6 +1,6 @@
 # 个人博客需求文档（Personal Blog Requirements）
 
-> **版本 / Version**：v0.5.6（个人清单范围与项目粒度 / personal plan scope and project granularity）　**日期 / Date**：2026-11-10
+> **版本 / Version**：v0.5.7（补充 Lab 学习项 / lab learning items）　**日期 / Date**：2026-11-10
 >
 > **状态 / Status**：核心需求与当前阶段边界已明确，足以进入 UI 原型；完整业务实现仍需收口第 9 节的计算与展示规则。本稿未标记为已批准的完整开发基线。 / Core needs and current phase boundaries are clear enough for UI prototyping. Resolve Section 9 calculation/display rules before full business implementation. This is not marked as an approved full development baseline.
 >
@@ -218,9 +218,9 @@
 
 #### 需求描述（Description）
 
-首页总览展示课程名称、总体百分比和课程状态，统计课程回放/章节、HW 和 Project。学习项状态分值已确认：未开始=0、进行中=0.5、已完成=1；类别权重与章节分组仍待确认。后续未知课程必须能通过新增数据维护，不需要修改页面代码；课程版本模型见 Q4 的待审建议。
+首页总览展示课程名称、总体百分比和课程状态，统计课程回放/章节、Lab、HW 和 Project。学习项状态分值已确认：未开始=0、进行中=0.5、已完成=1；类别权重与章节分组仍待确认。后续未知课程必须能通过新增数据维护，不需要修改页面代码；课程版本模型见 Q4 的待审建议。
 
-> Overviews show course name, percentage, and status across lectures/chapters, HW, and projects. Scores are confirmed: not started=0, in progress=0.5, completed=1. Category weights/grouping remain open. Add future courses through data maintenance without page-code changes; see Q4 for the proposed edition model.
+> Overviews show course name, percentage, and status across lectures/chapters, labs, HW, and projects. Scores are confirmed: not started=0, in progress=0.5, completed=1. Category weights/grouping remain open. Add future courses through data maintenance without page-code changes; see Q4 for the proposed edition model.
 
 课程详情仍为占位页，只展示名称、待补充提示和返回入口；章节状态列表放在首页展开区或其他位置，留待 UI 讨论，不据此自动扩展为完整课程详情。
 
@@ -232,11 +232,11 @@
 
 #### 验收标准（Acceptance Criteria）
 
-- **AC-2.1** 总览显示总体百分比与课程状态；学习清单可辨识回放/章节、HW 和 Project，各项显示名称和状态；管理原型支持编辑这些状态。清单在公开页面的位置待 UI 确认。
+- **AC-2.1** 总览显示总体百分比与课程状态；学习清单可辨识回放/章节、Lab、HW 和 Project，各项显示名称和状态；管理原型支持编辑这些状态。清单在公开页面的位置待 UI 确认。
 
-> - **AC-2.1** Show overall percentage/course status and distinguish lecture/chapter, HW, and project items by name/state. Prototype editing for these states. Public list placement awaits UI confirmation.
+> - **AC-2.1** Show overall percentage/course status and distinguish lecture/chapter, lab, HW, and project items by name/state. Prototype editing for these states. Public list placement awaits UI confirmation.
 
-- **AC-2.2** 学习项状态为未开始/进行中/已完成，分值分别为 0/0.5/1；百分比为 0–100%。三类权重、缺失类别、空清单、舍入和课程总体状态规则待确认；30/30/40 未批准。
+- **AC-2.2** 学习项状态为未开始/进行中/已完成，分值分别为 0/0.5/1；百分比为 0–100%。类别权重、缺失类别、空清单、舍入和课程总体状态规则待确认；30/30/40 未批准。
 
 > - **AC-2.2** Item states not started/in progress/completed score 0/0.5/1. Percentages range from 0–100%. Category weights, absent categories, empty plans, rounding, and overall course states remain open; 30/30/40 is unapproved.
 
@@ -268,9 +268,9 @@
 
 > - **AC-2.9** Validate names, unique URLs, and progress; preserve data on failure. Verify UI saves persist across restart/redeployment. The 1–100 code-point name limit remains proposed.
 
-- **AC-2.10** 原型至少演示一门包含课程学习、HW 和 Project 的课程，以及不同项状态；汇总规则确定后验证全部完成、没有某类别、空清单和新增学习项等场景。分组章节及其子项不得无意重复计分。
+- **AC-2.10** 原型至少演示一门包含课程学习、Lab、HW 和 Project 的课程，以及不同项状态；汇总规则确定后验证全部完成、没有某类别、空清单和新增学习项等场景。分组章节及其子项不得无意重复计分。
 
-> - **AC-2.10** Prototype a course containing lectures, HW, projects, and varied states. After approving rules, verify full completion, absent categories, empty plans, and new items. Avoid unintended double counting of chapter groups and children.
+> - **AC-2.10** Prototype a course containing lectures, labs, HW, projects, and varied states. After approving rules, verify full completion, absent categories, empty plans, and new items. Avoid unintended double counting of chapter groups and children.
 
 ### FR-3 项目展示（Project Portfolio）
 
@@ -454,6 +454,10 @@ Project 页面水面时间轴下方展示配置账号的贡献日历（按 2026-
 
 > Personal scope confirmed on 2026-11-10: the CS168 Spring 2025 plan excludes six Homework entries whose task materials are currently unavailable to the owner, keeps 27 lectures, and combines Project 1A/1B and 3A/3B into whole Projects 1 and 3 alongside Project 2, with one status per project. It is a personal plan, not a copy of all official requirements; review_notes records the choices. Other courses retain Homework and grouping support. This pre-import file adjustment does not implement importing or database item merging.
 
+2026-11-10 Lab 增补：学习项 kind 新增 lab，与 lecture/homework/project 并列，使用相同三种状态，不新增独立实验表。AI 清单应按选定课程日程保留正式实验；项目相关 Lab 不自动合并进 Project，正式 Lab 不因标题含 Setup 而遗漏。无实验的课程不补造条目；总体权重仍待确认。参考 [CS61B Spring 2021 镜像](https://cs61b-backup.zhuiguang.tech/) 的独立 Lab 栏。当前只扩充空库结构与前端支持，工作库迁移和正式导入尚未完成。
+
+> Lab addition (2026-11-10): add lab alongside lecture/homework/project with the same three states, using the existing learning-item table. Preserve official labs, including project-related labs and formally scheduled setup labs; do not invent labs for courses without them. Aggregate weights remain undecided. The empty-database schema and frontend support are updated; live database migration and importing remain pending.
+
 ### FR-9 深浅主题切换（Light/Dark Theme）
 
 **优先级**：P0，当前原型及后续阶段。最新视觉依据为用户的 `web design.fig`、VS Code 分区参考及后续澄清；主色 `#39C5BB`，配合黑白紫。取消单处毛玻璃限制，采用统一的透明圆角分区；当前不使用背景图片。保持简短文案与内容重点，不采用《学习年鉴》。完整视觉与交互约束集中在 [前端视觉与交互设计](frontend-interaction-design.md)，先对齐再分阶段实现。
@@ -526,9 +530,9 @@ Project 页面水面时间轴下方展示配置账号的贡献日历（按 2026-
 
 > - **AC-10.9** Escape returns to the previous in-site page; a directly opened inner page falls back to home, and home without app history stays put. Respect IME composition. Use a borderless terminal prompt with a caret tracking the insertion point. Tab inserts complete matches and cycles multiple candidates; Shift+Tab leaves the input.
 
-- **AC-10.10** 底栏跨页面保持可见与稳定位置；侧栏仅呈现当前栏目的内容目录，右上导航负责全站栏目。Learning 清单按左侧 Lectures、中间 Homework、右侧 Project 纵列排列，没有作业时省略 Homework 列。
+- **AC-10.10** 底栏跨页面保持可见与稳定位置；侧栏仅呈现当前栏目的内容目录，右上导航负责全站栏目。Learning 清单按 Lectures、Labs、Homework、Projects 从左到右纵列排列；无 Lab 或 Homework 时省略对应列，窄屏允许清单内部横向滚动。
 
-> - **AC-10.10** Keep the bottom bar visible and stationary across pages. Sidebars contain the active section's contents; upper-right navigation switches sections. Learning checklists use vertical Lectures, Homework, and Project columns from left to right, omitting Homework when absent.
+> - **AC-10.10** Keep the bottom bar visible and stationary across pages. Sidebars contain the active section's contents; upper-right navigation switches sections. Learning checklists use vertical Lectures, Labs, Homework, and Projects columns from left to right, omitting absent Labs or Homework; narrow screens scroll within the checklist.
 
 - **AC-10.11** Project 节点同时显示时间和名称，时间含义如实标注。节点默认小圆，仅悬停或键盘焦点时放大；点击下沉并回弹。时间线呈水面轻微波动，可拖动与缩放查看节点，头像不随缩放改变大小；保留缩放/复位，删除左右移动按钮。减少动态效果时停止波动与回弹。
 
@@ -608,15 +612,15 @@ Project 页面水面时间轴下方展示配置账号的贡献日历（按 2026-
 
 ### Q4 课程进度如何维护？（Progress）
 
-【已确认】总体百分比加课程状态，章节旁对应状态；回放、HW、Project 均计入，状态分值为 0/0.5/1。新增关注：未来课程与同课不同年份版本。版本分组方案、三类权重和公开展示位置仍待审。
+【已确认】总体百分比加课程状态，章节旁对应状态；回放、Lab、HW、Project 均计入，状态分值为 0/0.5/1。新增关注：未来课程与同课不同年份版本。版本分组方案、类别权重和公开展示位置仍待审。
 
-> [Confirmed] Overall percentage/course status and chapter statuses across lectures, HW, and projects, with scores 0/0.5/1. Future courses and different editions are new concerns. Edition grouping, category weights, and public placement remain proposals.
+> [Confirmed] Overall percentage/course status and chapter statuses across lectures, labs, HW, and projects, with scores 0/0.5/1. Future courses and different editions are new concerns. Edition grouping, category weights, and public placement remain proposals.
 
 #### 进度算法建议（未批准）（Progress Proposal, Unapproved）
 
-建议把课程学习、HW 和 Project 作为三类学习项：各项先按状态取得分值，再在类别内取平均，最后按类别权重合成总进度。章节若只是容器，不另与子项重复计分。HW/Project 可关联章节或独立列出，不要求强行一一配对。
+建议把课程学习、Lab、HW 和 Project 作为四类学习项：各项先按状态取得分值，再在类别内取平均，最后按类别权重合成总进度。章节若只是容器，不另与子项重复计分。Lab/HW/Project 可关联章节或独立列出，不要求强行一一配对。
 
-> Group lectures, HW, and projects into three categories. Score item states, average within each category, then combine category averages using weights. Chapter containers do not also score alongside their children. HW/projects may link to chapters or stand independently.
+> Group lectures, labs, HW, and projects into four categories. Score item states, average within each category, then combine category averages using weights. Chapter containers do not also score alongside their children. Labs/HW/projects may link to chapters or stand independently.
 
 已确认分值：未开始=0、进行中=0.5、已完成=1；进行中按一半属于已接受的粗略估算。课程学习/HW/Project 的 30%/30%/40% 类别权重仍仅供讨论，未获批准。
 
@@ -809,7 +813,7 @@ UI 和技术栈确定后再设计认证、会话和权限。管理操作服务�
 
 | 事项 / Item | 何时收口 / When to resolve |
 | --- | --- |
-| 三类权重、Project 根组/阶段计分、课程状态及边界规则 / Weights, project granularity, course states and edge cases | 进度业务实现前；原型数值只能作为示例 / Before scoring implementation; prototype values are examples |
+| 类别权重、Project 根组/阶段计分、课程状态及边界规则 / Weights, project granularity, course states and edge cases | 进度业务实现前；原型数值只能作为示例 / Before scoring implementation; prototype values are examples |
 | 章节状态清单在哪展示 / Public chapter placement | UI 原型评审时，保持课程详情占位边界 / During prototype review, retaining placeholder detail scope |
 | 导入文件字段与校验、Go HTTP/前端配套、数据库表和 API / File schema, tooling, database tables, APIs | 技术设计，不阻塞当前需求范围确定 / Technical design, not a scope-baseline prerequisite |
 | 仓库刷新频率、贡献统计与同步执行时间 / Repository refresh, contribution semantics/scheduling | 真实数据接入前 / Before real-data integration |
@@ -840,6 +844,7 @@ M0 验收 FR-1 至 FR-5、FR-8、FR-9、FR-10 的展示与交互原型，以及�
 | v0.5.4（体验修正 / interaction feedback） | 2026-10-26 | 新增 AC-10.9–12：Esc、真实命令行补全、稳定底栏、局部目录、三列清单、半透明窗口、项目时间/仓库入口与可缩放水面时间轴；删除左右移动按钮。<br>Add Escape, terminal completion, persistent bar, local contents, checklist columns, translucent windows, dated repository links and a zoomable water timeline; remove pan buttons. | 用户反馈，AI 实现 / Owner feedback, AI implementation |
 | v0.5.5（目录与搜索 / contents and search） | 2026-10-26 | 新增 AC-10.13：项目侧栏激活 README、类别文件夹与学习项定位、当前页内容搜索和错误重试；保留原只读接口。<br>Add sidebar README activation, category folders, item location, current-section content search and retry, preserving existing read-only APIs. | 用户反馈，AI 实现 / Owner feedback, AI implementation |
 | v0.5.6（范围增补 / scope update） | 2026-11-10 | 确认 CS168 个人计划排除 Homework、按三个完整项目各一个状态维护；允许显式选择整项目或子部分粒度，保留来源关系说明，不改总体进度算法。<br>Confirm the CS168 personal scope and one-status-per-project choice; retain documented part coverage without defining aggregate progress. | 用户确认 / Owner confirmed |
+| v0.5.7（Lab 增补 / labs） | 2026-11-10 | 新增 lab 类型，补齐空库约束、前端校验、清单/目录/搜索/状态编辑及 AI 规范；工作库迁移与导入仍待完成。<br>Add labs across the schema, frontend and import specification; live migration/importing remain pending. | 用户要求，AI 实现 / Owner request, AI implementation |
 
 ### 2026-10-27 设计补充：身份与 About / Profile and About
 

@@ -2,6 +2,7 @@
 import { reactive } from 'vue'
 import { useBlog } from '../composables/useBlog.js'
 import { useLanguage } from '../composables/useLanguage.js'
+import { LEARNING_KINDS } from '../lib/learning-kinds.js'
 import AppIcon from './AppIcon.vue'
 const props = defineProps({ section: String, projects: Array, courses: Array })
 const emit = defineEmits(['project', 'course'])
@@ -10,7 +11,7 @@ const { t, locale } = useLanguage()
 const expanded = reactive({}), folders = reactive({})
 const folderKey = (id, kind) => `${id}-${kind}`
 const items = (id, kind) => (state.itemLists[id] || []).filter(item => item.kind === kind)
-const groups = id => ['lecture', 'homework', 'project'].filter(kind => kind !== 'homework' || items(id, kind).length)
+const groups = id => LEARNING_KINDS.filter(kind => !['lab', 'homework'].includes(kind) || items(id, kind).length)
 async function toggleCourse(course, reveal = true) {
   expanded[course.id] = !expanded[course.id]
   if (expanded[course.id]) {

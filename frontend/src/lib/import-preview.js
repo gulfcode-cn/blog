@@ -1,4 +1,5 @@
 import { safeExternalUrl } from './urls.js'
+import { LEARNING_KINDS } from './learning-kinds.js'
 
 export class DraftError extends Error {
   constructor(code, row = null) {
@@ -26,7 +27,7 @@ export function validateDraft(raw) {
   const keys = new Set()
   const items = raw.items.map((item, index) => {
     if (!item || !text(item.key) || !text(item.title)
-      || !['lecture', 'homework', 'project'].includes(item.kind)
+      || !LEARNING_KINDS.includes(item.kind)
       || keys.has(item.key)
       || (item.group_key != null && item.group_key !== '' && !groupKeys.has(item.group_key))
       || (item.source_url != null && item.source_url !== '' && !safeExternalUrl(item.source_url))) {

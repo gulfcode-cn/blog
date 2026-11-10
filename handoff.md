@@ -1,8 +1,11 @@
-# 项目交接：课程导入空库结构已扩充，工作库尚未迁移
+# 项目交接：Lab 类型已补充，课程导入与工作库迁移仍待完成
 
 > 更新：2026-11-10（Asia/Shanghai）。只保存当前状态、证据边界和下一步；历史细节见 Git 历史及专题文档。接续时先读 AGENTS.md，再核对实际工作区。
 
 ## 1. 当前阶段和下一步
+
+- **最新 Lab 增补：** 用户提醒正式课程还有 Lab，并提供 CS61B 镜像作为参考；已实际读取页面，标题为 CS61B Spring 2021，Lab 栏含 Debugging、BSTMap、HashMap 和项目相关实验。空库 schema 的 kind 扩为 lecture/lab/homework/project，不新增实验表。AI 规范、虚构示例和文档同步；保留正式实验，附属 Setup 不重复列项，不因正式 Lab 标题含 Setup 而排除。未生成完整 CS61B 清单，CS168 的 30 项清单不变。
+- 前端类型列表集中在 lib/learning-kinds.js，公开清单、侧栏目录、搜索、API 响应校验、mock 导入预览与状态管理均支持 Lab。显示顺序 Lectures / Labs / Homework / Projects，无 Lab/HW 时省略对应列；现有三种状态与总体进度未定的边界不变。当前工作库仍是旧 CHECK，尚不能写 lab；迁移需与此前新增 key/链接/组的结构一起单独处理。
 
 - 用户已完成课程/学习项读取、单项状态更新、管理员密码初始化/校验、会话创建/校验、权限中间件、登录/退出/会话查询及实际路由注册。核心后端默认由用户主写；最新一轮用户明确授权修改 schema.sql，已补充空库结构，未修改工作数据库。
 - **最新结构任务：** schema.sql 新增 course_groups 和 learning_items.item_key/source_url/group_id，分别约束课程内 key 唯一、同课程组关联；开发记录允许 item_key 为 NULL，正式导入仍须验证非空合法 key。修正用户初稿的 `source_url TEXT NOT NOT`，将学习项 group_key 改为内部 group_id；已有课程/会话列不变。对应工作库迁移与导入逻辑尚未完成，不在工作库执行整份 schema。
@@ -47,6 +50,8 @@
 
 ## 5. 验证证据
 
+- 2026-11-10 Lab 增补：`npm test`、`npm run build` 通过；初轮 14 项相关 Chromium 用例通过，窄屏样式修正后的扩展回归 16 项中 15 项通过，既有“搜索后 Enter 定位”一次未展开清单，随后单独连续 3 次通过，尚无稳定复现或已修复结论。新用例覆盖四类别顺序、无 Lab 隐藏、实验目录/中英关键词搜索/键盘定位、窄屏及 mock 导入编辑；API 浏览器保存使用拦截响应，不记为实际 Go 联调。隔离副本 `/tmp/blog-labs-check-zmdo_m1a`（HEAD 后端加本轮 schema/tests）`go test ./...` 通过，临时 SQLite Lab 可读取和更新、未知 kind 被拒绝。未执行工作库迁移或用户未完成的 Go 导入代码。AI 示例与 JSON 文件一致，需求文档保留 CRLF。
+- 最终 Lab 专项 4 项再次通过。已检查 1440px 桌面和 390px 手机截图；测试环境缺少中文字形，截图切为英文便于查看，中文标签/搜索仍有行为断言。效果在 frontend/test-results/workspace-labs-labs-have-t-294ff-yboard-accessible-directory/labs-desktop.png 与 labs-mobile.png（测试产物不提交，后续运行可能覆盖），实际审美待用户反馈。
 - 2026-11-10 空库结构轮：将 HEAD 中已提交的后端代码复制至 `/tmp/blog-schema-check-q7144noo`，仅覆盖本轮 schema.sql 和 handlers_test.go，`go test ./...` 通过。覆盖链接/组编号读回、无分组与旧样例兼容、同版本 key 重复拒绝、跨版本同 key 允许、跨课程/不存在组拒绝、引用中组/课程删除拒绝。既有排序测试改用显式插入列，兼容新增列。此结果不包含用户尚未完成的 Go 导入代码，不代表当前工作树导入功能已通过；未执行工作库迁移或真实导入。
 - 2026-11-10 个人范围调整：一次性检查确认 27 次 Lecture + 3 个完整 Project，共 30 项，无 Homework、父组或 A/B 子项；27 次 Lecture 的字段及相对顺序、Project 2 均与修改前一致。JSON 结构、key 唯一性、项目链接、空组引用、示例一致性及文档相对链接通过检查；需求文档保留既有 CRLF 换行，使用识别 CR 行尾的 diff 检查。没有改运行代码、执行真实导入或写工作库，本轮未重跑应用测试。
 - 2026-11-10 首份清单阶段（历史）：曾实际读取 Spring 2025 归档资料，按主日程整理 38 项并核对项目分组，通过一次性格式检查。官方公告提供 HW1/2/4/5/6 的 Gradescope 入口，实际点击要求登录，未取得题目正文；HW3 未找到可确认资源链接。Project 1B 日程错链采用同站实际说明页，初稿核查说明记录了 Guest Lecture 和 HW6 截止冲突。用户随后选择个人范围，最新 30 项文件替代该初稿；未执行真实导入或数据库操作。

@@ -123,6 +123,34 @@ func TestCourseImportSchemaConstraints(t *testing.T) {
 	}
 }
 
+func TestLabItemsCanBeReadAndUpdated(t *testing.T) {
+	app := testApplication(t)
+	result, err := app.db.Exec(`INSERT INTO learning_items
+		(course_edition_id,item_key,kind,title,status,source_url,position)
+		VALUES (1,'lab-1','lab','Sample lab','not_started','https://example.com/lab/1',4)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := result.LastInsertId()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := app.updateCourseItemStatus(int(id), "completed"); err != nil {
+		t.Fatal(err)
+	}
+	w := getResponse(t, app, "/api/course-editions/1/items", http.StatusOK)
+	var items []CourseItem
+	if err := json.Unmarshal(w.Body.Bytes(), &items); err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 4 || items[3].Kind != "lab" || items[3].Status != "completed" {
+		t.Fatalf("lab was lost or not updated: %+v", items)
+	}
+	if _, err := app.db.Exec("UPDATE learning_items SET kind='unknown' WHERE id=?", id); err == nil {
+		t.Fatal("unknown learning kind must be rejected")
+	}
+}
+
 func TestCourseItemErrorResponses(t *testing.T) {
 	app := testApplication(t)
 	for _, tc := range []struct {

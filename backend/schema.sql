@@ -24,7 +24,7 @@ CREATE TABLE course_groups (
 CREATE TABLE learning_items (
     id INTEGER PRIMARY KEY,
     course_edition_id INTEGER NOT NULL,
-    kind TEXT NOT NULL CHECK (kind IN ('lecture', 'homework', 'project')),
+    kind TEXT NOT NULL CHECK (kind IN ('lecture', 'lab', 'homework', 'project')),
     title TEXT NOT NULL,
     status TEXT NOT NULL CHECK (status IN ('not_started', 'in_progress', 'completed')),
     position INTEGER NOT NULL DEFAULT 0 CHECK (position >= 0),

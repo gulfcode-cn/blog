@@ -4,6 +4,7 @@ import { useBlog } from '../composables/useBlog.js'
 import { useLanguage } from '../composables/useLanguage.js'
 import ContentState from './ContentState.vue'
 import StatusBadge from './StatusBadge.vue'
+import { LEARNING_KINDS } from '../lib/learning-kinds.js'
 
 const props = defineProps({ authenticated: Boolean, locked: Boolean })
 const emit = defineEmits(['dirty', 'saving', 'unauthorized'])
@@ -88,7 +89,7 @@ watch(() => props.authenticated, authenticated => {
       <ContentState v-if="loading || state.itemStates[editionId] !== 'ready'" :state="loading ? 'loading' : state.itemStates[editionId] || 'loading'" :error="state.itemErrors[editionId]" @retry="readItems(editionId)" />
       <ContentState v-else-if="!items.length" :title="t('noItems')" :note="t('noItemsNote')" />
       <div v-else class="live-item-groups">
-        <section v-for="kind in ['lecture', 'homework', 'project'].filter(kind => items.some(item => item.kind === kind))" :key="kind" class="edit-group" :aria-label="t(kind)">
+        <section v-for="kind in LEARNING_KINDS.filter(kind => items.some(item => item.kind === kind))" :key="kind" class="edit-group" :aria-label="t(kind)">
           <h3>{{ t(kind) }}</h3>
           <div v-for="item in items.filter(item => item.kind === kind)" :key="item.id" class="live-edit-row" role="group" :aria-label="item.title">
             <div class="live-item-title"><label :for="`live-status-${item.id}`">{{ item.title }}</label><StatusBadge :status="item.status" /></div>
