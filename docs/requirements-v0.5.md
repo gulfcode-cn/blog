@@ -1,6 +1,6 @@
 # 个人博客需求文档（Personal Blog Requirements）
 
-> **版本 / Version**：v0.5.5（目录与内容搜索 / contents and search update）　**日期 / Date**：2026-10-26
+> **版本 / Version**：v0.5.6（个人清单范围与项目粒度 / personal plan scope and project granularity）　**日期 / Date**：2026-11-10
 >
 > **状态 / Status**：核心需求与当前阶段边界已明确，足以进入 UI 原型；完整业务实现仍需收口第 9 节的计算与展示规则。本稿未标记为已批准的完整开发基线。 / Core needs and current phase boundaries are clear enough for UI prototyping. Resolve Section 9 calculation/display rules before full business implementation. This is not marked as an approved full development baseline.
 >
@@ -438,9 +438,9 @@ Project 页面水面时间轴下方展示配置账号的贡献日历（按 2026-
 
 > - **AC-8.2** File selection produces an editable preview with source, counts, groups, missing links, and review flags. Do not invent unknowns. Allow batch acceptance and corrections; cancellation or validation failure writes no data.
 
-- **AC-8.3** 保留 Project 根组与 A/B 等部分的关系，不将 Setup、测试和每个导航链接都当独立计分项；计分粒度仍按确认规则，避免父子双算。
+- **AC-8.3** 按管理员确认的粒度维护完整 Project 或 A/B 等子项：分开记录时保留父组关系，整项目只记录一个状态时在清单说明中保留子部分覆盖内容与链接，不另列子项或重复父组。不将 Setup、测试和每个导航链接都当独立计分项，避免父子双算。
 
-> - **AC-8.3** Preserve project groups and A/B parts; do not treat setup, tests, or every navigation link as a scored item. Follow approved scoring granularity without parent/child double counting.
+> - **AC-8.3** Track whole projects or A/B parts according to the owner-approved granularity. Separate parts retain their parent group; a whole-project item has one status and records part coverage and links in its notes, without duplicate parent/child items. Do not score setup, tests or every navigation link separately.
 
 - **AC-8.4** 确认后再保存，首次默认未开始；同一版本重复导入须提供差异且不静默覆盖进度。公开演示无鉴权阶段仅做导入界面原型，正式公网写入遵循管理员权限。
 
@@ -449,6 +449,10 @@ Project 页面水面时间轴下方展示配置账号的贡献日历（按 2026-
 验证样例：用户提供的 [CS 168 Spring 2025](https://sp25.cs168.io/) 日程包含 27 个编号 Lecture、6 个 HW、3 个 Project 根组，按提交部分列为 1A、1B、2、3A、3B。日程中 1B 的链接误指 Project 2，可与 [1B 正式页面](https://sp25.cs168.io/proj1/proj1b/) 交叉核查。HW 栏可取得名称，但不能因此声称已取得全部作业材料。此为人工辅助核对，不代表通用导入器已实现。
 
 > Validation example: [CS 168 Spring 2025](https://sp25.cs168.io/) has 27 numbered lectures, 6 HW entries, and 3 project groups, listed as 1A, 1B, 2, 3A, and 3B. The calendar mislinks 1B to Project 2; check the [official 1B page](https://sp25.cs168.io/proj1/proj1b/). HW names do not prove access to all materials. This assisted review does not demonstrate an implemented general importer.
+
+2026-11-10 个人范围确认：CS168 Spring 2025 清单排除暂时无法取得题目的六项 Homework，保留 27 次 Lecture；Project 1A/1B 和 3A/3B 分别合并为完整的 Project 1 和 Project 3，加上 Project 2，共三个项目、每个只有一个状态。此个人计划不声称包含官网全部要求；筛选与合并原因写入 review_notes。其他课程仍支持 Homework 和分组，不自动套用本次范围。这是首次入库前的文件调整，不代表已实现导入或数据库条目合并。
+
+> Personal scope confirmed on 2026-11-10: the CS168 Spring 2025 plan excludes six Homework entries whose task materials are currently unavailable to the owner, keeps 27 lectures, and combines Project 1A/1B and 3A/3B into whole Projects 1 and 3 alongside Project 2, with one status per project. It is a personal plan, not a copy of all official requirements; review_notes records the choices. Other courses retain Homework and grouping support. This pre-import file adjustment does not implement importing or database item merging.
 
 ### FR-9 深浅主题切换（Light/Dark Theme）
 
@@ -835,6 +839,7 @@ M0 验收 FR-1 至 FR-5、FR-8、FR-9、FR-10 的展示与交互原型，以及�
 | v0.5.3（窗口交互 / window interactions） | 2026-10-26 | 新增 AC-10.7/10.8：Mail 原地弹窗、共享窗口拖动/最小化/关闭、首页路径光效与本人 Bilibili 链接；更新交互预览状态，保留真实内容和后端边界。<br>Add in-page Mail, shared window controls, full-path glow and the owner’s Bilibili link; record preview status without claiming content/backend completion. | 用户确认，AI 实现预览 / Owner confirmed, AI implemented preview |
 | v0.5.4（体验修正 / interaction feedback） | 2026-10-26 | 新增 AC-10.9–12：Esc、真实命令行补全、稳定底栏、局部目录、三列清单、半透明窗口、项目时间/仓库入口与可缩放水面时间轴；删除左右移动按钮。<br>Add Escape, terminal completion, persistent bar, local contents, checklist columns, translucent windows, dated repository links and a zoomable water timeline; remove pan buttons. | 用户反馈，AI 实现 / Owner feedback, AI implementation |
 | v0.5.5（目录与搜索 / contents and search） | 2026-10-26 | 新增 AC-10.13：项目侧栏激活 README、类别文件夹与学习项定位、当前页内容搜索和错误重试；保留原只读接口。<br>Add sidebar README activation, category folders, item location, current-section content search and retry, preserving existing read-only APIs. | 用户反馈，AI 实现 / Owner feedback, AI implementation |
+| v0.5.6（范围增补 / scope update） | 2026-11-10 | 确认 CS168 个人计划排除 Homework、按三个完整项目各一个状态维护；允许显式选择整项目或子部分粒度，保留来源关系说明，不改总体进度算法。<br>Confirm the CS168 personal scope and one-status-per-project choice; retain documented part coverage without defining aggregate progress. | 用户确认 / Owner confirmed |
 
 ### 2026-10-27 设计补充：身份与 About / Profile and About
 
