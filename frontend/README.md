@@ -129,7 +129,13 @@ mock 模式仍为原有演示管理页，不请求认证接口。管理员使用
 
 ## 导入预览格式
 
-[示例文件](public/examples/course-plan.json)用于演示，**不是已确认的服务端导入规范**。
+课程导入下一阶段的文档入口（2026-11-10）：
+
+- [给 AI 的 JSON v1 输出规范](../docs/course-import-ai-spec.md)：字段、稳定 key、分组、来源与疑点说明，以及完整示例。
+- [给管理员的文件输入操作指南](../docs/course-import-guide.md)：如何提供资料、接收并检查文件、核对重复导入差异。
+- [独立 v1 格式示例](../docs/examples/course-plan-v1.example.json)：虚构课程，可用于格式检查。
+
+**v1 目前只有规范，尚未接入正式 Go 导入。** 下面仍是旧 mock 原型格式；它会忽略/丢弃 v1 的 format_version 和 review_notes，不能作为 v1 校验器。API 模式 `/studio/import` 尚无真实导入界面。原有 [演示文件](public/examples/course-plan.json) 保持不变，不将它当作新版完整课程文件。
 
 ```json
 {

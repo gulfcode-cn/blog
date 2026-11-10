@@ -1,0 +1,45 @@
+{
+  "format_version": 1,
+  "course_name": "Example Computer Science Course",
+  "edition_label": "Example edition",
+  "source_url": "https://example.org/courses/example/",
+  "groups": [
+    {
+      "key": "project-1",
+      "title": "Project 1"
+    }
+  ],
+  "items": [
+    {
+      "key": "lecture-1",
+      "kind": "lecture",
+      "title": "Lecture 1: Introduction",
+      "source_url": "https://example.org/courses/example/lectures/1/",
+      "group_key": ""
+    },
+    {
+      "key": "hw-1",
+      "kind": "homework",
+      "title": "Homework 1",
+      "source_url": "",
+      "group_key": ""
+    },
+    {
+      "key": "project-1a",
+      "kind": "project",
+      "title": "Project 1A",
+      "source_url": "https://example.org/courses/example/projects/1a/",
+      "group_key": "project-1"
+    },
+    {
+      "key": "project-1b",
+      "kind": "project",
+      "title": "Project 1B",
+      "source_url": "https://example.org/courses/example/projects/1b/",
+      "group_key": "project-1"
+    }
+  ],
+  "review_notes": [
+    "[hw-1] 此虚构示例演示任务已知但缺少资源链接的情况，实际文件应说明真实缺失原因。"
+  ]
+}
