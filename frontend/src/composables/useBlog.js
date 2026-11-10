@@ -1,6 +1,6 @@
 import { computed, reactive } from 'vue'
 import { demoEditions, demoItems, demoRepositories } from '../data/demo.js'
-import { getEditions, getItems } from '../lib/api.js'
+import { getEditions, getItems, updateItemStatus, ApiError } from '../lib/api.js'
 import { mergeDemoDraft, validateDraft } from '../lib/import-preview.js'
 
 export const dataMode = import.meta.env.VITE_DATA_SOURCE === 'api' ? 'api' : 'mock'
@@ -61,6 +61,14 @@ function saveDemoStatuses(id, statuses) {
   state.itemLists[id] = (state.itemLists[id] || []).map((item) => ({ ...item, status: statuses[item.id] || item.status }))
 }
 
+async function saveItemStatus(editionId, itemId, status) {
+  if (isDemo) throw new ApiError('request_failed')
+  const savedStatus = await updateItemStatus(itemId, status)
+  // 收到后端成功响应后才更新共享数据，公开学习页会读到相同状态。
+  state.itemLists[editionId] = (state.itemLists[editionId] || []).map(item => item.id === itemId ? { ...item, status: savedStatus } : item)
+  return savedStatus
+}
+
 function saveDemoSelection(ids) {
   if (!isDemo) return
   state.repositories.forEach((repo) => { repo.selected = ids.includes(repo.id) })
@@ -83,7 +91,7 @@ function importDemoDraft(raw) {
 
 export function useBlog() {
   return {
-    state, isDemo, loadEditions, loadItems, saveDemoStatuses, saveDemoSelection, importDemoDraft,
+    state, isDemo, loadEditions, loadItems, saveDemoStatuses, saveItemStatus, saveDemoSelection, importDemoDraft,
     selectedRepositories: computed(() => state.repositories.filter((repo) => repo.selected)),
   }
 }

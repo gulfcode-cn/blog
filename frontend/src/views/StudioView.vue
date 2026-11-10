@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from 'vue-router'
 import { useBlog } from '../composables/useBlog.js'
 import { useLanguage } from '../composables/useLanguage.js'
@@ -8,6 +8,7 @@ import ContentState from '../components/ContentState.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import ImportPreview from '../components/ImportPreview.vue'
 import StudioAuth from '../components/StudioAuth.vue'
+import StudioProgress from '../components/StudioProgress.vue'
 const route = useRoute()
 const { state, isDemo, loadEditions, loadItems, saveDemoStatuses, saveDemoSelection } = useBlog()
 const { t, locale } = useLanguage()
@@ -18,10 +19,17 @@ const statuses = ref({})
 const selections = ref(state.repositories.filter((repo) => repo.selected).map((repo) => repo.id))
 const applied = ref(false)
 const importDirty = ref(false)
+const authPanel = ref(null)
+const authState = ref('unknown')
+const authBusy = ref(false)
+const editorOpened = ref(false)
+const apiDirty = ref(false)
+const apiSaving = ref(false)
+watch(authState, status => { if (status === 'authenticated') editorOpened.value = true })
 const editingItems = computed(() => state.itemLists[editionId.value] || [])
 const progressDirty = computed(() => editingItems.value.some((item) => statuses.value[item.id] !== undefined && statuses.value[item.id] !== item.status))
 const projectsDirty = computed(() => state.repositories.some((repo) => selections.value.includes(repo.id) !== repo.selected))
-const dirty = computed(() => progressDirty.value || projectsDirty.value || importDirty.value)
+const dirty = computed(() => progressDirty.value || projectsDirty.value || importDirty.value || apiDirty.value)
 
 async function prepareCourse(id) {
   applied.value = false
@@ -44,9 +52,10 @@ function changeCourse(event) {
 function applyStatuses() { saveDemoStatuses(editionId.value, statuses.value); applied.value = true }
 function applySelections() { saveDemoSelection(selections.value); applied.value = true }
 function resetSelections() { selections.value = state.repositories.filter((repo) => repo.selected).map((repo) => repo.id); applied.value = false }
-function allowNavigation() { return !dirty.value || window.confirm(t('leaveConfirm')) }
+function allowNavigation() { return !apiSaving.value && (!dirty.value || window.confirm(t('leaveConfirm'))) }
 onBeforeRouteLeave(allowNavigation)
 onBeforeRouteUpdate((to, from) => {
+  if (!isDemo) return allowNavigation()
   if (to.params.tab !== from.params.tab && !allowNavigation()) return false
   resetStatuses()
   resetSelections()
@@ -54,6 +63,11 @@ onBeforeRouteUpdate((to, from) => {
 })
 watch(editionId, prepareCourse)
 onMounted(async () => { if (isDemo) { await loadEditions(); editionId.value = state.editions[0]?.id || null } })
+function beforeUnload(event) {
+  if (!isDemo && (apiDirty.value || apiSaving.value)) { event.preventDefault(); event.returnValue = '' }
+}
+onMounted(() => window.addEventListener('beforeunload', beforeUnload))
+onUnmounted(() => window.removeEventListener('beforeunload', beforeUnload))
 </script>
 
 <template>
@@ -78,6 +92,9 @@ onMounted(async () => { if (isDemo) { await loadEditions(); editionId.value = st
       <section v-else-if="activeTab === 'projects'" class="studio-panel" aria-labelledby="selection-heading"><div class="panel-heading"><h2 id="selection-heading">{{ t('selectProjects') }}</h2><p>{{ t('projectSelectionHint') }}</p></div><p class="selection-count">{{ t('selectedCount', { count: selections.length }) }}</p><div class="repo-selection"><label v-for="repo in state.repositories" :key="repo.id" class="repo-choice" :class="{ selected: selections.includes(repo.id) }"><input v-model="selections" type="checkbox" :value="repo.id" @change="applied = false" /><AppIcon name="folder" :size="23" /><span><strong>{{ repo.name }}</strong><span>{{ repo.description?.[locale] || t('noDescription') }}</span></span><span class="tag subtle">{{ t('repoSample') }}</span></label></div><div class="form-actions"><span class="small muted" aria-live="polite">{{ projectsDirty ? t('unapplied') : '' }}</span><button class="button button-secondary" :disabled="!projectsDirty" @click="resetSelections">{{ t('discard') }}</button><button class="button button-primary" :disabled="!projectsDirty" @click="applySelections">{{ t('applyPreview') }}<AppIcon name="check" :size="16" /></button></div></section>
       <ImportPreview v-else @dirty="importDirty = $event" />
     </template>
-    <StudioAuth v-else />
+    <template v-else>
+      <StudioAuth ref="authPanel" :blocked="apiSaving" @state="authState = $event" @busy="authBusy = $event" />
+      <StudioProgress v-if="editorOpened" :authenticated="authState === 'authenticated'" :locked="authBusy" @dirty="apiDirty = $event" @saving="apiSaving = $event" @unauthorized="authPanel.checkSession()" />
+    </template>
   </div>
 </template>

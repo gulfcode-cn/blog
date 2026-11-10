@@ -1,8 +1,8 @@
 # gulfcode 博客前端
 
-> 新工作台已成为 `/` 首页。旧公开首页与全站搜索侧栏已移除；`/preview` 旧链接自动跳转，`/studio` 继续保留本地编辑与导入原型。实际交互范围见 [视觉与交互设计](../docs/frontend-interaction-design.md)。
+> 新工作台已成为 `/` 首页。旧公开首页与全站搜索侧栏已移除；`/preview` 旧链接自动跳转。管理页入口为 **http://127.0.0.1:5173/studio/progress**，目前首页不放入口，可收藏该地址。实际交互范围见 [视觉与交互设计](../docs/frontend-interaction-design.md)。
 
-Vue 3 前端。展示名为 `gulfcode`，GitHub 账号为 `gulfcode-cn`。前端核心目录在这里；Go 和 SQLite 位于 `backend/`。课程读取和管理员登录已接入真实接口，学习状态保存仍待前端接入。
+Vue 3 前端。展示名为 `gulfcode`，GitHub 账号为 `gulfcode-cn`。前端核心目录在这里；Go 和 SQLite 位于 `backend/`。API 模式已接入课程读取、管理员登录/退出和学习项状态保存；mock 模式保留独立的本地编辑与导入原型。
 
 ## 本地启动
 
@@ -41,13 +41,13 @@ npm run preview
 - Normal/Command 叠卡切换，装饰终端支持 `cd`、`exit`、Tab 补全，成功导航后退出 Command。`hjkl` 空间选中、Enter 激活，输入时保留正常打字；Esc 返回上一页，无站内历史时回首页，首页无历史不跳走。终端无圆角输入框，使用跟随编辑位置的闪烁块状光标；Tab 直接填入完整候选，多匹配时连续 Tab 轮换，Shift+Tab 离开输入。
 
 - `/preview`、`/preview/:section`：自动跳到对应的新地址，并保留查询参数。`/courses/:id` 跳到 `/learning?course=id`。未知页面仍显示 404。
-- `/studio/progress`：选择课程版本、修改学习状态、撤销或应用到本次预览。
-- `/studio/projects`：旧仓库勾选功能的独立管理样例；允许全部取消，不控制当前 Project 页面中的真实仓库快照。
-- `/studio/import`：JSON 文件选择/拖放、示例下载、可编辑预览、重复版本差异、取消与确认。
+- `/studio/progress`：API 模式登录后选择课程、逐项保存状态到 Go；mock 模式仅撤销或应用到本次预览。
+- `/studio/projects`：mock 模式下的旧仓库勾选样例；允许全部取消，不控制当前 Project 页面中的真实仓库快照。
+- `/studio/import`：mock 模式支持 JSON 文件选择/拖放、示例下载、可编辑预览、重复版本差异、取消与确认。API 模式尚未提供项目管理和课程导入，这两个地址暂时显示同一登录/进度管理界面。
 - 界面支持中文/英文切换；语言与主题偏好保存到 `localStorage`，业务数据不存入其中。
 - 导航栏太阳表示当前浅色，点击切到深色并变成月亮；点击月亮切回浅色。覆盖首页、课程占位页、管理原型及错误页。
 
-**默认课程状态和管理页仓库列表是样例；Project 使用 2026-10-26 核实的公开仓库本地快照。** 样例管理修改保存在当前页面内存中，刷新会恢复样例。API 模式已接入真实管理员登录/状态查询/退出；后台学习状态保存、GitHub 同步和导入尚未接入前端。
+**mock 课程状态和管理页仓库列表是样例；Project 使用 2026-10-26 核实的公开仓库本地快照。** 样例管理修改保存在当前页面内存中，刷新会恢复样例。API 模式的数据来自 Go/SQLite，点击单项保存才发送写请求；GitHub 同步和真实课程导入尚未接入。
 
 总进度的权重与总体状态规则仍待确认，因此课程总体进度显示占位，不计算虚构的百分比。课程学习、HW、Project 各项状态可以独立查看和编辑。当前样例只覆盖少量交互，不是完整 CS168 清单。
 
@@ -80,23 +80,33 @@ GET /api/course-editions/{id}/items
 
 字段遵循 [现有系统设计](../docs/design.md)。没有新增后端路由。列表成功时必须返回 JSON 数组，空列表为 `[]`；学习项必须属于请求的课程版本。接口模式中的错误会显示错误与重试入口，**不会回退为样例并假装读取成功**。请求默认 10 秒超时，属于当前前端实现设置，并非产品性能承诺。
 
-接口模式下直接打开 `/studio/progress` 显示管理员登录卡片，当前仍不提供学习状态保存。Project 继续使用本地仓库快照，不向 GitHub 发请求。浏览器测试中的接口响应拦截只验证前端行为；真实 Go 联调的证据单独记录在下方。
+接口模式下直接打开 `/studio/progress` 显示管理员登录卡片，登录后可保存学习状态。Project 继续使用本地仓库快照，不向 GitHub 发请求。浏览器测试中的接口响应拦截只验证前端行为；真实 Go 联调的证据单独记录在下方。
 
-## 管理员登录：第一阶段联调
+## 管理员入口与状态保存
 
-保持 Go 服务运行，从本目录用 `VITE_DATA_SOURCE=api npm run dev` 启动前端，打开 `http://127.0.0.1:5173/studio/progress`。mock 模式仍为原有演示管理页，不请求认证接口。管理员使用已有密码，无需重新初始化；页面不保存密码或 token 到 localStorage/sessionStorage，Cookie 交给浏览器管理。
+保持 Go 服务运行，从本目录用 `VITE_DATA_SOURCE=api npm run dev` 启动前端，打开 **http://127.0.0.1:5173/studio/progress**。这是供人操作的前端页面；`/api/admin/...` 是页面调用的 Go 接口，不能用它替代管理页。首页目前没有管理链接，可直接收藏地址；若修改了 Vite 端口，地址中的 5173 也要相应调整。
+
+mock 模式仍为原有演示管理页，不请求认证接口。管理员使用已有密码，无需重新初始化；页面不保存密码或 token 到 localStorage/sessionStorage，Cookie 交给浏览器管理。
 
 | 页面操作 | 请求 | 观察结果 |
 | --- | --- | --- |
 | 打开、刷新或重新聚焦窗口 | GET /api/admin/session | 200 和 authenticated 布尔值，查询故障显示状态无法确认与重试 |
 | 输入密码并点击登录或按 Enter | POST /api/admin/login | JSON 正文只有 password；200 后显示已登录，401 提示密码错误；提交完成清空密码输入 |
 | 点击退出登录 | POST /api/admin/logout | 200 后显示未登录；失败显示状态无法确认，重试查询，不假装退出成功 |
+| 登录后选择课程 | GET /api/course-editions 和 GET /api/course-editions/{id}/items | 读取课程及该课程的学习项；出错可重试，不回退样例 |
+| 修改下拉选项、点击该项保存 | PATCH /api/learning-items/{id}/status | 正文如 {"status":"completed"}；200 且响应状态一致后显示已保存 |
 
-在 Network 选择 Fetch/XHR 并过滤 `/api/admin/`。浏览器 Request URL 是 5173，由 Vite 转发至 Go 的 8080。认证响应必须含布尔类型 authenticated；HTTP 错误、连接失败及返回数据格式错误分开提示，不回退样例。页面当前不展示可写的课程/项目/导入操作，登录成功不代表保存功能已经接通。
+验证认证时，在 Network 选择 Fetch/XHR 并过滤 `/api/admin/`。验证保存时改为过滤 `/status`，点击保存后查看请求：方法为 PATCH，Payload（请求正文）只有 status，成功响应为 200 和相同状态的 JSON。浏览器 Request URL 是 5173，由 Vite 转发至 Go 的 8080。认证响应必须含布尔类型 authenticated；HTTP 错误、连接失败及返回数据格式错误分开提示，不回退样例。
+
+保存操作：登录 → 向下滚动到“学习进度” → 选择课程版本 → 调整某个条目的状态 → 点击这一行的“保存”。下拉选项只是草稿，右侧状态标签仍显示最后确认的值；“撤销”不发写请求。保存成功后，公开 `/learning` 页共享新状态；刷新会重新从 Go 读取。保存中禁止重复提交和切换课程；有未保存修改时，离开或切换课程会提示。请求失败保留草稿，401 会重新检查会话并提示登录；重新登录后可继续保存。草稿不写浏览器存储，确认离开或刷新可能丢弃草稿。
 
 代码阅读顺序：`StudioAuth.vue` 的 submitLogin → `lib/api.js` 的 loginAdmin/requestJson → Go handleAdminLogin → JSON 响应 → 组件的 status → 模板切换登录/退出按钮。组件 `<script setup>` 保存状态与事件函数，`<template>` 根据状态展示控件，样式在 `styles/studio.css`。
 
-2026-11-09 验证：`npm test`、`npm run build` 及 13 项相关浏览器测试通过。另使用真实 Vue/Vite、当前 Go routes 和临时 SQLite/样例密码，实际浏览器验证错密码提示、正确登录、HttpOnly Cookie 自动保存、刷新恢复、退出清除 Cookie、旧 token 查询为 false；窄屏无横向溢出，无浏览器运行时错误。测试服务随后关闭，未读取真实密码或写入工作数据库。用户已确认直接访问 5173/api/admin/session 成功；新登录卡片的工作环境视觉与实际密码验收待用户反馈。
+状态保存链路：`StudioProgress.vue` 的 save → `useBlog.js` 的 saveItemStatus → `api.js` 的 updateItemStatus → Go requireAdmin / handleUpdateCourseItemStatus → store 更新 SQLite → 返回状态 → 更新共享数据与状态标签。此轮未改变 Go 接口、表结构或总进度算法。
+
+2026-11-09 认证阶段验证：`npm test`、`npm run build` 及 13 项相关浏览器测试通过。另使用真实 Vue/Vite、当前 Go routes 和临时 SQLite/样例密码，实际浏览器验证错密码提示、正确登录、HttpOnly Cookie 自动保存、刷新恢复、退出清除 Cookie、旧 token 查询为 false；窄屏无横向溢出，无浏览器运行时错误。测试服务随后关闭，未读取真实密码或写入工作数据库。用户已报告登录成功。
+
+2026-11-10 保存阶段验证：`npm test`、`npm run build` 和 17 项相关 Chromium 用例通过，覆盖保存/撤销、错误保留草稿、失效重登、重复提交保护、离开提示、手机与双主题。另用真实浏览器 → Vite → 当前 Go routes → 新建临时 SQLite，验证保存 200、公开 GET 读回、刷新保留、退出后 PATCH 401；关闭并重新连接 SQLite 后目标状态保留且其他项未变。样例凭证和临时服务均与工作环境隔离；没有读取真实密码或写工作库。已查看桌面双主题/手机截图；截图环境缺少中文字形，中文显示以用户浏览器验收为准。本轮未重跑全部历史浏览器用例，用户的工作库保存与界面体验待验收。
 
 ## 资料与代码位置
 
@@ -107,8 +117,9 @@ GET /api/course-editions/{id}/items
 | `src/views/` | 首页、课程占位、管理页与不存在页面 |
 | `src/components/` | 课程卡片、时间轴、浮动窗口、目录搜索和导入预览等 |
 | `src/composables/useBlog.js` | 样例状态与读取接口之间的边界 |
-| `src/lib/api.js` | 课程读取、管理员认证请求、超时和响应检查 |
+| `src/lib/api.js` | 课程读取、管理员认证和单项状态保存请求、超时和响应检查 |
 | `src/components/StudioAuth.vue` | 管理页登录卡片、状态查询、错误提示与退出 |
+| `src/components/StudioProgress.vue` | API 模式学习项草稿、逐项保存、撤销与错误提示 |
 | `src/composables/useLanguage.js` | 中英文界面文案 |
 | `src/composables/useTheme.js`、`index.html` | 主题切换、本地偏好及首屏恢复 |
 | `src/data/demo.js` | 明确标注的开发样例 |

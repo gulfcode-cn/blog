@@ -2,6 +2,10 @@ import { test, expect } from '@playwright/test'
 
 const origin = `http://127.0.0.1:${process.env.PLAYWRIGHT_API_PORT || '5174'}`
 
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api/course-editions', route => route.fulfill({ json: [] }))
+})
+
 test('studio signs in, restores status on reload, signs out and clears password drafts', async ({ page }) => {
   let authenticated = false
   const writes = []

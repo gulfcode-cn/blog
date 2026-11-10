@@ -61,6 +61,13 @@ export async function requestJson(path, { timeout = 10000, fetcher = fetch, meth
 export const getEditions = async () => validateEditions(await requestJson('/api/course-editions'))
 export const getItems = async (id) => validateItems(await requestJson(`/api/course-editions/${id}/items`), id)
 
+export async function updateItemStatus(id, status) {
+  if (!isId(id) || !['not_started', 'in_progress', 'completed'].includes(status)) throw new ApiError('invalid_status')
+  const result = await requestJson(`/api/learning-items/${id}/status`, { method: 'PATCH', body: { status } })
+  if (!result || result.status !== status) throw new ApiError('invalid_response')
+  return result.status
+}
+
 export function validateSession(value) {
   if (!value || typeof value.authenticated !== 'boolean') throw new ApiError('invalid_response')
   return value.authenticated

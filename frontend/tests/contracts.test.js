@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { ApiError, requestJson, validateEditions, validateItems, validateSession } from '../src/lib/api.js'
+import { ApiError, requestJson, validateEditions, validateItems, validateSession, updateItemStatus } from '../src/lib/api.js'
 import { parseDraft, validateDraft, previewDifference, mergeDemoDraft } from '../src/lib/import-preview.js'
 import { demoItems } from '../src/data/demo.js'
 import { safeExternalUrl } from '../src/lib/urls.js'
@@ -46,6 +46,25 @@ test('auth responses require a boolean and JSON writes use same-origin cookies',
       return new Response('{"authenticated":true}', { headers: { 'Content-Type': 'application/json' } })
     },
   })
+})
+
+test('status writes send only status and reject mismatched server acknowledgements', async () => {
+  const originalFetch = globalThis.fetch
+  let responseStatus = 'completed'
+  globalThis.fetch = async (path, options) => {
+    assert.equal(path, '/api/learning-items/7/status')
+    assert.equal(options.method, 'PATCH')
+    assert.equal(options.credentials, 'same-origin')
+    assert.deepEqual(JSON.parse(options.body), { status: 'completed' })
+    return new Response(JSON.stringify({ status: responseStatus }), { headers: { 'Content-Type': 'application/json' } })
+  }
+  try {
+    assert.equal(await updateItemStatus(7, 'completed'), 'completed')
+    responseStatus = 'in_progress'
+    await assert.rejects(updateItemStatus(7, 'completed'), { code: 'invalid_response' })
+    await assert.rejects(updateItemStatus(0, 'completed'), { code: 'invalid_status' })
+    await assert.rejects(updateItemStatus(7, 'unknown'), { code: 'invalid_status' })
+  } finally { globalThis.fetch = originalFetch }
 })
 
 test('preview rejects malformed files, duplicate keys, unsafe URLs and dangling groups', () => {
