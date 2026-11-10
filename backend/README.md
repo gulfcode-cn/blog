@@ -56,11 +56,13 @@ VITE_DATA_SOURCE=api npm run dev
 
 数据库列使用 `learning_items.course_edition_id`；Go 字段为 `CourseEditionID`，JSON 保留前端约定的 `edition_id`。`position` 决定显示顺序，相同时按 `id` 排序。
 
-- `schema.sql`：为**空数据库**创建课程版本、学习项和管理员会话三张表；不是升级已有库的脚本。
+- `schema.sql`：为**空数据库**创建课程版本、课程分组、学习项和管理员会话四张表；不是升级已有库的脚本。
 - `seed.example.sql`：在新建结构中先插入 CS168 样例课程，再插入三条明确标记的开发学习项；不是可重复执行的导入器。
 - `migrations/001_rename_course_edition_id.sql`：仅为仍有 `edition_id` 列的旧库执行一次，保留数据重命名该列。已迁移的库不要重复执行。
 - `migrations/002_add_admin_sessions.sql`：仅对已有课程表、缺少 admin_sessions 的数据库执行一次。已在临时库验证保留课程数据并支持会话创建/校验；应用到工作库前先备份，用 sqlite3 -bail 执行，不重跑整份 schema/seed。
 - 数据库文件和 SQLite 日志不提交 Git；结构和样例脚本提交 Git，以便重建。
+
+2026-11-10：空库结构已增加 `course_groups`，以及学习项的 `item_key`、`source_url`、`group_id`，详细关系见设计文档。组和学习项的稳定 key 在各自课程版本内唯一；学习项只能引用同一课程的组。旧开发样例允许 `item_key=NULL`，正式导入必须校验非空 key；无分组用 `group_id=NULL`，无资源链接用空字符串。**本次只更新空库脚本，尚未提供对应迁移，也未升级工作库或完成导入接口。**
 
 **当前工作库已完成课程外键列名迁移并有三条样例；会话表迁移 002 已由用户执行并于 2026-11-08 只读确认，不要重跑整份建表或样例脚本。** 可先查询：
 

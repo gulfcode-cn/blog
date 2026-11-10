@@ -1,4 +1,5 @@
--- 用于空数据库的完整建表脚本；已有数据库改名请使用 migrations 中的脚本。
+-- 只用于空数据库；已有数据库需使用对应迁移，不能重跑本脚本。
+-- 课程导入相关列和分组表尚未迁移到当前工作库。
 PRAGMA foreign_keys = ON;
 
 CREATE TABLE course_editions (
@@ -8,6 +9,18 @@ CREATE TABLE course_editions (
     source_url TEXT NOT NULL UNIQUE
 );
 
+-- 一个课程版本可以有多个分组；组只组织学习项，没有学习状态。
+CREATE TABLE course_groups (
+    id INTEGER PRIMARY KEY,
+    course_edition_id INTEGER NOT NULL,
+    group_key TEXT NOT NULL CHECK (length(trim(group_key)) > 0),
+    title TEXT NOT NULL,
+    UNIQUE (course_edition_id, group_key),
+    -- 为下方“课程版本 + 组编号”的联合外键提供唯一目标。
+    UNIQUE (course_edition_id, id),
+    FOREIGN KEY (course_edition_id) REFERENCES course_editions(id)
+);
+
 CREATE TABLE learning_items (
     id INTEGER PRIMARY KEY,
     course_edition_id INTEGER NOT NULL,
@@ -15,7 +28,16 @@ CREATE TABLE learning_items (
     title TEXT NOT NULL,
     status TEXT NOT NULL CHECK (status IN ('not_started', 'in_progress', 'completed')),
     position INTEGER NOT NULL DEFAULT 0 CHECK (position >= 0),
-    FOREIGN KEY (course_edition_id) REFERENCES course_editions(id)
+    -- NULL 仅用于尚无稳定 key 的开发/历史记录；正式导入必须提供 key。
+    item_key TEXT CHECK (item_key IS NULL OR length(trim(item_key)) > 0),
+    source_url TEXT NOT NULL DEFAULT '',
+    -- NULL 表示不分组；文件中的 group_key 在导入时转换成组编号。
+    group_id INTEGER,
+    UNIQUE (course_edition_id, item_key),
+    FOREIGN KEY (course_edition_id) REFERENCES course_editions(id),
+    -- 同时检查课程版本，防止关联到另一门课程的组。
+    FOREIGN KEY (course_edition_id, group_id)
+        REFERENCES course_groups(course_edition_id, id)
 );
 
 CREATE TABLE admin_sessions (

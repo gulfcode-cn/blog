@@ -46,9 +46,10 @@ func TestCourseItemsFilterOrderAndJSONContract(t *testing.T) {
 	app := testApplication(t)
 	_, err := app.db.Exec(`
 		INSERT INTO course_editions VALUES (2,'Other course','Test','https://example.com/other');
-		INSERT INTO learning_items VALUES (4,2,'lecture','Other course item','not_started',0);
-		INSERT INTO learning_items VALUES (5,1,'lecture','Earlier item','not_started',0);
-		INSERT INTO learning_items VALUES (6,1,'lecture','Tied item','not_started',1);`)
+		INSERT INTO learning_items (id,course_edition_id,kind,title,status,position)
+		VALUES (4,2,'lecture','Other course item','not_started',0),
+		       (5,1,'lecture','Earlier item','not_started',0),
+		       (6,1,'lecture','Tied item','not_started',1);`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,6 +77,49 @@ func TestCourseItemsFilterOrderAndJSONContract(t *testing.T) {
 	}
 	if len(items) != 1 || items[0].ID != 4 || items[0].CourseEditionID != 2 {
 		t.Fatalf("wrong course 2 response: %s", w.Body.String())
+	}
+}
+
+func TestCourseImportSchemaConstraints(t *testing.T) {
+	app := testApplication(t)
+	_, err := app.db.Exec(`
+		INSERT INTO course_editions VALUES (2,'Other course','Test','https://example.com/other');
+		INSERT INTO course_groups (id,course_edition_id,group_key,title)
+		VALUES (10,1,'project-1','Project 1'), (20,2,'project-1','Project 1');
+		INSERT INTO learning_items
+		    (course_edition_id,item_key,kind,title,status,source_url,group_id)
+		VALUES (1,'project-1a','project','Part A','not_started','https://example.com/1a',10),
+		       (2,'project-1a','project','Part A','not_started','',20),
+		       (1,'lecture-1','lecture','Lecture 1','not_started','',NULL);`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sourceURL string
+	var groupID int
+	if err := app.db.QueryRow(`SELECT source_url,group_id FROM learning_items
+		WHERE course_edition_id=1 AND item_key='project-1a'`).Scan(&sourceURL, &groupID); err != nil {
+		t.Fatal(err)
+	}
+	if sourceURL != "https://example.com/1a" || groupID != 10 {
+		t.Fatalf("wrong stored link/group: %q, %d", sourceURL, groupID)
+	}
+	for _, tc := range []struct{ name, query string }{
+		{"duplicate group key", `INSERT INTO course_groups (course_edition_id,group_key,title) VALUES (1,'project-1','Duplicate')`},
+		{"group without course", `INSERT INTO course_groups (course_edition_id,group_key,title) VALUES (999,'project-1','Missing')`},
+		{"blank group key", `INSERT INTO course_groups (course_edition_id,group_key,title) VALUES (1,'','Blank')`},
+		{"duplicate item key", `UPDATE learning_items SET item_key='project-1a' WHERE course_edition_id=1 AND item_key='lecture-1'`},
+		{"blank item key", `UPDATE learning_items SET item_key='' WHERE item_key='lecture-1'`},
+		{"cross-course group", `UPDATE learning_items SET group_id=20 WHERE course_edition_id=1 AND item_key='project-1a'`},
+		{"missing group", `UPDATE learning_items SET group_id=999 WHERE item_key='lecture-1'`},
+		{"null source URL", `UPDATE learning_items SET source_url=NULL WHERE item_key='lecture-1'`},
+		{"delete used group", `DELETE FROM course_groups WHERE id=10`},
+		{"delete used course", `DELETE FROM course_editions WHERE id=1`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := app.db.Exec(tc.query); err == nil {
+				t.Fatal("expected constraint rejection")
+			}
+		})
 	}
 }
 

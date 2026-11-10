@@ -80,6 +80,8 @@ blog_project/
 
 ### learning_items：一行代表该版本的一项学习任务
 
+2026-11-10：以下新增列和分组表已写入空库用 `backend/schema.sql`，尚未迁移工作库；现有读取接口也尚未扩展返回这些字段。
+
 | 字段 | 含义与约束 |
 | --- | --- |
 | id | INTEGER PRIMARY KEY |
@@ -88,6 +90,20 @@ blog_project/
 | title | TEXT NOT NULL；原始任务名称 |
 | status | TEXT NOT NULL；仅 not_started、in_progress、completed；初始化样例以外的首次导入默认 not_started |
 | position | INTEGER NOT NULL，默认 0；非负排序号，相同排序号按 id 排序 |
+| item_key | TEXT；文件中 items[].key，同课程版本内唯一；仅兼容旧开发记录时允许 NULL，非 NULL 时不允许空白，正式导入必须提供合法 key |
+| source_url | TEXT NOT NULL，默认空字符串；单项资源链接，与课程版本来源 URL 区分 |
+| group_id | INTEGER，可为 NULL（不分组）；与 course_edition_id 一起引用 course_groups 的同课程组 |
+
+### course_groups：一行代表一个课程版本中的分组
+
+| 字段 | 含义与约束 |
+| --- | --- |
+| id | INTEGER PRIMARY KEY；内部组编号 |
+| course_edition_id | INTEGER NOT NULL；引用 course_editions.id |
+| group_key | TEXT NOT NULL；文件中 groups[].key，非空白，与 course_edition_id 联合唯一 |
+| title | TEXT NOT NULL；组的展示名称 |
+
+组不带学习状态，不重复计分。导入时在当前版本内把 group_key 转为 group_id；不分组时不新增组记录。`UNIQUE(course_edition_id,id)` 为学习项的联合外键提供唯一目标；联合外键同时验证课程与组，拒绝跨课程关联。删除已被引用的组或课程会被拒绝，不自动级联删除进度。完整 key 格式、URL、标题及非空组等文件规则仍由待实现的导入校验处理，数据库约束不等于完整文件校验。
 
 status 对应已确认的 0/0.5/1 分值；当前不冗余保存总百分比。lecture 在本切片表示课程学习项，后续章节容器与 Project 子阶段不应和它们的计分叶子项重复计分。
 
