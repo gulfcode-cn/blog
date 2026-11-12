@@ -10,6 +10,7 @@ type CourseEdition struct {
 
 // CourseItem 是课程版本中的一个学习项。
 // 数据库列为 course_edition_id，JSON 仍叫 edition_id，两者不必同名。
+// 用于向前端返回数据库中的学习项及其当前进度。
 type CourseItem struct {
 	ID              int    `json:"id"`
 	CourseEditionID int    `json:"edition_id"`
@@ -17,4 +18,32 @@ type CourseItem struct {
 	Title           string `json:"title"`
 	Status          string `json:"status"`
 	Position        int    `json:"position"`
+}
+
+// CourseImport 接收课程清单 JSON；不包含数据库 ID 或个人学习状态。
+// FormatVersion 表示文件格式版本，ReviewNotes 保留供人工核对的说明，目前不入库。
+type CourseImport struct {
+	FormatVersion int                 `json:"format_version"`
+	CourseName    string              `json:"course_name"`
+	EditionLabel  string              `json:"edition_label"`
+	SourceURL     string              `json:"source_url"`
+	Groups        []CourseImportGroup `json:"groups"`
+	Items         []CourseImportItem  `json:"items"`
+	ReviewNotes   []string            `json:"review_notes"`
+}
+
+// CourseImportGroup 描述文件中的分组；Key 在该课程内标识分组，不是数据库 ID。
+type CourseImportGroup struct {
+	Key   string `json:"key"`
+	Title string `json:"title"`
+}
+
+// CourseImportItem 描述待导入的学习项；GroupKey 为空表示不分组，非空时引用分组 Key。
+// 保存时由后端生成 ID、按数组顺序赋予 Position，并将新项状态设为 not_started。
+type CourseImportItem struct {
+	Key       string `json:"key"`
+	Kind      string `json:"kind"`
+	Title     string `json:"title"`
+	SourceURL string `json:"source_url"`
+	GroupKey  string `json:"group_key"`
 }

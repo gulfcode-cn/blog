@@ -1,6 +1,6 @@
 # Go 后端：课程与学习清单
 
-使用 `net/http`、`database/sql`、`modernc.org/sqlite` 和 `encoding/json/v2`，现已注册课程读取、管理员登录/退出/状态查询和受会话保护的单项状态修改路由。前端登录与单项保存已联调；数据仍是开发样例，正式运行配置和入口保护尚未完成，导入与进度计算尚未实现。
+使用 `net/http`、`database/sql`、`modernc.org/sqlite` 和 `encoding/json/v2`，现已注册课程读取、管理员登录/退出/状态查询和受会话保护的单项状态修改路由。前端登录与单项保存已联调；数据仍是开发样例，正式运行配置和入口保护尚未完成，课程导入已实现 v1 校验和仅新增的事务写入，但工作库迁移、重复导入、预览确认与前端导入仍未完成；总体进度计算尚未实现。
 
 ## 启动和检查
 
@@ -37,7 +37,8 @@ VITE_DATA_SOURCE=api npm run dev
 | --- | --- |
 | `main.go` | 打开并检查数据库、启动 HTTP 服务 |
 | `models.go` | 课程和学习项结构体、JSON 字段映射 |
-| `store.go` | 参数化 SQL、结果读取、排序 |
+| `store.go` | 参数化 SQL、结果读取、排序与课程新增事务 |
+| `course_import.go` | 课程 JSON 结构检查、文本规范化和 v1 输入校验 |
 | `handlers.go` | 注册路由、解析路径 ID、选择 HTTP 状态码 |
 | `response.go` | 共用 JSON 响应输出，当前统一设置 Cache-Control: no-store |
 | `password.go` | 加载管理员密码记录、校验密码（记录须先通过加载校验） |
@@ -89,6 +90,12 @@ sqlite3 -header -column "$demo_dir/blog.db" 'SELECT * FROM learning_items;'
 - `GET /api/course-editions/{id}/items`：200 JSON 数组；ID 非法为 400，课程不存在为 404，已存在课程没有学习项为 200 `[]`，数据库故障为 500 通用 JSON 错误。内部错误细节只写服务端日志。
 
 完整字段约定见 [设计文档](../docs/design.md)。后端不回退模拟数据。
+
+## 课程导入开发进度（2026-11-12）
+
+管理员保护的 `POST /api/course-imports` 接收课程 JSON 正文，限制 1 MiB，依次解析结构、规范化文本、校验内容，然后在一个事务中新增课程、分组和学习项。具体状态码和错误字段见 [设计文档](../docs/design.md#课程导入校验与新增接口2026-11-12)；输入格式仍以 [AI 规范](../docs/course-import-ai-spec.md) 为准，风格约定见 [代码风格](../docs/coding-style.md)。
+
+本阶段测试使用临时库。当前工作库尚未迁移，前端 `/studio/import` 尚未连接此接口；不要向现有工作库试导入或重跑 schema.sql。相同课程的重复导入仍触发唯一约束，不会更新已有内容或状态；预览确认、重复导入和迁移是后续开发任务。review_notes 只用于输入核对，目前不写入数据库。
 
 ## 认证开发进度
 

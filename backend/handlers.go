@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json/v2"
 	"errors"
+	"io"
 	"log"
 	"net/http"
 	"strconv"
@@ -23,6 +24,7 @@ func (app *application) routes() *http.ServeMux {
 	mux.HandleFunc("PATCH /api/learning-items/{id}/status", app.requireAdmin(app.handleUpdateCourseItemStatus))
 	mux.HandleFunc("POST /api/admin/logout", app.handleAdminLogout)
 	mux.HandleFunc("GET /api/admin/session", app.handleRequestAdminStatus)
+	mux.HandleFunc("POST /api/course-imports", app.requireAdmin(app.handleStoreImportCourse))
 	return mux
 }
 
@@ -162,4 +164,56 @@ func (app *application) handleRequestAdminStatus(w http.ResponseWriter, r *http.
 	} else {
 		writeJSON(w, http.StatusOK, map[string]bool{"authenticated": false})
 	}
+}
+
+// handleStoreImportCourse 限制正文大小，解析、规范化并校验课程，再调用事务保存。
+// 路由由 requireAdmin 保护；输入错误返回 400，超限返回 413，保存故障返回 500。
+func (app *application) handleStoreImportCourse(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxCourseImportBytes)
+	defer r.Body.Close()
+	data, err := io.ReadAll(r.Body)
+	if err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "course_import_too_large"})
+		} else {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_json"})
+		}
+		return
+	}
+	course, err := decodeCourseImport(data)
+	if err != nil {
+		if errors.Is(err, errInvalidCourseImport) {
+			writeCourseImportValidationError(w, err)
+		} else {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_json"})
+		}
+		return
+	}
+	normalizeCourseImport(&course)
+	if err := validateCourseImport(course); err != nil {
+		writeCourseImportValidationError(w, err)
+		return
+	}
+	if err := app.storeCourse(course); err != nil {
+		if errors.Is(err, errInvalidCourseImport) {
+			writeCourseImportValidationError(w, err)
+		} else {
+			log.Printf("import course: %v", err)
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal_error"})
+		}
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"import": true})
+}
+
+// writeCourseImportValidationError 只公开经过分类的输入错误，不暴露底层数据库错误。
+func writeCourseImportValidationError(w http.ResponseWriter, err error) {
+	body := map[string]string{"error": "invalid_course_import"}
+	var invalid *courseImportValidationError
+	if errors.As(err, &invalid) {
+		body["field"] = invalid.Field
+		body["message"] = invalid.Message
+	}
+	writeJSON(w, http.StatusBadRequest, body)
 }

@@ -9,6 +9,9 @@ import (
 
 var errInvalidStatus = errors.New("invalid status")
 
+// errInvalidCourseImport 标记课程输入错误，供 handler 映射为 400。
+var errInvalidCourseImport = errors.New("invalid course import")
+
 // readCourseEditions 按 ID 读取全部课程版本，无记录时返回非 nil 空切片。
 func (app *application) readCourseEditions() ([]CourseEdition, error) {
 	rows, err := app.db.Query("SELECT id, course_name, edition_label, source_url FROM course_editions ORDER BY id")
@@ -83,6 +86,77 @@ func (app *application) updateCourseItemStatus(itemID int, status string) error 
 	}
 	if count == 0 {
 		return sql.ErrNoRows // 学习项不存在
+	}
+	return nil
+}
+
+// storeCourse 在一个事务中新增课程版本、分组和学习项；失败时撤销本次写入。
+// 调用前由 handler 规范化并校验输入；目前只支持新增，不处理重复导入。
+func (app *application) storeCourse(course CourseImport) error {
+	tx, err := app.db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin course import: %w", err)
+	}
+	// 提前返回时回滚；Commit 成功后，此调用不会撤销已提交的数据。
+	defer tx.Rollback()
+
+	result, err := tx.Exec(`
+		INSERT INTO course_editions (course_name, edition_label, source_url)
+		VALUES (?, ?, ?);
+	`, course.CourseName, course.EditionLabel, course.SourceURL)
+	if err != nil {
+		return fmt.Errorf("insert course edition: %w", err)
+	}
+	courseEditionID, err := result.LastInsertId()
+	if err != nil {
+		return fmt.Errorf("get inserted course edition ID: %w", err)
+	}
+	// 将文件中的分组 key 映射为数据库生成的分组 ID。
+	groupIDs := make(map[string]int64)
+	for _, group := range course.Groups {
+		result, err := tx.Exec(`
+			INSERT INTO course_groups (course_edition_id, group_key, title)
+			VALUES (?, ?, ?);
+		`, courseEditionID, group.Key, group.Title)
+		if err != nil {
+			return fmt.Errorf("insert course group: %w", err)
+		}
+		id, err := result.LastInsertId()
+		if err != nil {
+			return fmt.Errorf("get inserted course group ID: %w", err)
+		}
+		groupIDs[group.Key] = id
+	}
+	for position, item := range course.Items {
+		// 无分组时保持 nil，作为 SQL NULL 写入；数组下标作为展示顺序。
+		var groupID any
+		if item.GroupKey != "" {
+			id, ok := groupIDs[item.GroupKey]
+			if !ok {
+				return invalidCourseField(fmt.Sprintf("items[%d].group_key", position), "must refer to a key in groups")
+			}
+			groupID = id
+		}
+		if _, err := tx.Exec(`
+			INSERT INTO learning_items (
+			course_edition_id, kind, title,
+			status, item_key, source_url,
+			group_id, position
+			)
+			VALUES (
+			?, ?, ?,
+			?, ?, ?,
+			?, ?)
+		`,
+			courseEditionID, item.Kind, item.Title,
+			"not_started", item.Key, item.SourceURL,
+			groupID, position,
+		); err != nil {
+			return fmt.Errorf("insert learning item at position %d: %w", position, err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit course import: %w", err)
 	}
 	return nil
 }
