@@ -195,7 +195,9 @@ func (app *application) handleStoreImportCourse(w http.ResponseWriter, r *http.R
 		writeCourseImportValidationError(w, err)
 		return
 	}
-	if err := app.storeCourse(course); err != nil {
+
+	result, err := app.storeCourse(course)
+	if err != nil {
 		if errors.Is(err, errInvalidCourseImport) {
 			writeCourseImportValidationError(w, err)
 		} else {
@@ -204,16 +206,5 @@ func (app *application) handleStoreImportCourse(w http.ResponseWriter, r *http.R
 		}
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]bool{"import": true})
-}
-
-// writeCourseImportValidationError 只公开经过分类的输入错误，不暴露底层数据库错误。
-func writeCourseImportValidationError(w http.ResponseWriter, err error) {
-	body := map[string]string{"error": "invalid_course_import"}
-	var invalid *courseImportValidationError
-	if errors.As(err, &invalid) {
-		body["field"] = invalid.Field
-		body["message"] = invalid.Message
-	}
-	writeJSON(w, http.StatusBadRequest, body)
+	writeJSON(w, http.StatusOK, map[string]string{"import": string(result)})
 }

@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log"
 	"slices"
 )
 
@@ -11,6 +12,15 @@ var errInvalidStatus = errors.New("invalid status")
 
 // errInvalidCourseImport 标记课程输入错误，供 handler 映射为 400。
 var errInvalidCourseImport = errors.New("invalid course import")
+
+type CourseImportResult string
+
+const (
+	CourseImportUnchanged CourseImportResult = "unchanged"
+	CourseImportUpdated   CourseImportResult = "updated"
+	CourseImportCreated   CourseImportResult = "created"
+	CourseImportError     CourseImportResult = "error"
+)
 
 // readCourseEditions 按 ID 读取全部课程版本，无记录时返回非 nil 空切片。
 func (app *application) readCourseEditions() ([]CourseEdition, error) {
@@ -90,16 +100,215 @@ func (app *application) updateCourseItemStatus(itemID int, status string) error 
 	return nil
 }
 
-// storeCourse 在一个事务中新增课程版本、分组和学习项；失败时撤销本次写入。
-// 调用前由 handler 规范化并校验输入；目前只支持新增，不处理重复导入。
-func (app *application) storeCourse(course CourseImport) error {
+// storeCourse 在一个事务中新增或更新课程清单；失败时撤销本次写入。
+// 调用前由 handler 规范化并校验输入；同课程同 key 的学习项保留 ID 和状态。
+func (app *application) storeCourse(course CourseImport) (CourseImportResult, error) {
 	tx, err := app.db.Begin()
 	if err != nil {
-		return fmt.Errorf("begin course import: %w", err)
+		return CourseImportError, fmt.Errorf("begin course import: %w", err)
 	}
 	// 提前返回时回滚；Commit 成功后，此调用不会撤销已提交的数据。
 	defer tx.Rollback()
 
+	var existing CourseEdition
+	importResult := CourseImportCreated
+	err = tx.QueryRow(`
+		SELECT id, course_name, edition_label
+		FROM course_editions
+		WHERE source_url = ?
+	`, course.SourceURL).Scan(
+		&existing.ID,
+		&existing.CourseName,
+		&existing.EditionLabel,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		if err = createCourse(course, tx); err != nil {
+			return CourseImportError, err
+		}
+	} else if err != nil {
+		return CourseImportError, err
+	} else {
+		changed, err := checkUpdateCourseImport(course, existing, tx)
+		if err != nil {
+			return CourseImportError, err
+		}
+		if changed {
+			importResult = CourseImportUpdated
+		} else {
+			importResult = CourseImportUnchanged
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return CourseImportError, fmt.Errorf("commit course import: %w", err)
+	}
+	return importResult, nil
+}
+
+// checkUpdateCourseImport 合并已有课程的内容、分组和学习项，返回是否发生变化。
+// 缺失旧项保留；使用调用者的事务，由 storeCourse 统一提交或回滚。
+func checkUpdateCourseImport(course CourseImport, existing CourseEdition, tx *sql.Tx) (changed bool, err error) {
+
+	// sync course_editions
+	changed = course.CourseName != existing.CourseName ||
+		course.EditionLabel != existing.EditionLabel
+	if changed {
+		_, err := tx.Exec(`
+			UPDATE course_editions
+			SET course_name = ?, edition_label = ?
+			WHERE id = ?
+			`,
+			course.CourseName, course.EditionLabel,
+			existing.ID,
+		)
+		if err != nil {
+			return false, fmt.Errorf("update course metadata: %w", err)
+		}
+	}
+
+	// sync groups
+	groups := make(map[string]CourseImportGroup, len(course.Groups))
+	for _, group := range course.Groups {
+		groups[group.Key] = group
+	}
+	group_rows, err := tx.Query(`
+		SELECT group_key, title, id
+		FROM course_groups
+		WHERE course_edition_id = ?
+	`, existing.ID)
+	if err != nil {
+		return false, err
+	}
+	defer group_rows.Close()
+	groupKeyToID := make(map[string]int)
+	for group_rows.Next() {
+		var group CourseImportGroup
+		var group_id int
+		group_rows.Scan(&group.Key, &group.Title, &group_id)
+		groupKeyToID[group.Key] = group_id
+		if importGroup, ok := groups[group.Key]; ok {
+			if group.Title != importGroup.Title {
+				changed = true
+				_, err = tx.Exec(`
+					UPDATE course_groups
+					SET title = ?
+					WHERE id = ?
+				`, importGroup.Title, group_id)
+				if err != nil {
+					return false, err
+				}
+			}
+			delete(groups, group.Key)
+		} else {
+			log.Printf("course %d: group %q is absent from import; existing record retained", existing.ID, group.Key)
+		}
+	}
+	for groupKey, group := range groups {
+		changed = true
+		result, err := tx.Exec(`
+			INSERT INTO course_groups (course_edition_id, group_key, title)
+			VALUES (?, ?, ?)
+		`, existing.ID, groupKey, group.Title)
+		if err != nil {
+			return false, fmt.Errorf("insert course group %q: %w", groupKey, err)
+		}
+		id, err := result.LastInsertId()
+		if err != nil {
+			return false, fmt.Errorf("get inserted course group ID: %w", err)
+		}
+		groupKeyToID[group.Key] = int(id)
+	}
+
+	// sync learning_items
+	items := make(map[string]int, len(course.Items))
+	for position, item := range course.Items {
+		items[item.Key] = position
+	}
+
+	rows, err := tx.Query(`
+		SELECT kind, title, position, item_key, source_url, group_id
+		FROM learning_items
+		WHERE course_edition_id = ?
+		ORDER BY id
+	`, existing.ID)
+	if err != nil {
+		return false, fmt.Errorf("query learning items for course %d: %w", existing.ID, err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var learning_item CourseImportItem // 数据库的学习项
+		var group_id sql.NullInt64
+		var old_position int
+		if err = rows.Scan(&learning_item.Kind, &learning_item.Title, &old_position, &learning_item.Key, &learning_item.SourceURL, &group_id); err != nil {
+			return false, err
+		}
+		learning_item.GroupKey = ""
+		if group_id.Valid {
+			err = tx.QueryRow(`
+				SELECT group_key
+				FROM course_groups
+				WHERE id = ?
+			`, group_id).Scan(&learning_item.GroupKey)
+			if errors.Is(err, sql.ErrNoRows) {
+				return false, fmt.Errorf("group %d referenced by learning item %q not found: %w", group_id.Int64, learning_item.Key, err)
+			} else if err != nil {
+				return false, fmt.Errorf("query group key for learning item %q: %w", learning_item.Key, err)
+			}
+		}
+		if position, ok := items[learning_item.Key]; ok {
+			item := course.Items[position]
+			if learning_item.GroupKey != item.GroupKey ||
+				learning_item.Kind != item.Kind ||
+				learning_item.Title != item.Title ||
+				old_position != position ||
+				learning_item.SourceURL != item.SourceURL {
+				var groupID any
+				if item.GroupKey != "" {
+					if groupID, ok = groupKeyToID[item.GroupKey]; !ok {
+						return false, fmt.Errorf("group %q not found in current course", item.GroupKey)
+					}
+				}
+				changed = true
+				_, err = tx.Exec(`
+					UPDATE learning_items
+					SET group_id = ?, kind = ?, source_url = ?, title = ?, position = ?
+					WHERE item_key = ? AND course_edition_id = ?
+					`, groupID, item.Kind, item.SourceURL, item.Title, position,
+					item.Key, existing.ID,
+				)
+				if err != nil {
+					return false, err
+				}
+			}
+			delete(items, learning_item.Key)
+		} else {
+			log.Printf("course %d: learning item %q is absent from import; existing record retained", existing.ID, learning_item.Key)
+		}
+	}
+	for position, item := range course.Items {
+		if _, isNew := items[item.Key]; !isNew {
+			continue
+		}
+		var groupID any
+		changed = true
+		if groupKey := course.Items[position].GroupKey; course.Items[position].GroupKey != "" {
+			var ok bool
+			if groupID, ok = groupKeyToID[groupKey]; !ok {
+				return false, fmt.Errorf("group %q not found in current course", groupKey)
+			}
+		}
+		_, err := tx.Exec(`
+			INSERT INTO learning_items (course_edition_id, kind, title, status, position, item_key, source_url, group_id)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		`, existing.ID, item.Kind, item.Title, "not_started", position, item.Key, item.SourceURL, groupID)
+		if err != nil {
+			return false, fmt.Errorf("insert learning item %q: %w", item.Key, err)
+		}
+	}
+	return changed, nil
+}
+
+// createCourse 新增课程、分组和学习项；新项状态为未开始，不在此处提交事务。
+func createCourse(course CourseImport, tx *sql.Tx) error {
 	result, err := tx.Exec(`
 		INSERT INTO course_editions (course_name, edition_label, source_url)
 		VALUES (?, ?, ?);
@@ -139,14 +348,15 @@ func (app *application) storeCourse(course CourseImport) error {
 		}
 		if _, err := tx.Exec(`
 			INSERT INTO learning_items (
-			course_edition_id, kind, title,
-			status, item_key, source_url,
-			group_id, position
+				course_edition_id, kind, title,
+				status, item_key, source_url,
+				group_id, position
 			)
 			VALUES (
-			?, ?, ?,
-			?, ?, ?,
-			?, ?)
+				?, ?, ?,
+				?, ?, ?,
+				?, ?
+			)
 		`,
 			courseEditionID, item.Kind, item.Title,
 			"not_started", item.Key, item.SourceURL,
@@ -154,9 +364,6 @@ func (app *application) storeCourse(course CourseImport) error {
 		); err != nil {
 			return fmt.Errorf("insert learning item at position %d: %w", position, err)
 		}
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit course import: %w", err)
 	}
 	return nil
 }

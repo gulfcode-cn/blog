@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json/v2"
+	"errors"
 	"log"
 	"net/http"
 )
@@ -15,4 +16,15 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 	if err := json.MarshalWrite(w, value); err != nil {
 		log.Printf("write JSON response: %v", err)
 	}
+}
+
+// writeCourseImportValidationError 只公开经过分类的输入错误，不暴露底层数据库错误。
+func writeCourseImportValidationError(w http.ResponseWriter, err error) {
+	body := map[string]string{"error": "invalid_course_import"}
+	var invalid *courseImportValidationError
+	if errors.As(err, &invalid) {
+		body["field"] = invalid.Field
+		body["message"] = invalid.Message
+	}
+	writeJSON(w, http.StatusBadRequest, body)
 }

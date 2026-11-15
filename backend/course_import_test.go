@@ -289,7 +289,7 @@ func TestCourseImportRouteAndPersistence(t *testing.T) {
 	data := marshalCourseImport(t, course)
 	data = append(data, bytes.Repeat([]byte(" "), maxCourseImportBytes-len(data))...)
 	w = post(data, true)
-	if w.Code != 200 || w.Body.String() != `{"import":true}` {
+	if w.Code != 200 || w.Body.String() != `{"import":"created"}` {
 		t.Fatalf("exact-limit import: %d %s", w.Code, w.Body.String())
 	}
 	var id int
@@ -320,6 +320,20 @@ func TestCourseImportRouteAndPersistence(t *testing.T) {
 	if !strings.Contains(public.Body.String(), "Lecture 1") {
 		t.Fatal("public GET missed imported items")
 	}
+	beforeRepeat := importTableCounts(t, app)
+	if w := post(marshalCourseImport(t, course), true); w.Code != 200 || w.Body.String() != `{"import":"unchanged"}` {
+		t.Fatalf("identical import: %d %s", w.Code, w.Body.String())
+	}
+	course.CourseName = "Updated Example CS"
+	if w := post(marshalCourseImport(t, course), true); w.Code != 200 || w.Body.String() != `{"import":"updated"}` {
+		t.Fatalf("updated import: %d %s", w.Code, w.Body.String())
+	}
+	if after := importTableCounts(t, app); after != beforeRepeat {
+		t.Fatalf("reimport added duplicate records: %v -> %v", beforeRepeat, after)
+	}
+	if err := app.db.QueryRow("SELECT course_name FROM course_editions WHERE id=?", id).Scan(&name); err != nil || name != course.CourseName {
+		t.Fatalf("updated name was not saved: name=%q err=%v", name, err)
+	}
 	var sequence int
 	var databaseName, path string
 	if err := app.db.QueryRow("PRAGMA database_list").Scan(&sequence, &databaseName, &path); err != nil {
@@ -340,15 +354,10 @@ func TestCourseImportRouteAndPersistence(t *testing.T) {
 }
 
 func TestCourseImportRollbackAndDatabaseErrors(t *testing.T) {
-	for _, failure := range []string{"unknown_group", "sql_error", "duplicate_course"} {
+	for _, failure := range []string{"unknown_group", "sql_error"} {
 		t.Run(failure, func(t *testing.T) {
 			app := testApplication(t)
 			course := courseImportFixture()
-			if failure == "duplicate_course" {
-				if err := app.storeCourse(course); err != nil {
-					t.Fatal(err)
-				}
-			}
 			before := importTableCounts(t, app)
 			switch failure {
 			case "unknown_group":
@@ -359,7 +368,7 @@ func TestCourseImportRollbackAndDatabaseErrors(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if err := app.storeCourse(course); err == nil {
+			if _, err := app.storeCourse(course); err == nil {
 				t.Fatal("expected failure")
 			} else if failure == "unknown_group" && !errors.Is(err, errInvalidCourseImport) {
 				t.Fatalf("lost validation error category: %v", err)
