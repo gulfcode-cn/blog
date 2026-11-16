@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -227,5 +228,40 @@ func TestCourseReimportRollsBackAllChangesOnFailure(t *testing.T) {
 				t.Fatalf("partial changes escaped rollback: before=%+v after=%+v", before, after)
 			}
 		})
+	}
+}
+
+func TestCourseReimportRejectsLegacyNullKeyAndRollsBack(t *testing.T) {
+	app := testApplication(t)
+	course := courseImportFixture()
+	requireImportResult(t, app, course, CourseImportCreated)
+	before := readImportSnapshot(t, app, course.SourceURL)
+	legacyItem := before.Items["lecture-1"]
+	if _, err := app.db.Exec("UPDATE learning_items SET item_key=NULL, status='completed' WHERE id=?", legacyItem.ID); err != nil {
+		t.Fatal(err)
+	}
+	counts := importTableCounts(t, app)
+	// 元数据和分组先更新，随后读取到旧 NULL key；失败必须撤销先前的更新。
+	course.CourseName = "Must roll back"
+	course.Groups[0].Title = "Must roll back"
+	if _, err := app.storeCourse(course); err == nil || !strings.Contains(err.Error(), "migrate legacy records before reimporting") {
+		t.Fatalf("expected legacy migration error, got %v", err)
+	}
+	var name, groupTitle, itemTitle, status string
+	var key sql.NullString
+	if err := app.db.QueryRow(`
+		SELECT c.course_name, g.title, i.title, i.status, i.item_key
+		FROM course_editions c
+		JOIN course_groups g ON g.course_edition_id=c.id
+		JOIN learning_items i ON i.course_edition_id=c.id
+		WHERE c.id=? AND g.id=? AND i.id=?
+	`, before.ID, before.Groups["project-1"].ID, legacyItem.ID).Scan(&name, &groupTitle, &itemTitle, &status, &key); err != nil {
+		t.Fatal(err)
+	}
+	if name != before.Name || groupTitle != before.Groups["project-1"].Title || itemTitle != legacyItem.Title || status != "completed" || key.Valid {
+		t.Fatalf("legacy import changed stored data: name=%q group=%q item=%q status=%q key=%+v", name, groupTitle, itemTitle, status, key)
+	}
+	if after := importTableCounts(t, app); after != counts {
+		t.Fatalf("legacy import changed row counts: before=%v after=%v", counts, after)
 	}
 }

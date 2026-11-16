@@ -179,12 +179,14 @@ func checkUpdateCourseImport(course CourseImport, existing CourseEdition, tx *sq
 		return false, err
 	}
 	defer group_rows.Close()
-	groupKeyToID := make(map[string]int)
+	groupKeyToID_map := make(map[string]int64)
 	for group_rows.Next() {
 		var group CourseImportGroup
-		var group_id int
-		group_rows.Scan(&group.Key, &group.Title, &group_id)
-		groupKeyToID[group.Key] = group_id
+		var group_id int64
+		if err := group_rows.Scan(&group.Key, &group.Title, &group_id); err != nil {
+			return false, fmt.Errorf("scan course group for course %d: %w", existing.ID, err)
+		}
+		groupKeyToID_map[group.Key] = group_id
 		if importGroup, ok := groups[group.Key]; ok {
 			if group.Title != importGroup.Title {
 				changed = true
@@ -202,6 +204,9 @@ func checkUpdateCourseImport(course CourseImport, existing CourseEdition, tx *sq
 			log.Printf("course %d: group %q is absent from import; existing record retained", existing.ID, group.Key)
 		}
 	}
+	if err = group_rows.Err(); err != nil {
+		return false, fmt.Errorf("read course groups: %w", err)
+	}
 	for groupKey, group := range groups {
 		changed = true
 		result, err := tx.Exec(`
@@ -215,7 +220,7 @@ func checkUpdateCourseImport(course CourseImport, existing CourseEdition, tx *sq
 		if err != nil {
 			return false, fmt.Errorf("get inserted course group ID: %w", err)
 		}
-		groupKeyToID[group.Key] = int(id)
+		groupKeyToID_map[group.Key] = id
 	}
 
 	// sync learning_items
@@ -237,9 +242,15 @@ func checkUpdateCourseImport(course CourseImport, existing CourseEdition, tx *sq
 	for rows.Next() {
 		var learning_item CourseImportItem // 数据库的学习项
 		var group_id sql.NullInt64
+		var itemKey sql.NullString
 		var old_position int
-		if err = rows.Scan(&learning_item.Kind, &learning_item.Title, &old_position, &learning_item.Key, &learning_item.SourceURL, &group_id); err != nil {
+		if err = rows.Scan(&learning_item.Kind, &learning_item.Title, &old_position, &itemKey, &learning_item.SourceURL, &group_id); err != nil {
 			return false, err
+		}
+		if itemKey.Valid {
+			learning_item.Key = itemKey.String
+		} else {
+			return false, fmt.Errorf("course %d contains a learning item without a stable key; migrate legacy records before reimporting", existing.ID)
 		}
 		learning_item.GroupKey = ""
 		if group_id.Valid {
@@ -261,11 +272,9 @@ func checkUpdateCourseImport(course CourseImport, existing CourseEdition, tx *sq
 				learning_item.Title != item.Title ||
 				old_position != position ||
 				learning_item.SourceURL != item.SourceURL {
-				var groupID any
-				if item.GroupKey != "" {
-					if groupID, ok = groupKeyToID[item.GroupKey]; !ok {
-						return false, fmt.Errorf("group %q not found in current course", item.GroupKey)
-					}
+				groupID, err := KeyToID(item.GroupKey, groupKeyToID_map)
+				if err != nil {
+					return false, err
 				}
 				changed = true
 				_, err = tx.Exec(`
@@ -284,22 +293,19 @@ func checkUpdateCourseImport(course CourseImport, existing CourseEdition, tx *sq
 			log.Printf("course %d: learning item %q is absent from import; existing record retained", existing.ID, learning_item.Key)
 		}
 	}
+	if err = rows.Err(); err != nil {
+		return false, fmt.Errorf("read learning items: %w", err)
+	}
 	for position, item := range course.Items {
 		if _, isNew := items[item.Key]; !isNew {
 			continue
 		}
-		var groupID any
 		changed = true
-		if groupKey := course.Items[position].GroupKey; course.Items[position].GroupKey != "" {
-			var ok bool
-			if groupID, ok = groupKeyToID[groupKey]; !ok {
-				return false, fmt.Errorf("group %q not found in current course", groupKey)
-			}
+		groupID, err := KeyToID(course.Items[position].GroupKey, groupKeyToID_map)
+		if err != nil {
+			return false, err
 		}
-		_, err := tx.Exec(`
-			INSERT INTO learning_items (course_edition_id, kind, title, status, position, item_key, source_url, group_id)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-		`, existing.ID, item.Kind, item.Title, "not_started", position, item.Key, item.SourceURL, groupID)
+		err = insertCourseItem(tx, int64(existing.ID), item, position, groupID)
 		if err != nil {
 			return false, fmt.Errorf("insert learning item %q: %w", item.Key, err)
 		}
@@ -338,32 +344,36 @@ func createCourse(course CourseImport, tx *sql.Tx) error {
 	}
 	for position, item := range course.Items {
 		// 无分组时保持 nil，作为 SQL NULL 写入；数组下标作为展示顺序。
-		var groupID any
-		if item.GroupKey != "" {
-			id, ok := groupIDs[item.GroupKey]
-			if !ok {
-				return invalidCourseField(fmt.Sprintf("items[%d].group_key", position), "must refer to a key in groups")
-			}
-			groupID = id
+		groupID, err := KeyToID(item.GroupKey, groupIDs)
+		if err != nil {
+			return invalidCourseField(fmt.Sprintf("items[%d].group_key", position), "must refer to a key in groups")
 		}
-		if _, err := tx.Exec(`
-			INSERT INTO learning_items (
-				course_edition_id, kind, title,
-				status, item_key, source_url,
-				group_id, position
-			)
-			VALUES (
-				?, ?, ?,
-				?, ?, ?,
-				?, ?
-			)
-		`,
-			courseEditionID, item.Kind, item.Title,
-			"not_started", item.Key, item.SourceURL,
-			groupID, position,
-		); err != nil {
+
+		if err = insertCourseItem(tx, courseEditionID, item, position, groupID); err != nil {
 			return fmt.Errorf("insert learning item at position %d: %w", position, err)
 		}
+	}
+	return nil
+}
+
+func KeyToID(groupKey string, groupIDs map[string]int64) (any, error) {
+	var groupID any
+	if groupKey != "" {
+		var ok bool
+		groupID, ok = groupIDs[groupKey]
+		if !ok {
+			return groupID, fmt.Errorf("group %q not found in current course", groupKey)
+		}
+	}
+	return groupID, nil
+}
+
+func insertCourseItem(tx *sql.Tx, CourseEditionID int64, item CourseImportItem, position int, groupID any) error {
+	if _, err := tx.Exec(`
+		INSERT INTO learning_items (course_edition_id, kind, title, status, position, item_key, source_url, group_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+	`, CourseEditionID, item.Kind, item.Title, "not_started", position, item.Key, item.SourceURL, groupID); err != nil {
+		return err
 	}
 	return nil
 }
