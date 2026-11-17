@@ -125,7 +125,9 @@ Vite 提供开发服务器和生产构建能力；它是前端工具，项目的
 - 同步失败时保留旧快照、初次无数据时显示占位。
 - 访客请求读取 SQLite，不触发 GitHub 查询。
 
-尚未执行目标账号查询，也未选择具体令牌形式。
+2026-11-17 启动接入阶段：再次核对官方文档，GraphQL 通过 POST https://api.github.com/graphql 请求，JSON 正文包含 query；个人访问令牌可认证，先建议采用有限期限的 fine-grained PAT，仅公开资源只读、不额外授权写权限。其公开资源读取能力已有官方说明，但目标贡献查询的实际结果、统计口径仍待验证，尚未创建令牌或执行目标账号请求。GraphQL 查询字段包括 user(login)、contributionsCollection、contributionCalendar、weeks/contributionDays 的 date/contributionCount/contributionLevel；公开前还需确认匿名私有贡献计数口径和最近一年的日期边界。
+
+第一步以最小认证查询 viewer { login } 确认连接，再查询目标账号日历；不同时引入数据库表、定时任务和前端修改。GraphQL 是声明所需字段的 API 查询语言，并非直接查询本站 SQLite。标准库 net/http 可发请求，无需先引入 GraphQL 客户端依赖。官方 GraphQL Explorer 已于 2025-11-11 移除，不能再把旧在线 Explorer 当作当前可用练习入口。[调用与认证](https://docs.github.com/en/graphql/guides/forming-calls-with-graphql)、[令牌管理](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens)、[当前客户端说明](https://docs.github.com/en/graphql/guides/using-graphql-clients)。
 
 ### 6.2 GitHub 仓库
 
