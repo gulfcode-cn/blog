@@ -1,6 +1,6 @@
 # Go 后端：课程与学习清单
 
-使用 `net/http`、`database/sql`、`modernc.org/sqlite` 和 `encoding/json/v2`，现已注册课程读取、管理员登录/退出/状态查询和受会话保护的单项状态修改路由。前端登录与单项保存已联调；数据仍是开发样例，正式运行配置和入口保护尚未完成。课程导入已实现 v1 校验、新增与重复导入主流程并通过临时库正式测试，读取错误处理与先读后写整理已完成；已加入过时标记，工作库迁移、预览确认与前端导入尚未完成；总体进度计算尚未实现。
+使用 `net/http`、`database/sql`、`modernc.org/sqlite` 和 `encoding/json/v2`，现已注册课程读取、管理员登录/退出/状态查询和受会话保护的单项状态修改路由。前端登录与单项保存已联调；数据仍是开发样例，正式运行配置和入口保护尚未完成。课程导入已实现 v1 校验、新增与重复导入主流程并通过临时库正式测试，读取错误处理与先读后写整理已完成；已加入过时标记，工作库结构已迁移，旧测试项处理、预览确认与前端导入尚未完成；总体进度计算尚未实现。
 
 ## 启动和检查
 
@@ -57,7 +57,7 @@ VITE_DATA_SOURCE=api npm run dev
 
 数据库列使用 `learning_items.course_edition_id`；Go 字段为 `CourseEditionID`，JSON 保留前端约定的 `edition_id`。`position` 决定显示顺序，相同时按 `id` 排序。
 
-空库脚本中的 `kind` 允许 `lecture`、`lab`、`homework`、`project`；Lab 是独立学习项，沿用三种状态及现有读取/单项更新逻辑，不新增实验表。工作库的旧 CHECK 约束尚未迁移，当前不能据此声称实际 blog.db 已可写入 Lab。
+空库脚本中的 `kind` 允许 `lecture`、`lab`、`homework`、`project`；Lab 是独立学习项，沿用三种状态及现有读取/单项更新逻辑，不新增实验表。工作库已通过迁移 004 更新 CHECK 约束，允许写入 Lab。
 
 - `schema.sql`：为**空数据库**创建课程版本、课程分组、学习项和管理员会话四张表；不是升级已有库的脚本。
 - `seed.example.sql`：在新建结构中先插入 CS168 样例课程，再插入三条明确标记的开发学习项；不是可重复执行的导入器。
@@ -65,7 +65,7 @@ VITE_DATA_SOURCE=api npm run dev
 - `migrations/002_add_admin_sessions.sql`：仅对已有课程表、缺少 admin_sessions 的数据库执行一次。已在临时库验证保留课程数据并支持会话创建/校验；应用到工作库前先备份，用 sqlite3 -bail 执行，不重跑整份 schema/seed。
 - 数据库文件和 SQLite 日志不提交 Git；结构和样例脚本提交 Git，以便重建。
 
-2026-11-10：空库结构已增加 `course_groups`，以及学习项的 `item_key`、`source_url`、`group_id`，详细关系见设计文档。组和学习项的稳定 key 在各自课程版本内唯一；学习项只能引用同一课程的组。旧开发样例允许 `item_key=NULL`，正式导入必须校验非空 key；无分组用 `group_id=NULL`，无资源链接用空字符串。**本次只更新空库脚本，尚未提供对应迁移，也未升级工作库或完成导入接口。**
+2026-11-10：空库结构已增加 `course_groups`，以及学习项的 `item_key`、`source_url`、`group_id`，详细关系见设计文档。组和学习项的稳定 key 在各自课程版本内唯一；学习项只能引用同一课程的组。旧开发样例允许 `item_key=NULL`，正式导入必须校验非空 key；无分组用 `group_id=NULL`，无资源链接用空字符串。这段是初始结构记录；2026-11-17 已通过下方 004 升级工作库，导入核心接口也已完成，前端预览确认仍待接通。
 
 **当前工作库已完成课程外键列名迁移并有三条样例；会话表迁移 002 已由用户执行并于 2026-11-08 只读确认，不要重跑整份建表或样例脚本。** 可先查询：
 
@@ -86,7 +86,7 @@ sqlite3 -header -column "$demo_dir/blog.db" 'SELECT * FROM learning_items;'
 
 ## 已过时标记迁移（003）
 
-本版本读取接口需要 `learning_items.is_outdated` 列。新库由 schema.sql 创建；已有库须先核对并执行 `migrations/003_add_learning_item_outdated.sql` **一次**。工作库尚未执行此迁移，直接运行新版 API 读取旧表会报缺少列。
+本版本读取接口需要 `learning_items.is_outdated` 列。新库由 schema.sql 创建；已有库须先核对并执行 `migrations/003_add_learning_item_outdated.sql` **一次**。用户已执行此迁移，2026-11-17 已只读确认实际列存在，当前工作库不要重复执行；尚未升级的旧库读取新版 API 会报缺少列。
 
 在 WSL 的 backend 目录，先停止 Go 服务并检查 `sqlite3 data/blog.db 'PRAGMA table_info(learning_items);'`。仅当表存在且缺少该列时，备份后执行：
 
@@ -99,6 +99,29 @@ sqlite3 data/blog.db 'PRAGMA foreign_key_check;'
 ```
 
 旧记录默认标记为 0，ID、位置、状态不变；外键检查应无输出。此脚本只增加一个布尔列，兼容旧开发表及已有导入字段的表，**不会补齐尚未迁移的 Lab/key/链接/分组结构**。不能把执行 003 当作工作库已可正式导入课程，也不能对新建完整 schema 再执行 003。数据库和备份不提交 Git。
+
+## 课程导入结构迁移（004）
+
+2026-11-17 已在工作库执行并验证。**当前工作库不要再执行 003 或 004。** 备份为 `data/blog.before-004-20261117-164703-718351.db`（仅本地、0600 权限）。与备份比较确认课程、旧学习项的所有旧列、管理员会话均未改变；`quick_check` 为 `ok`，`foreign_key_check` 无违规。没有读取或修改管理员密码文件，没有导入正式课程。
+
+[migrations/004_add_course_import_structure.sql](migrations/004_add_course_import_structure.sql) 用于已经完成 001/002/003、仍只有七列学习项且没有 `course_groups` 的旧库。它创建分组表，将学习项复制到完整的新表，再替换旧表，补齐 Lab 约束、稳定 key、资源链接和同课程分组外键。当前结构没有指向学习项的其他外键，也没有其视图、触发器或自定义索引，因此迁移保持外键开启；若自行增加过这些对象，必须先调整脚本，不能直接套用。
+
+旧项 ID、状态、位置和过时标记原样保留。新字段为 `item_key=NULL`、`source_url=''`、`group_id=NULL`，不根据标题或位置猜测稳定 key。工作库三条测试项仍保留，**结构升级不等于旧项已配对或真实课程已导入**；其清理或映射另行确认。
+
+以下命令仅供迁移另一份符合前提的旧库时使用，在 WSL 的 `backend/` 目录执行。先停止应用并检查结构；事务保证失败不会留下半张新表，备份用于迁移后的人工恢复需求。
+
+```sh
+sqlite3 -readonly data/blog.db 'PRAGMA table_info(learning_items);'
+sqlite3 -readonly data/blog.db '.schema'
+# 确认符合前提后再执行；&& 确保备份失败时不会继续迁移。
+(umask 077
+ backup_path="data/blog.before-004-$(date +%Y%m%d-%H%M%S-%N).db"
+ sqlite3 -bail data/blog.db ".backup '$backup_path'" &&
+ sqlite3 -bail data/blog.db < migrations/004_add_course_import_structure.sql)
+sqlite3 -readonly data/blog.db 'PRAGMA quick_check; PRAGMA foreign_key_check;'
+```
+
+执行方式必须在首个错误处停止：独立 CLI 用 `-bail`，出错后退出连接会回滚尚未提交的事务；Go 中执行则应检查错误并显式回滚。脚本故意不用 `IF NOT EXISTS` 掩盖不符合前提的结构，重复执行会报错。不要删除数据库后重建，也不要把整份 `schema.sql` 当作迁移。
 
 ## 读取接口
 
@@ -113,7 +136,7 @@ sqlite3 data/blog.db 'PRAGMA foreign_key_check;'
 
 管理员保护的 `POST /api/course-imports` 接收课程 JSON 正文，限制 1 MiB，依次解析结构、规范化文本、校验内容，然后在一个事务中新增或更新课程、分组和学习项。成功返回 `{"import":"created"}`、`{"import":"updated"}` 或 `{"import":"unchanged"}`。具体状态码和错误字段见 [设计文档](../docs/design.md#课程导入校验与新增接口2026-11-12)；输入格式仍以 [AI 规范](../docs/course-import-ai-spec.md) 为准，风格约定见 [代码风格](../docs/coding-style.md)。
 
-本阶段测试使用临时库。当前工作库尚未迁移，前端 `/studio/import` 尚未连接此接口；不要向现有工作库试导入或重跑 schema.sql。重复导入按 source_url 和课程内 key 合并，保留已有 ID/学习状态，新增项为未开始；输入 position 决定匹配项和新增项的顺序，缺失旧项保留。读取错误处理及旧 NULL key 拒绝提示已完成；缺失旧项保留原 position 并标记已过时，再出现时解除标记。预览确认和迁移是后续任务。review_notes 只用于输入核对，目前不写入数据库。
+本阶段行为测试使用临时库。工作库结构已迁移，但旧 CS168 三条测试项仍无稳定 key，同课程重导入会被明确拒绝；应先另行确认旧测试项处理方式。前端 `/studio/import` 尚未连接此接口，不要向现有测试课程直接试导入或重跑 schema.sql。重复导入按 source_url 和课程内 key 合并，保留已有 ID/学习状态，新增项为未开始；输入 position 决定匹配项和新增项的顺序，缺失旧项保留。读取错误处理及旧 NULL key 拒绝提示已完成；缺失旧项保留原 position 并标记已过时，再出现时解除标记。旧测试项处理、预览确认和前端接入是后续任务。review_notes 只用于输入核对，目前不写入数据库。
 
 ## 认证开发进度
 

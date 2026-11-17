@@ -1,5 +1,4 @@
 -- 只用于空数据库；已有数据库需使用对应迁移，不能重跑本脚本。
--- 课程导入相关列和分组表尚未迁移到当前工作库。
 PRAGMA foreign_keys = ON;
 
 CREATE TABLE course_editions (

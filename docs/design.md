@@ -80,7 +80,7 @@ blog_project/
 
 ### learning_items：一行代表该版本的一项学习任务
 
-2026-11-17：以下结构已写入空库 schema.sql，工作库的导入字段仍待迁移。读取 API 已返回 is_outdated；item_key/source_url/group_id 尚不在公开响应中。003 单独增加 is_outdated 列，不补齐其他导入结构。
+2026-11-17：以下结构已写入空库 schema.sql，工作库也已完成 003/004：004 保留旧记录重建学习项表，补齐 Lab/key/链接/分组结构。读取 API 已返回 is_outdated；item_key/source_url/group_id 尚不在公开响应中。旧三条测试项仍为 NULL key，未自动配对或清理；迁移步骤与验证见 backend/README.md。
 
 | 字段 | 含义与约束 |
 | --- | --- |
@@ -290,7 +290,7 @@ Lab 增补（2026-11-10）：用户提供的 [CS61B Spring 2021 镜像](https://
 
 公开 GET items 返回 is_outdated 布尔值。前端学习清单、目录、搜索和管理员列表显示“已过时 / Outdated”标签并弱化标题，仍保留可见的学习状态、键盘定位及管理员状态编辑；搜索支持“已过时 / outdated”。不新增总体进度计算，不改变现有排序或类别计数。前端兼容旧响应省略该字段（按 false 处理），但显式非布尔值视为协议错误。mock 导入也标记/恢复，仍只是本地原型；API 导入预览未接入。
 
-迁移 003 仅添加带默认值和 0/1 约束的列，适用于已有 learning_items 表；完整新库直接使用 schema。已在临时库验证，不代表工作库已升级；操作见 backend/README.md。
+迁移 003 仅添加带默认值和 0/1 约束的列，适用于已有 learning_items 表；完整新库直接使用 schema。已在临时库验证；用户随后执行 003，2026-11-17 已核对并执行 004，工作库结构已升级；操作及旧 NULL key 边界见 backend/README.md。
 
 ## 7. 进度与完成边界
 
