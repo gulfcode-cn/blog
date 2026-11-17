@@ -17,6 +17,7 @@ type importedItemSnapshot struct {
 	ID, Position             int
 	Kind, Title, URL, Status string
 	GroupID                  sql.NullInt64
+	IsOutdated               bool
 }
 
 type importedCourseSnapshot struct {
@@ -54,7 +55,7 @@ func readImportSnapshot(t *testing.T, app *application, sourceURL string) import
 	if err := groups.Close(); err != nil {
 		t.Fatal(err)
 	}
-	items, err := app.db.Query("SELECT item_key,id,position,kind,title,source_url,status,group_id FROM learning_items WHERE course_edition_id=?", s.ID)
+	items, err := app.db.Query("SELECT item_key,id,position,kind,title,source_url,status,group_id,is_outdated FROM learning_items WHERE course_edition_id=?", s.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +63,7 @@ func readImportSnapshot(t *testing.T, app *application, sourceURL string) import
 	for items.Next() {
 		var key string
 		var item importedItemSnapshot
-		if err := items.Scan(&key, &item.ID, &item.Position, &item.Kind, &item.Title, &item.URL, &item.Status, &item.GroupID); err != nil {
+		if err := items.Scan(&key, &item.ID, &item.Position, &item.Kind, &item.Title, &item.URL, &item.Status, &item.GroupID, &item.IsOutdated); err != nil {
 			t.Fatal(err)
 		}
 		s.Items[key] = item

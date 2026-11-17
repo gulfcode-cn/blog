@@ -1,6 +1,6 @@
 # Go 后端：课程与学习清单
 
-使用 `net/http`、`database/sql`、`modernc.org/sqlite` 和 `encoding/json/v2`，现已注册课程读取、管理员登录/退出/状态查询和受会话保护的单项状态修改路由。前端登录与单项保存已联调；数据仍是开发样例，正式运行配置和入口保护尚未完成。课程导入已实现 v1 校验、新增与重复导入主流程并通过临时库正式测试，但读取错误处理等边界仍待收尾，工作库迁移、预览确认与前端导入尚未完成；总体进度计算尚未实现。
+使用 `net/http`、`database/sql`、`modernc.org/sqlite` 和 `encoding/json/v2`，现已注册课程读取、管理员登录/退出/状态查询和受会话保护的单项状态修改路由。前端登录与单项保存已联调；数据仍是开发样例，正式运行配置和入口保护尚未完成。课程导入已实现 v1 校验、新增与重复导入主流程并通过临时库正式测试，读取错误处理与先读后写整理已完成；已加入过时标记，工作库迁移、预览确认与前端导入尚未完成；总体进度计算尚未实现。
 
 ## 启动和检查
 
@@ -84,18 +84,36 @@ sqlite3 -header -column "$demo_dir/blog.db" 'SELECT * FROM learning_items;'
 
 脚本中的 `PRAGMA foreign_keys = ON` 只对执行它的连接生效。Go 连接字符串使用 `_pragma=foreign_keys(1)`，由驱动为每个新连接启用外键检查；启动时读取并记录开关。已在临时库验证两个独立连接均启用并实际执行外键约束，不能依赖之前 CLI 开过开关。
 
+## 已过时标记迁移（003）
+
+本版本读取接口需要 `learning_items.is_outdated` 列。新库由 schema.sql 创建；已有库须先核对并执行 `migrations/003_add_learning_item_outdated.sql` **一次**。工作库尚未执行此迁移，直接运行新版 API 读取旧表会报缺少列。
+
+在 WSL 的 backend 目录，先停止 Go 服务并检查 `sqlite3 data/blog.db 'PRAGMA table_info(learning_items);'`。仅当表存在且缺少该列时，备份后执行：
+
+```sh
+backup_path="data/blog.before-003-$(date +%Y%m%d-%H%M%S).db"
+sqlite3 -bail data/blog.db ".backup '$backup_path'"
+sqlite3 -bail data/blog.db < migrations/003_add_learning_item_outdated.sql
+sqlite3 -header -column data/blog.db 'SELECT id,title,status,position,is_outdated FROM learning_items ORDER BY position,id;'
+sqlite3 data/blog.db 'PRAGMA foreign_key_check;'
+```
+
+旧记录默认标记为 0，ID、位置、状态不变；外键检查应无输出。此脚本只增加一个布尔列，兼容旧开发表及已有导入字段的表，**不会补齐尚未迁移的 Lab/key/链接/分组结构**。不能把执行 003 当作工作库已可正式导入课程，也不能对新建完整 schema 再执行 003。数据库和备份不提交 Git。
+
 ## 读取接口
 
 - `GET /api/course-editions`：200 JSON 数组，无课程时为 `[]`。
 - `GET /api/course-editions/{id}/items`：200 JSON 数组；ID 非法为 400，课程不存在为 404，已存在课程没有学习项为 200 `[]`，数据库故障为 500 通用 JSON 错误。内部错误细节只写服务端日志。
 
+每项返回 `is_outdated` 布尔值：缺席于最近一次成功导入为 true，再次出现相同 key 时恢复 false。标记改变也计为 updated；相同文件再次导入为 unchanged。标记与 status 独立，管理员仍可编辑其学习状态；不会删除、重置或重新排列保留项。
+
 完整字段约定见 [设计文档](../docs/design.md)。后端不回退模拟数据。
 
-## 课程导入开发进度（2026-11-15）
+## 课程导入开发进度（2026-11-17）
 
 管理员保护的 `POST /api/course-imports` 接收课程 JSON 正文，限制 1 MiB，依次解析结构、规范化文本、校验内容，然后在一个事务中新增或更新课程、分组和学习项。成功返回 `{"import":"created"}`、`{"import":"updated"}` 或 `{"import":"unchanged"}`。具体状态码和错误字段见 [设计文档](../docs/design.md#课程导入校验与新增接口2026-11-12)；输入格式仍以 [AI 规范](../docs/course-import-ai-spec.md) 为准，风格约定见 [代码风格](../docs/coding-style.md)。
 
-本阶段测试使用临时库。当前工作库尚未迁移，前端 `/studio/import` 尚未连接此接口；不要向现有工作库试导入或重跑 schema.sql。重复导入按 source_url 和课程内 key 合并，保留已有 ID/学习状态，新增项为未开始；输入 position 决定匹配项和新增项的顺序，缺失旧项保留。完整读取错误处理、旧 NULL key 提示和缺失旧项排序仍待收尾；预览确认和迁移是后续任务。review_notes 只用于输入核对，目前不写入数据库。
+本阶段测试使用临时库。当前工作库尚未迁移，前端 `/studio/import` 尚未连接此接口；不要向现有工作库试导入或重跑 schema.sql。重复导入按 source_url 和课程内 key 合并，保留已有 ID/学习状态，新增项为未开始；输入 position 决定匹配项和新增项的顺序，缺失旧项保留。读取错误处理及旧 NULL key 拒绝提示已完成；缺失旧项保留原 position 并标记已过时，再出现时解除标记。预览确认和迁移是后续任务。review_notes 只用于输入核对，目前不写入数据库。
 
 ## 认证开发进度
 

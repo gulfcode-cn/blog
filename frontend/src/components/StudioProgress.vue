@@ -1,4 +1,5 @@
 <script setup>
+import OutdatedBadge from './OutdatedBadge.vue'
 import { computed, ref, watch } from 'vue'
 import { useBlog } from '../composables/useBlog.js'
 import { useLanguage } from '../composables/useLanguage.js'
@@ -91,8 +92,8 @@ watch(() => props.authenticated, authenticated => {
       <div v-else class="live-item-groups">
         <section v-for="kind in LEARNING_KINDS.filter(kind => items.some(item => item.kind === kind))" :key="kind" class="edit-group" :aria-label="t(kind)">
           <h3>{{ t(kind) }}</h3>
-          <div v-for="item in items.filter(item => item.kind === kind)" :key="item.id" class="live-edit-row" role="group" :aria-label="item.title">
-            <div class="live-item-title"><label :for="`live-status-${item.id}`">{{ item.title }}</label><StatusBadge :status="item.status" /></div>
+          <div v-for="item in items.filter(item => item.kind === kind)" :key="item.id" class="live-edit-row" :class="{ 'is-outdated': item.is_outdated }" role="group" :aria-label="item.title">
+            <div class="live-item-title"><label :for="`live-status-${item.id}`">{{ item.title }}<OutdatedBadge v-if="item.is_outdated" /></label><StatusBadge :status="item.status" /></div>
             <div class="live-edit-controls">
               <select :id="`live-status-${item.id}`" v-model="drafts[item.id]" :disabled="disabled" @change="delete messages[item.id]"><option v-for="status in ['not_started', 'in_progress', 'completed']" :key="status" :value="status">{{ t(status) }}</option></select>
               <button class="button button-secondary" :disabled="disabled || !changed(item)" @click="discard(item)">{{ t('discardItem') }}</button>

@@ -80,7 +80,7 @@ blog_project/
 
 ### learning_items：一行代表该版本的一项学习任务
 
-2026-11-10：以下新增列和分组表已写入空库用 `backend/schema.sql`，尚未迁移工作库；现有读取接口也尚未扩展返回这些字段。
+2026-11-17：以下结构已写入空库 schema.sql，工作库的导入字段仍待迁移。读取 API 已返回 is_outdated；item_key/source_url/group_id 尚不在公开响应中。003 单独增加 is_outdated 列，不补齐其他导入结构。
 
 | 字段 | 含义与约束 |
 | --- | --- |
@@ -90,6 +90,7 @@ blog_project/
 | title | TEXT NOT NULL；原始任务名称 |
 | status | TEXT NOT NULL；仅 not_started、in_progress、completed；初始化样例以外的首次导入默认 not_started |
 | position | INTEGER NOT NULL，默认 0；非负排序号，相同排序号按 id 排序 |
+| is_outdated | INTEGER NOT NULL DEFAULT 0，限 0/1；API 返回布尔值；缺失旧项标记过时，同 key 再出现解除标记，与 status 独立 |
 | item_key | TEXT；文件中 items[].key，同课程版本内唯一；仅兼容旧开发记录时允许 NULL，非 NULL 时不允许空白，正式导入必须提供合法 key |
 | source_url | TEXT NOT NULL，默认空字符串；单项资源链接，与课程版本来源 URL 区分 |
 | group_id | INTEGER，可为 NULL（不分组）；与 course_edition_id 一起引用 course_groups 的同课程组 |
@@ -141,7 +142,9 @@ course_edition_id 建立外键，删除版本时先拒绝存在学习项的删�
     "edition_id": 1,
     "kind": "lecture",
     "title": "开发样例 Lecture 1",
-    "status": "in_progress"
+    "status": "in_progress",
+    "position": 0,
+    "is_outdated": false
   }
 ]
 ~~~
@@ -283,7 +286,11 @@ Lab 增补（2026-11-10）：用户提供的 [CS61B Spring 2021 镜像](https://
 
 2026-11-17 存储整理验收：分组与学习项各自先读入切片、检查读取错误并关闭结果集，再比较和写入；仍共享 storeCourse 的同一个事务。局部 itemWithPosition 保留真实数据库位置，不改变导入 JSON 格式；更新保留已有状态，SQL 失败向上传播并整批回滚。清理旧注释与重复错误检查，正式测试补充第二项 UPDATE 失败后的整批回滚。完整后端测试与静态检查通过。本轮核心存储及整理阶段完成，以下缺失项标记、预览、迁移和前端接入继续作为后续范围。
 
-2026-11-16 缺失项决定：用户确认新清单未包含的旧学习项不删除，保留学习状态，并在前端显示“已过时”。当前仅保留记录和日志，尚未持久化该标记，也未扩展读取 API 或前端。建议独立的过时标记，不复用学习状态；具体字段/迁移、再次出现时是否解除标记、列表排序和进度统计规则尚待确定，不能据此直接修改现有 schema 或真实数据库。
+2026-11-17 已过时标记已实现：每次成功导入按同课程的稳定 key 比较，缺失旧项保留 ID、状态、position 并设置 is_outdated=1；再次出现则恢复为 0，新项默认 0。标记变化计入 updated，重复同一文件返回 unchanged；整个操作仍在原事务内，任何写入失败都会回滚标记与内容。旧 NULL key 仍明确拒绝，不自动配对。输入 JSON v1 不接受 status 或 is_outdated，这两个字段由服务端管理。
+
+公开 GET items 返回 is_outdated 布尔值。前端学习清单、目录、搜索和管理员列表显示“已过时 / Outdated”标签并弱化标题，仍保留可见的学习状态、键盘定位及管理员状态编辑；搜索支持“已过时 / outdated”。不新增总体进度计算，不改变现有排序或类别计数。前端兼容旧响应省略该字段（按 false 处理），但显式非布尔值视为协议错误。mock 导入也标记/恢复，仍只是本地原型；API 导入预览未接入。
+
+迁移 003 仅添加带默认值和 0/1 约束的列，适用于已有 learning_items 表；完整新库直接使用 schema。已在临时库验证，不代表工作库已升级；操作见 backend/README.md。
 
 ## 7. 进度与完成边界
 

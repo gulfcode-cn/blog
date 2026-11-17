@@ -28,6 +28,8 @@ CREATE TABLE learning_items (
     title TEXT NOT NULL,
     status TEXT NOT NULL CHECK (status IN ('not_started', 'in_progress', 'completed')),
     position INTEGER NOT NULL DEFAULT 0 CHECK (position >= 0),
+    -- 是否缺席于最近一次成功导入，与学习状态无关。
+    is_outdated INTEGER NOT NULL DEFAULT 0 CHECK (is_outdated IN (0, 1)),
     -- NULL 仅用于尚无稳定 key 的开发/历史记录；正式导入必须提供 key。
     item_key TEXT CHECK (item_key IS NULL OR length(trim(item_key)) > 0),
     source_url TEXT NOT NULL DEFAULT '',

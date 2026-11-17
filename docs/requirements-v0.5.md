@@ -446,6 +446,10 @@ Project 页面水面时间轴下方展示配置账号的贡献日历（按 2026-
 
 > - **AC-8.4** Persist only after confirmation, initially not started. Reimports show differences without silently overwriting progress. Unauthenticated demos prototype the workflow only; functional public writes remain admin-only.
 
+- **AC-8.5** 同课程重导入缺失旧学习项时保留记录、原学习状态和位置，独立标记“已过时”；同 key 再次出现解除标记。新增项默认未过时，重复同一文件不重复更新。公开清单、目录、搜索和管理页均显示标签，不新增总体进度计算。
+
+> - **AC-8.5** Reimports retain absent items, their progress and position, and mark them outdated independently of learning status. Reappearing keys clear the flag; new items are current. Repeating the same file makes no further changes. Display the label in checklists, directories, search results and the admin editor without introducing aggregate progress calculations.
+
 验证样例：用户提供的 [CS 168 Spring 2025](https://sp25.cs168.io/) 日程包含 27 个编号 Lecture、6 个 HW、3 个 Project 根组，按提交部分列为 1A、1B、2、3A、3B。日程中 1B 的链接误指 Project 2，可与 [1B 正式页面](https://sp25.cs168.io/proj1/proj1b/) 交叉核查。HW 栏可取得名称，但不能因此声称已取得全部作业材料。此为人工辅助核对，不代表通用导入器已实现。
 
 > Validation example: [CS 168 Spring 2025](https://sp25.cs168.io/) has 27 numbered lectures, 6 HW entries, and 3 project groups, listed as 1A, 1B, 2, 3A, and 3B. The calendar mislinks 1B to Project 2; check the [official 1B page](https://sp25.cs168.io/proj1/proj1b/). HW names do not prove access to all materials. This assisted review does not demonstrate an implemented general importer.

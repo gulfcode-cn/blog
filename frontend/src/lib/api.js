@@ -24,12 +24,14 @@ export function validateItems(value, editionId) {
   if (!Array.isArray(value) || !value.every((row) => row && isId(row.id)
     && row.edition_id === editionId && isText(row.title)
     && LEARNING_KINDS.includes(row.kind)
+    && (row.is_outdated === undefined || typeof row.is_outdated === 'boolean')
     && ['not_started', 'in_progress', 'completed'].includes(row.status))
     || new Set(value.map((row) => row.id)).size !== value.length) {
     throw new ApiError('invalid_response')
   }
   // The server owns position/id ordering. Do not re-sort by id in the browser.
-  return value
+  // Older API responses omit the flag; explicit non-boolean values are invalid.
+  return value.map(row => ({ ...row, is_outdated: row.is_outdated ?? false }))
 }
 
 export async function requestJson(path, { timeout = 10000, fetcher = fetch, method = 'GET', body } = {}) {

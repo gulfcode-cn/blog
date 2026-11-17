@@ -238,3 +238,8 @@ img { max-width: 100%; display: block; }
   html { scroll-behavior: auto; }
   :root, *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* Keep progress and controls legible; only soften the outdated item's title. */
+.is-outdated .learning-item-title,
+.is-outdated .live-item-title > label,
+.edit-row.is-outdated > label { color: var(--wk-muted, var(--muted)); }

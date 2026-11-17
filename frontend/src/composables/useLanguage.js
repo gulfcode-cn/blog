@@ -53,6 +53,8 @@ const messages = {
   not_started: ['未开始', 'Not started'],
   in_progress: ['进行中', 'In progress'],
   completed: ['已完成', 'Completed'],
+  outdated: ['已过时', 'Outdated'],
+  outdatedHint: ['最近一次导入未包含此项，原学习进度仍保留。', 'Absent from the latest import; your learning progress is preserved.'],
   itemCount: ['{count} 项', '{count} item(s)'],
   emptyKind: ['尚未配置这一类学习项', 'No items configured in this category'],
   loading: ['正在读取…', 'Loading…'],

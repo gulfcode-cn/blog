@@ -52,7 +52,7 @@ func (app *application) readCourseItems(courseEditionID int) ([]CourseItem, erro
 	}
 	// ? 是参数占位符：Go 值单独传入，不能把 Go 变量名直接写进 SQL。
 	rows, err := app.db.Query(`
-		SELECT id, course_edition_id, kind, title, status, position
+		SELECT id, course_edition_id, kind, title, status, position, is_outdated
 		FROM learning_items
 		WHERE course_edition_id = ?
 		ORDER BY position, id`, courseEditionID)
@@ -63,7 +63,7 @@ func (app *application) readCourseItems(courseEditionID int) ([]CourseItem, erro
 	items := make([]CourseItem, 0)
 	for rows.Next() {
 		var item CourseItem
-		if err := rows.Scan(&item.ID, &item.CourseEditionID, &item.Kind, &item.Title, &item.Status, &item.Position); err != nil {
+		if err := rows.Scan(&item.ID, &item.CourseEditionID, &item.Kind, &item.Title, &item.Status, &item.Position, &item.IsOutdated); err != nil {
 			return nil, err
 		}
 		items = append(items, item)
@@ -145,7 +145,7 @@ func (app *application) storeCourse(course CourseImport) (CourseImportResult, er
 }
 
 // checkUpdateCourseImport 合并已有课程的内容、分组和学习项，返回是否发生变化。
-// 缺失旧项保留；使用调用者的事务，由 storeCourse 统一提交或回滚。
+// 缺失旧项保留并标记过时，再次出现则解除标记；事务由 storeCourse 统一提交或回滚。
 func checkUpdateCourseImport(course CourseImport, existing CourseEdition, tx *sql.Tx) (changed bool, err error) {
 
 	// sync course_editions
@@ -238,7 +238,7 @@ func checkUpdateCourseImport(course CourseImport, existing CourseEdition, tx *sq
 	}
 
 	rows, err := tx.Query(`
-		SELECT kind, title, position, item_key, source_url, group_id
+		SELECT kind, title, position, item_key, source_url, group_id, is_outdated
 		FROM learning_items
 		WHERE course_edition_id = ?
 		ORDER BY id
@@ -251,15 +251,17 @@ func checkUpdateCourseImport(course CourseImport, existing CourseEdition, tx *sq
 	type itemWithPosition struct {
 		learning_item CourseImportItem
 		position      int
+		isOutdated    bool
 	}
 	var itemWithPositions []itemWithPosition
 	for rows.Next() {
 		var old_learning_item CourseImportItem
 		var itemKey sql.NullString
 		var position int
+		var isOutdated bool
 		var group_id sql.NullInt64
 
-		if err = rows.Scan(&old_learning_item.Kind, &old_learning_item.Title, &position, &itemKey, &old_learning_item.SourceURL, &group_id); err != nil {
+		if err = rows.Scan(&old_learning_item.Kind, &old_learning_item.Title, &position, &itemKey, &old_learning_item.SourceURL, &group_id, &isOutdated); err != nil {
 			return false, err
 		}
 		if itemKey.Valid {
@@ -280,7 +282,7 @@ func checkUpdateCourseImport(course CourseImport, existing CourseEdition, tx *sq
 				return false, fmt.Errorf("query group key for learning item %q: %w", old_learning_item.Key, err)
 			}
 		}
-		itemWithPositions = append(itemWithPositions, itemWithPosition{learning_item: old_learning_item, position: position})
+		itemWithPositions = append(itemWithPositions, itemWithPosition{learning_item: old_learning_item, position: position, isOutdated: isOutdated})
 	}
 	if err = rows.Err(); err != nil {
 		return false, fmt.Errorf("read learning items: %w", err)
@@ -294,7 +296,7 @@ func checkUpdateCourseImport(course CourseImport, existing CourseEdition, tx *sq
 			importItem := course.Items[position]
 			old_position := itemWithPosition.position
 			learning_item := itemWithPosition.learning_item
-			if position != old_position ||
+			if itemWithPosition.isOutdated || position != old_position ||
 				importItem.Kind != learning_item.Kind ||
 				importItem.SourceURL != learning_item.SourceURL ||
 				importItem.Title != learning_item.Title ||
@@ -306,7 +308,7 @@ func checkUpdateCourseImport(course CourseImport, existing CourseEdition, tx *sq
 				changed = true
 				_, err = tx.Exec(`
 					UPDATE learning_items
-					SET kind = ?, title = ?, position = ?, source_url = ?, group_id = ?
+					SET kind = ?, title = ?, position = ?, source_url = ?, group_id = ?, is_outdated = 0
 					WHERE item_key = ? AND course_edition_id = ?
 				`, importItem.Kind, importItem.Title, position, importItem.SourceURL, groupID,
 					importItem.Key, existing.ID,
@@ -316,8 +318,16 @@ func checkUpdateCourseImport(course CourseImport, existing CourseEdition, tx *sq
 				}
 			}
 			delete(items, importItem.Key)
-		} else {
-			log.Printf("course %d: learning item %q is absent from import; existing record retained", existing.ID, itemWithPosition.learning_item.Key)
+		} else if !itemWithPosition.isOutdated {
+			// 只在标记发生变化时写入；同一文件再次导入仍可返回 unchanged。
+			_, err = tx.Exec(`
+				UPDATE learning_items SET is_outdated = 1
+				WHERE course_edition_id = ? AND item_key = ?
+			`, existing.ID, itemWithPosition.learning_item.Key)
+			if err != nil {
+				return false, fmt.Errorf("mark learning item %q as outdated: %w", itemWithPosition.learning_item.Key, err)
+			}
+			changed = true
 		}
 	}
 

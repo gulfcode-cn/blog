@@ -241,3 +241,9 @@ FONTCONFIG_FILE=/tmp/blog-qa-fonts/fonts.conf PLAYWRIGHT_BROWSERS_PATH=/tmp/blog
 `npm run build` 生成 `dist/`；`npm run preview` 可以本地检查构建产物。生产部署仍待后续设计：静态服务需要为页面路由回退到 `index.html`，并将 `/api/` 单独交给 Go，避免把 HTML 当作接口结果。当前没有执行部署。
 
 本轮新增验证（2026-10-27）：`npm test` 与构建通过；完整 Chromium 回归 44/45 通过，修正一项贡献图测试的自动滚动观察条件后，贡献图 4 项专项通过（其余 41 项此前已通过）。覆盖 About 固定头部、滚动与最小化、轨道交互、头像返家、贡献图键盘、独立缩放、波纹、手机溢出与 API 无快照状态。截图位于 `test-results/profile-*.png`、`test-results/contributions-*.png`，为不提交的本地产物。
+
+## 已过时学习项（2026-11-17）
+
+API 返回 `is_outdated: true` 的学习项在清单、目录、搜索结果和管理员列表标注“已过时 / Outdated”，标题弱化但不隐藏或禁用；原学习状态仍可查看和编辑。相同 key 再次导入后，服务端解除标记，重新读取清单即可更新显示。标签和学习进度互不替代，现有排序、类别计数及总体进度占位保持不变。
+
+默认 mock 数据未人为标记过时；在本地导入原型中移除旧项再确认，可演示标记，重新加入相同 key 可演示恢复。API 模式的导入管理页尚未接入后端；实际库迁移说明见 [后端 README](../backend/README.md)。本轮浏览器回归通过拦截 API 响应验证界面，后端导入/API/持久化另用临时 SQLite 测试，不混同为真实工作库联调。

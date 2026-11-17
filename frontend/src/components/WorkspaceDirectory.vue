@@ -1,4 +1,5 @@
 <script setup>
+import OutdatedBadge from './OutdatedBadge.vue'
 import { reactive } from 'vue'
 import { useBlog } from '../composables/useBlog.js'
 import { useLanguage } from '../composables/useLanguage.js'
@@ -49,7 +50,7 @@ function leafKeys(event) {
             <div v-for="kind in groups(course.id)" :key="kind" class="wk-category-directory">
               <button :data-folder="kind" :aria-label="t(kind)" :aria-expanded="!!folders[folderKey(course.id, kind)]" :aria-controls="`directory-${folderKey(course.id, kind)}`" @click="toggleFolder(course.id, kind)" @keydown="keys($event, folders[folderKey(course.id, kind)], () => toggleFolder(course.id, kind, false), `directory-${folderKey(course.id, kind)}`)"><AppIcon name="chevron" :size="12" :class="{ folded: !folders[folderKey(course.id, kind)] }" /><AppIcon name="folder" :size="15" /><span>{{ t(kind) }}</span><small aria-hidden="true">{{ items(course.id, kind).length }}</small></button>
               <div v-if="folders[folderKey(course.id, kind)]" :id="`directory-${folderKey(course.id, kind)}`" class="wk-tree-children">
-                <button v-for="item in items(course.id, kind)" :key="item.id" :data-learning-item="item.id" @click="emit('course', course.id, kind, item.id, true)" @keydown="leafKeys"><AppIcon name="file" :size="13" /><span><small v-if="item._group">{{ item._group }}</small>{{ item.title }}</span></button>
+                <button v-for="item in items(course.id, kind)" :key="item.id" :data-learning-item="item.id" :class="{ 'is-outdated': item.is_outdated }" @click="emit('course', course.id, kind, item.id, true)" @keydown="leafKeys"><AppIcon name="file" :size="13" /><span><small v-if="item._group">{{ item._group }}</small><span class="learning-item-title">{{ item.title }}</span><OutdatedBadge v-if="item.is_outdated" /></span></button>
                 <p v-if="!items(course.id, kind).length" class="wk-directory-empty">{{ t('emptyKind') }}</p>
               </div>
             </div>

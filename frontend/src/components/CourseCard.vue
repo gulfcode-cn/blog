@@ -1,4 +1,5 @@
 <script setup>
+import OutdatedBadge from './OutdatedBadge.vue'
 import { computed, nextTick, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useBlog } from '../composables/useBlog.js'
@@ -63,8 +64,8 @@ defineExpose({ reveal })
           <h4>{{ t(kind) }}<span>{{ items.filter(item => item.kind === kind).length }}</span></h4>
           <p v-if="!items.some(item => item.kind === kind)" class="muted small">{{ t('emptyKind') }}</p>
           <ul v-else class="item-list">
-            <li v-for="item in items.filter(item => item.kind === kind)" :key="item.id" :data-item-id="item.id" :class="{ 'is-current-item': selectedItem === item.id }" tabindex="-1">
-              <div><small v-if="item._group" class="item-parent">{{ item._group }}</small><span>{{ item.title }}</span></div>
+            <li v-for="item in items.filter(item => item.kind === kind)" :key="item.id" :data-item-id="item.id" :class="{ 'is-current-item': selectedItem === item.id, 'is-outdated': item.is_outdated }" tabindex="-1">
+              <div><small v-if="item._group" class="item-parent">{{ item._group }}</small><span class="learning-item-title">{{ item.title }}</span><OutdatedBadge v-if="item.is_outdated" /></div>
               <StatusBadge :status="item.status" />
             </li>
           </ul>

@@ -119,3 +119,27 @@ test('reimport updates titles but preserves statuses, stable IDs and items absen
   assert.equal(result.find((item) => item.id === 2).status, 'in_progress')
   assert.equal(new Set(result.map((item) => item.id)).size, result.length)
 })
+
+test('outdated flags accept booleans, default only omitted fields, and preserve API order', () => {
+  const item = demoItems[1][0]
+  assert.equal(validateItems([item], 1)[0].is_outdated, false)
+  for (const value of [true, false]) assert.equal(validateItems([{ ...item, is_outdated: value }], 1)[0].is_outdated, value)
+  for (const value of [null, 0, 1, 'false', {}, []]) assert.throws(() => validateItems([{ ...item, is_outdated: value }], 1), ApiError)
+  assert.deepEqual(validateItems([{ ...demoItems[1][2], is_outdated: true }, item], 1).map(row => row.id), [3, 1])
+})
+
+test('mock reimport marks absent items and restores reappearing items without resetting progress', () => {
+  const draft = validateDraft(example)
+  const original = mergeDemoDraft(draft, 1)
+  original[0].status = 'completed'
+  const partial = { ...draft, items: draft.items.slice(1) }
+  const missing = mergeDemoDraft(partial, 1, original)
+  const retained = missing.find(item => item.id === original[0].id)
+  assert.equal(retained.is_outdated, true)
+  assert.equal(retained.status, 'completed')
+  const restored = mergeDemoDraft(draft, 1, missing)
+  assert.equal(restored[0].id, original[0].id)
+  assert.equal(restored[0].status, 'completed')
+  assert.equal(restored[0].is_outdated, false)
+  assert.equal(previewDifference(draft, missing).changed, 1)
+})

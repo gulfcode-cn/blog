@@ -1,14 +1,15 @@
-# 项目交接：课程重导入存储与先读后写整理阶段完成
+# 项目交接：已过时标记已实现并验证，工作库迁移与导入预览待完成
 
 > 更新：2026-11-17（Asia/Shanghai）。只保存当前状态、证据边界和下一步；历史细节见 Git 历史及专题文档。接续时先读 AGENTS.md，再核对实际仓库。
 
 ## 1. 当前阶段和下一步
 
+- **最新功能（2026-11-17）：** 用户明确授权 Codex 完成“已过时”功能。分支 feat/outdated-learning-items 从 feat/course-import 的 dbd6e75 创建。schema 增加独立 is_outdated 0/1 列，迁移 003 只增列、保留旧数据；同课程缺失 key 标记、再次出现恢复、新项默认 false，状态/ID/缺失项 position 保留，标记变化返回 updated、重复文件 unchanged。GET items 返回布尔值，前端清单/目录/搜索/管理员列表显示标签且不禁用状态编辑，搜索支持“已过时/outdated”；mock 导入同步标记与恢复，仍是本地原型。没有新增总体进度计算或修改排序。
 - **当前阶段完成（2026-11-17）：** 用户完成分组和学习项的先读后写：各自读入切片、检查 Scan/Err、显式关闭 rows 并保留 defer 兜底，再比较更新。学习项以局部 itemWithPosition 保留数据库真实 position；更新保留已有状态并传播 Exec 错误。四处回归均已修复。Codex 删除被替代的注释代码和重复 Err 检查，补充位置说明、关闭/更新的英文错误上下文并运行 gofmt；正式回滚测试新增第二项 UPDATE 失败场景，验证此前课程、分组和第一项更新均撤销。实际完整 go test ./...、go vet ./...、git diff --check 通过，仅使用临时 SQLite，未访问工作库。课程新增/重导入核心存储与本轮整理可以结束，不再为了风格安排重复重构；整个导入产品流程尚未完成。
 - **上一轮已验证基线（2026-11-16）：** 用户修正两个 rows.Err()，实际捕获并传播迭代错误；KeyToID 和 insertCourseItem 的复用、未知分组错误分类已通过回归。Codex 补充分组 Scan 检查及 NULL key 分支的明确非 nil 错误（此前仍为 return false, err），提示先迁移旧记录；新增正式测试验证 NULL key 导入失败、先前元数据/分组更新回滚、原记录 key/内容/已完成状态与记录数量保持不变。已删除五段被替代的注释代码并运行 gofmt；后端 go test ./...、go vet ./... 通过。测试仅使用临时 SQLite，未访问或迁移工作库。
-- **已确认新行为：** 新清单缺失的旧学习项保留且前端标注“已过时”，未实现标记持久化/API/展示。建议单独标记，不覆盖学习状态；再次出现的解除规则、排序及统计影响仍待确定，详见 design.md。当前不执行 schema/工作库迁移。
+- **迁移边界：** 工作库未执行 003，新版 GET items 依赖 is_outdated 列，升级实际服务前须按 backend/README.md 备份、核对缺列并执行一次。003 不补齐旧库的 Lab/key/链接/分组结构，不能据此正式导入；不重跑 schema/seed，不读取真实凭证，不清理测试课程。
 - **最新进度（2026-11-15）：** 用户实现同 source_url 的新增/更新分支、同课程 key 匹配、保留旧项状态与 ID、分组同步和 position 更新；返回 created/updated/unchanged。Codex 本轮同步 course_import_test.go 的返回值/响应预期，将重复导入失败的旧用例替换为正式重导入回归测试 course_reimport_test.go；覆盖无变化、内容/排序更新、中间插入有组/无组项、分组切换、跨课程隔离、缺失旧项身份/状态保留、更新失败的整批回滚。实际执行后端 go test ./...、go vet ./... 通过，测试只用临时 SQLite，不代表工作库已迁移或浏览器联调成功。
-- **下一阶段边界：** 缺失旧项已保留，但“已过时”标记、管理员可见差异及排序规则未实现；预览确认、工作库迁移和前端导入接入仍待开发。建议下一轮先确认过时标记再次出现时的恢复规则及展示/统计边界，再按教学分工推进。当前成功响应为 {"import":"created|updated|unchanged"}（字符串为三种实际结果之一），正式路由测试已验证三个结果。读取期间按 group_id 查询 group_key 仍保留，这是只读查询，本阶段不追加优化任务。
+- **下一阶段边界：** 过时标记的持久化/API/前端已完成；管理员导入差异预览、确认流程、完整导入结构迁移、测试课程清理和前端导入接入仍待开发。缺失项保留原 position，不移到末尾；类别计数继续包括保留项，总体进度计算尚未定义。下一轮建议进入真实导入预览/确认契约，不重做已完成的存储练习。
 - 用户要求英文文案修复由 Codex 承担并反馈；教学分工和授权记录见 AGENTS.md。
 - **最新导入进度（2026-11-12）：** 用户亲写输入结构、基础校验、管理员路由和新增事务后，明确授权 Codex 完成剩余校验、规范化、请求大小限制及配套测试。新增 course_import.go 集中解析/规范化/校验，保留 handler 组织调用、store 执行 SQL 的分工；同包跨文件调用，不在 store 重复整套规则。errInvalidCourseImport 仍保留供错误分类，输入错误带字段路径/说明，内部错误由 handler 记录一次。
 - POST /api/course-imports 已检查 1 MiB、JSON 必填/非 null/未知/重复字段、版本、1–1000 项、各数组 key 格式/唯一性、类别、标题、URL、分组引用/非空组、说明。文本去首尾空白，保持 URL 身份和数组顺序；空资源 URL 要有以 [key] 开头的非空核查说明，仅检查存在，不判断内容真实性。响应 400 invalid_json/invalid_course_import、413 course_import_too_large、401 unauthorized、500 internal_error；字段错误可带 field/message。具体约定见 design.md 的课程导入校验与新增接口段落。
@@ -30,8 +31,8 @@
 
 ## 2. 工作区与 Git
 
-- 仓库 `/home/crop/blog_project`，WSL2。当前分支 `feat/course-import`，从 `feat/study-status-ui` 的 `e75ae44` 创建，用于课程导入阶段，先提交规范与示例。祖先提交：`e75ae44` 前端单项保存、`f2afcdd` 前端认证、`2b2b06b` 会话查询、`08376ac` 退出会话。
-- 当前分支及父任务分支未合并、未推送。已有本地提交授权；不自动推送、合并、部署或改写历史，提交前核对 git status，避免夹带用户无关修改。
+- 仓库 `/home/crop/blog_project`，WSL2。课程导入父分支 `feat/course-import`，从 `feat/study-status-ui` 的 `e75ae44` 创建，用于课程导入阶段，先提交规范与示例。祖先提交：`e75ae44` 前端单项保存、`f2afcdd` 前端认证、`2b2b06b` 会话查询、`08376ac` 退出会话。
+- 当前工作分支 feat/outdated-learning-items；父分支 feat/course-import，分支起点 dbd6e75。当前分支及父任务分支未合并、未推送。已有本地提交授权；不自动推送、合并、部署或改写历史，提交前核对 git status，避免夹带用户无关修改。
 - 数据库、凭证、日志、构建产物和临时测试不纳入提交。`backend/main.go` 的用户命名注释已提交；以后相关任务别漏掉用户新增的必要注释。
 - Go 测试仍和源码同包并排；VS Code 折叠只是本地显示设置。用户希望以后集中整理目录，但当前不顺手进行重构。
 
@@ -60,6 +61,7 @@
 
 ## 5. 验证证据
 
+- 2026-11-17 已过时标记：后端完整 go test ./... 和 go vet ./... 通过；覆盖缺失/恢复/重复幂等、ID/状态/位置保留、公开 JSON 布尔值、独立状态更新、关闭重连持久化、标记及恢复失败回滚、后续插入失败撤销标记、跨课程隔离、003 默认值与数据/外键保留及非法标记拒绝。前端 npm test、npm run build 通过；14 项相关 Chromium 用例通过（learning-outdated、studio-progress、workspace-directory-search），验证双主题桌面/390px 手机、目录/搜索/键盘定位、状态保存及恢复标记。浏览器使用拦截 API，后端使用临时 SQLite，不称为真实工作库或 Vue-Go 联调。已查看桌面浅色与手机深色截图；测试环境中文字形不足，效果截图采用英文，中文标签有行为断言。截图在 frontend/test-results/learning-outdated-*，测试产物不提交。
 - 2026-11-12 完整输入校验轮：新增正式 backend/course_import_test.go；go test ./...、go vet ./...、git diff --check 通过。覆盖所有必填字段的缺失/null、未知/重复字段、语法/类型/UTF-8/BOM/多 JSON 值、key/类别/标题/URL/分组/核查说明、0/1/999/1000/1001 项、规范化后重复 key、URL 身份及数组顺序保留。路由测试使用临时 SQLite 和 createAdminSession 生成的测试 Cookie（不是浏览器登录），验证未登录、400 字段反馈、无 Content-Length 正文的精确 1 MiB/多 1 字节边界、规范化写入、公开 GET、关闭并重连后持久化。SQL 故障、未知组引用和重复课程保存失败均验证无部分写入；内部错误正文不泄露 SQL。两份文档 JSON 仅解析/校验，未写工作库；未运行前端或浏览器测试。
 - 2026-11-12 注释与错误文字整理：工作区后端 go test ./...、go vet ./... 通过；git diff --check 通过。临时副本 /tmp/blog-validator-review-qyo2339s 的专项检查覆盖有组/无组保存、展示顺序与初始状态、未知组引用返回 400 且三张表全部回滚、空对象返回 400 不写库、版本/空白文本/0/1/999/1000/1001 项边界、JSON 错误、保存故障、未登录和错误请求方法。HTTP 专项的合法请求直接调用 handler，未登录/错误方法走 routes；未声称真实浏览器联调。临时测试未加入仓库，真实工作库和凭证未读取或修改。
 - 2026-11-10 Lab 增补：`npm test`、`npm run build` 通过；初轮 14 项相关 Chromium 用例通过，窄屏样式修正后的扩展回归 16 项中 15 项通过，既有“搜索后 Enter 定位”一次未展开清单，随后单独连续 3 次通过，尚无稳定复现或已修复结论。新用例覆盖四类别顺序、无 Lab 隐藏、实验目录/中英关键词搜索/键盘定位、窄屏及 mock 导入编辑；API 浏览器保存使用拦截响应，不记为实际 Go 联调。隔离副本 `/tmp/blog-labs-check-zmdo_m1a`（HEAD 后端加本轮 schema/tests）`go test ./...` 通过，临时 SQLite Lab 可读取和更新、未知 kind 被拒绝。未执行工作库迁移或用户未完成的 Go 导入代码。AI 示例与 JSON 文件一致，需求文档保留 CRLF。

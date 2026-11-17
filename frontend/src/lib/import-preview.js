@@ -62,7 +62,7 @@ export function previewDifference(draft, existingItems = []) {
     added: draft.items.filter((item) => !old.has(item.key)).length,
     changed: draft.items.filter((item) => {
       const previous = old.get(item.key)
-      return previous && (previous.title !== item.title || previous.kind !== item.kind
+      return previous && (previous.is_outdated || previous.title !== item.title || previous.kind !== item.kind
         || (previous._group || '') !== (groups.get(item.group_key) || '')
         || (previous._source_url || '') !== item.source_url)
     }).length,
@@ -80,10 +80,10 @@ export function mergeDemoDraft(draft, editionId, existingItems = [], nextItemId 
     const previous = old.get(item.key)
     return {
       id: previous?.id ?? id++, edition_id: editionId, kind: item.kind, title: item.title,
-      status: previous?.status ?? 'not_started', _draft_key: item.key,
+      status: previous?.status ?? 'not_started', is_outdated: false, _draft_key: item.key,
       _group: groups.get(item.group_key) || '', _source_url: item.source_url,
     }
   })
   // Missing items are retained in this preview; deletion needs its own future workflow.
-  return [...merged, ...existingItems.filter((item) => !incoming.has(item._draft_key))]
+  return [...merged, ...existingItems.filter((item) => !incoming.has(item._draft_key)).map(item => ({ ...item, is_outdated: true }))]
 }

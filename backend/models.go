@@ -18,6 +18,7 @@ type CourseItem struct {
 	Title           string `json:"title"`
 	Status          string `json:"status"`
 	Position        int    `json:"position"`
+	IsOutdated      bool   `json:"is_outdated"`
 }
 
 // CourseImport 接收课程清单 JSON；不包含数据库 ID 或个人学习状态。

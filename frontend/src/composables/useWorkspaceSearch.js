@@ -27,7 +27,7 @@ export function useWorkspaceSearch(section, query) {
         const items = (state.itemLists[course.id] || []).filter(item => item.kind === kind)
         if (items.length && matches(`${context} ${kindWords[kind]}`)) results.push({ key: `group-${course.id}-${kind}`, type: 'group', courseId: course.id, kind, title: t(kind), detail: context })
         for (const item of items) {
-          if (matches(`${context} ${kindWords[kind]} ${item._group || ''} ${item.title} ${item.status} ${t(item.status)}`)) results.push({ key: `item-${course.id}-${item.id}`, type: 'item', courseId: course.id, kind, itemId: item.id, title: item.title, detail: `${context} / ${t(kind)}` })
+          if (matches(`${context} ${kindWords[kind]} ${item._group || ''} ${item.title} ${item.status} ${t(item.status)} ${item.is_outdated ? '已过时 outdated' : ''}`)) results.push({ key: `item-${course.id}-${item.id}`, type: 'item', courseId: course.id, kind, itemId: item.id, title: item.title, isOutdated: item.is_outdated, detail: `${context} / ${t(kind)}` })
         }
       }
     }
