@@ -180,15 +180,26 @@ func checkUpdateCourseImport(course CourseImport, existing CourseEdition, tx *sq
 	}
 	defer group_rows.Close()
 	groupKeyToID_map := make(map[string]int64)
+	var old_groups []CourseImportGroup
 	for group_rows.Next() {
-		var group CourseImportGroup
+		var old_group CourseImportGroup
 		var group_id int64
-		if err := group_rows.Scan(&group.Key, &group.Title, &group_id); err != nil {
+		if err := group_rows.Scan(&old_group.Key, &old_group.Title, &group_id); err != nil {
 			return false, fmt.Errorf("scan course group for course %d: %w", existing.ID, err)
 		}
-		groupKeyToID_map[group.Key] = group_id
-		if importGroup, ok := groups[group.Key]; ok {
-			if group.Title != importGroup.Title {
+		old_groups = append(old_groups, old_group)
+		groupKeyToID_map[old_group.Key] = group_id
+	}
+	if err = group_rows.Err(); err != nil {
+		return false, fmt.Errorf("read course groups: %w", err)
+	}
+	if err = group_rows.Close(); err != nil {
+		return false, fmt.Errorf("close course group rows: %w", err)
+	}
+	for _, old_group := range old_groups {
+		group_id := groupKeyToID_map[old_group.Key]
+		if importGroup, ok := groups[old_group.Key]; ok {
+			if importGroup.Title != old_group.Title {
 				changed = true
 				_, err = tx.Exec(`
 					UPDATE course_groups
@@ -199,13 +210,10 @@ func checkUpdateCourseImport(course CourseImport, existing CourseEdition, tx *sq
 					return false, err
 				}
 			}
-			delete(groups, group.Key)
+			delete(groups, old_group.Key)
 		} else {
-			log.Printf("course %d: group %q is absent from import; existing record retained", existing.ID, group.Key)
+			log.Printf("course %d: group %q is absent from import; existing record retained", existing.ID, old_group.Key)
 		}
-	}
-	if err = group_rows.Err(); err != nil {
-		return false, fmt.Errorf("read course groups: %w", err)
 	}
 	for groupKey, group := range groups {
 		changed = true
@@ -239,63 +247,80 @@ func checkUpdateCourseImport(course CourseImport, existing CourseEdition, tx *sq
 		return false, fmt.Errorf("query learning items for course %d: %w", existing.ID, err)
 	}
 	defer rows.Close()
+	// 保留数据库中的实际位置；按 ID 读取的切片下标不代表展示顺序。
+	type itemWithPosition struct {
+		learning_item CourseImportItem
+		position      int
+	}
+	var itemWithPositions []itemWithPosition
 	for rows.Next() {
-		var learning_item CourseImportItem // 数据库的学习项
-		var group_id sql.NullInt64
+		var old_learning_item CourseImportItem
 		var itemKey sql.NullString
-		var old_position int
-		if err = rows.Scan(&learning_item.Kind, &learning_item.Title, &old_position, &itemKey, &learning_item.SourceURL, &group_id); err != nil {
+		var position int
+		var group_id sql.NullInt64
+
+		if err = rows.Scan(&old_learning_item.Kind, &old_learning_item.Title, &position, &itemKey, &old_learning_item.SourceURL, &group_id); err != nil {
 			return false, err
 		}
 		if itemKey.Valid {
-			learning_item.Key = itemKey.String
+			old_learning_item.Key = itemKey.String
 		} else {
 			return false, fmt.Errorf("course %d contains a learning item without a stable key; migrate legacy records before reimporting", existing.ID)
 		}
-		learning_item.GroupKey = ""
+		old_learning_item.GroupKey = ""
 		if group_id.Valid {
 			err = tx.QueryRow(`
 				SELECT group_key
 				FROM course_groups
 				WHERE id = ?
-			`, group_id).Scan(&learning_item.GroupKey)
+			`, group_id).Scan(&old_learning_item.GroupKey)
 			if errors.Is(err, sql.ErrNoRows) {
-				return false, fmt.Errorf("group %d referenced by learning item %q not found: %w", group_id.Int64, learning_item.Key, err)
+				return false, fmt.Errorf("group %d referenced by learning item %q not found: %w", group_id.Int64, old_learning_item.Key, err)
 			} else if err != nil {
-				return false, fmt.Errorf("query group key for learning item %q: %w", learning_item.Key, err)
+				return false, fmt.Errorf("query group key for learning item %q: %w", old_learning_item.Key, err)
 			}
 		}
-		if position, ok := items[learning_item.Key]; ok {
-			item := course.Items[position]
-			if learning_item.GroupKey != item.GroupKey ||
-				learning_item.Kind != item.Kind ||
-				learning_item.Title != item.Title ||
-				old_position != position ||
-				learning_item.SourceURL != item.SourceURL {
-				groupID, err := KeyToID(item.GroupKey, groupKeyToID_map)
+		itemWithPositions = append(itemWithPositions, itemWithPosition{learning_item: old_learning_item, position: position})
+	}
+	if err = rows.Err(); err != nil {
+		return false, fmt.Errorf("read learning items: %w", err)
+	}
+	if err = rows.Close(); err != nil {
+		return false, fmt.Errorf("close learning item rows: %w", err)
+	}
+
+	for _, itemWithPosition := range itemWithPositions {
+		if position, ok := items[itemWithPosition.learning_item.Key]; ok {
+			importItem := course.Items[position]
+			old_position := itemWithPosition.position
+			learning_item := itemWithPosition.learning_item
+			if position != old_position ||
+				importItem.Kind != learning_item.Kind ||
+				importItem.SourceURL != learning_item.SourceURL ||
+				importItem.Title != learning_item.Title ||
+				importItem.GroupKey != learning_item.GroupKey {
+				groupID, err := KeyToID(importItem.GroupKey, groupKeyToID_map)
 				if err != nil {
 					return false, err
 				}
 				changed = true
 				_, err = tx.Exec(`
 					UPDATE learning_items
-					SET group_id = ?, kind = ?, source_url = ?, title = ?, position = ?
+					SET kind = ?, title = ?, position = ?, source_url = ?, group_id = ?
 					WHERE item_key = ? AND course_edition_id = ?
-					`, groupID, item.Kind, item.SourceURL, item.Title, position,
-					item.Key, existing.ID,
+				`, importItem.Kind, importItem.Title, position, importItem.SourceURL, groupID,
+					importItem.Key, existing.ID,
 				)
 				if err != nil {
-					return false, err
+					return false, fmt.Errorf("update learning item %q: %w", importItem.Key, err)
 				}
 			}
-			delete(items, learning_item.Key)
+			delete(items, importItem.Key)
 		} else {
-			log.Printf("course %d: learning item %q is absent from import; existing record retained", existing.ID, learning_item.Key)
+			log.Printf("course %d: learning item %q is absent from import; existing record retained", existing.ID, itemWithPosition.learning_item.Key)
 		}
 	}
-	if err = rows.Err(); err != nil {
-		return false, fmt.Errorf("read learning items: %w", err)
-	}
+
 	for position, item := range course.Items {
 		if _, isNew := items[item.Key]; !isNew {
 			continue

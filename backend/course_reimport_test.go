@@ -203,7 +203,7 @@ func TestCourseReimportRegroupsAndRetainsMissingRecords(t *testing.T) {
 }
 
 func TestCourseReimportRollsBackAllChangesOnFailure(t *testing.T) {
-	for _, failure := range []string{"sql_error", "missing_group"} {
+	for _, failure := range []string{"sql_error", "update_error", "missing_group"} {
 		t.Run(failure, func(t *testing.T) {
 			app := testApplication(t)
 			course := courseImportFixture()
@@ -215,6 +215,12 @@ func TestCourseReimportRollsBackAllChangesOnFailure(t *testing.T) {
 			course.Items = append(course.Items, CourseImportItem{Key: "lecture-new", Kind: "lecture", Title: "New", SourceURL: "https://example.org/new"})
 			if failure == "sql_error" {
 				if _, err := app.db.Exec(`CREATE TRIGGER fail_reimport BEFORE INSERT ON learning_items WHEN NEW.item_key='lecture-new' BEGIN SELECT RAISE(ABORT, 'test-only failure'); END;`); err != nil {
+					t.Fatal(err)
+				}
+			} else if failure == "update_error" {
+				// 第二项更新失败，必须同时撤销此前的课程、分组和第一项更新。
+				course.Items[1].Title = "Must roll back"
+				if _, err := app.db.Exec(`CREATE TRIGGER fail_reimport_update BEFORE UPDATE ON learning_items WHEN NEW.item_key='lab-1' BEGIN SELECT RAISE(ABORT, 'test-only update failure'); END;`); err != nil {
 					t.Fatal(err)
 				}
 			} else {
