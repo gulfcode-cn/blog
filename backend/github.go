@@ -8,6 +8,38 @@ import (
 	"time"
 )
 
+type ContributionDay struct {
+	Date              string `json:"date"`
+	ContributionCount int    `json:"contributionCount"`
+	ContributionLevel string `json:"contributionLevel"`
+}
+
+type ContributionWeek struct {
+	ContributionDays []ContributionDay `json:"contributionDays"`
+}
+
+type ContributionCalendar struct {
+	TotalContributions int                `json:"totalContributions"`
+	ContributionWeeks  []ContributionWeek `json:"weeks"`
+}
+
+type ContributionsCollection struct {
+	ContributionCalendar ContributionCalendar `json:"contributionCalendar"`
+}
+
+type User struct {
+	Login                   string                  `json:"login"`
+	ContributionsCollection ContributionsCollection `json:"contributionsCollection"`
+}
+
+type Data struct {
+	User User `json:"user"`
+}
+
+type jsonData struct {
+	Data Data `json:"data"`
+}
+
 func fetchGithubLogin(token string) (string, error) {
 	requestBody := `{"query":"query { viewer { login } }"}`
 	req, err := http.NewRequest(http.MethodPost, "https://api.github.com/graphql", strings.NewReader(requestBody))
