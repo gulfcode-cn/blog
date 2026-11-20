@@ -1,4 +1,4 @@
-# 项目交接：GitHub 贡献日历查询已通过模拟测试，下一步验证真实请求
+# 项目交接：GitHub 贡献日历查询已通过模拟测试，下一步开发 SQLite 快照
 
 > 更新：2026-11-20（Asia/Shanghai）。只保存当前状态、证据边界和下一步；历史细节见 Git 历史及专题文档。接续时先读 AGENTS.md，再核对实际仓库。
 
@@ -6,7 +6,7 @@
 
 - **当前任务（2026-11-17）：** 用户明确结束课程存储/迁移阶段，要求转向 GitHub API。按新决定先做贡献日历，再做仓库同步，不以课程导入产品流程尚未完成阻塞切换。旧测试项处理、导入差异预览/确认与前端导入仍为待办，不记为已验收。新分支 feat/github-contributions 从 feat/course-import-migration 的 a659d89 创建；不合并、不推送。用户已用本地 curl 获得 gulfcode-cn 的 viewer.login。
 - **2026-11-19 Go 客户端：** 用户完成 fetchGithubLogin 初稿，Codex 按授权修正响应错误处理。9 个模拟响应场景及后端测试、go vet 已通过。用户随后用 curl 查询了 gulfcode-cn 的 2026-11-08 至 2026-11-14 日历并提供截图（七天均为零贡献）。用户写完日历响应结构，模拟响应解码已验证。
-- **2026-11-20 贡献日历：** 用户完成 fetchContributionCalendar。七个模拟响应覆盖零贡献周、空用户、部分数据伴随 GraphQL 错误、HTTP 失败伴随日历、无效凭证、网关 HTML 及缺少周数据。后端测试与 go vet 通过。下一步用 Go 函数查询与 curl 相同的账号和日期，核对七天的输出；SQLite 快照、每日更新与前端接入待完成。
+- **2026-11-20 贡献日历：** 用户完成 fetchContributionCalendar。七个模拟响应覆盖零贡献周、空用户、部分数据伴随 GraphQL 错误、HTTP 失败伴随日历、无效凭证、网关 HTML 及缺少周数据。后端测试与 go vet 通过。Codex 已用 Go 函数向 GitHub 实发同一周的查询，收到 401 Bad credentials；测试进程未配置 BLOG_GITHUB_TOKEN，已确认真实 HTTP 错误处理。凭据可用后由 Codex 在 backend 下运行 go test -tags github_live -run '^TestLiveGitHubContributionCalendar$' -count=1 -v .，逐日对照之前的 curl 输出。下一项开发是 SQLite 快照；每日更新与前端接入待完成。
 
 - **最新迁移（2026-11-17）：** 用户要求补齐工作表并编写迁移脚本。已确认其自行执行 003；Codex 在 feat/course-import-migration（从 feat/outdated-learning-items 的 35ce9c1 创建）新增 004，保留旧记录重建 learning_items，补齐 Lab/key/source_url/group_id 和 course_groups。先验证临时库，再检查无 Go 8080 监听/数据库占用，备份并执行工作库迁移。备份 backend/data/blog.before-004-20261117-164703-718351.db，0600、Git 忽略。与备份双向比较课程、学习项旧列和会话均无差异；quick_check=ok，外键无违规。未读密码文件或输出真实会话凭证，未导入正式课程。旧三条 CS168 测试项保留为 NULL key，不自动映射/删除，同课程重导入仍会明确拒绝。下一步先确认这些测试项处理范围，再接真实导入预览/确认和前端。不要重跑 003/004/schema/seed。
 
