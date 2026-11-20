@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json/v2"
 	"fmt"
 	"net/http"
@@ -33,11 +34,15 @@ type User struct {
 }
 
 type Data struct {
-	User User `json:"user"`
+	User *User `json:"user"`
 }
 
 type jsonData struct {
-	Data Data `json:"data"`
+	Message string `json:"message"` // HTTP 错误的 JSON 正文可能包含顶层 message。
+	Data    Data   `json:"data"`
+	Errors  []struct {
+		Message string `json:"message"` // GraphQL 查询可以返回多条错误。
+	} `json:"errors"`
 }
 
 func fetchGithubLogin(token string) (string, error) {
@@ -90,4 +95,78 @@ func fetchGithubLogin(token string) (string, error) {
 		return "", fmt.Errorf("GitHub response is missing the viewer login")
 	}
 	return responseBody.Data.Viewer.Login, nil
+}
+
+func fetchContributionCalendar(token, login string, from, to time.Time) (ContributionCalendar, error) {
+	query := `
+		query($login: String!, $from: DateTime!, $to: DateTime!) {
+			user(login: $login) {
+				login
+				contributionsCollection(from: $from, to: $to) {
+					contributionCalendar {
+						totalContributions
+						weeks {
+							contributionDays {
+								date
+								contributionCount
+								contributionLevel
+							}
+						}
+					}
+				}
+			}
+		}
+	`
+
+	dataBody, err := json.Marshal(
+		map[string]any{
+			"query": query,
+			"variables": map[string]string{
+				"login": login,
+				"from":  from.UTC().Format(time.RFC3339),
+				"to":    to.UTC().Format(time.RFC3339),
+			},
+		},
+	)
+	if err != nil {
+		return ContributionCalendar{}, fmt.Errorf("encode GitHub contribution query: %w", err)
+	}
+	req, err := http.NewRequest(http.MethodPost, "https://api.github.com/graphql", bytes.NewReader(dataBody))
+	if err != nil {
+		return ContributionCalendar{}, fmt.Errorf("create GitHub request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+token)
+	client := http.Client{
+		Timeout: 20 * time.Second,
+	}
+
+	response, err := client.Do(req)
+	if err != nil {
+		return ContributionCalendar{}, fmt.Errorf("send GitHub request: %w", err)
+	}
+	defer response.Body.Close()
+	var responseData jsonData
+	decodeErr := json.UnmarshalRead(response.Body, &responseData)
+	if decodeErr != nil {
+		return ContributionCalendar{}, fmt.Errorf("decode GitHub response (HTTP %s): %w", response.Status, decodeErr)
+	}
+	errorMessage := []string{response.Status}
+	if response.StatusCode != http.StatusOK && responseData.Message != "" {
+		errorMessage = append(errorMessage, responseData.Message)
+	}
+	for _, issue := range responseData.Errors {
+		errorMessage = append(errorMessage, issue.Message)
+	}
+	if response.StatusCode != http.StatusOK || len(responseData.Errors) > 0 {
+		return ContributionCalendar{}, fmt.Errorf("GitHub contribution query failed: %s", strings.Join(errorMessage, "; "))
+	}
+	if responseData.Data.User == nil {
+		return ContributionCalendar{}, fmt.Errorf("GitHub response is missing user %q", login)
+	}
+	contributionCalendar := responseData.Data.User.ContributionsCollection.ContributionCalendar
+	if len(contributionCalendar.ContributionWeeks) == 0 {
+		return ContributionCalendar{}, fmt.Errorf("GitHub contribution calendar has no weeks")
+	}
+	return contributionCalendar, nil
 }
