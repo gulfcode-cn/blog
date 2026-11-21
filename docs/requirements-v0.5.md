@@ -344,9 +344,9 @@ Project 页面水面时间轴下方展示配置账号的贡献日历（按 2026-
 
 #### 验收标准（Acceptance Criteria）
 
-- **AC-4.1** 展示目标为最近 12 个月、账号可配置；日期边界在数据源验证时确定，不将旧版 UTC 公式视为已确认。
+- **AC-4.1** 默认展示最近 12 个月，账号可配置。数据库按账号长期保留已同步的逐日贡献，日期移出展示范围后仍保留；日期边界在数据源验证时确定，不将旧版 UTC 公式视为已确认。
 
-> - **AC-4.1** Target the last 12 months for a configurable account; validate date boundaries rather than approving the prior UTC formula.
+> - **AC-4.1** Show the last 12 months by default for the configured account. Retain synchronized daily contributions for each account after they leave the display window. Validate the date boundaries against the data source.
 
 - **AC-4.2** 每个日期的日期和贡献数可通过鼠标悬停或点击查看；触屏点击可用，并提供可用键盘访问的等价查询方式或逐日文字列表。不能仅展示不可查询逐日数据的图片。
 
