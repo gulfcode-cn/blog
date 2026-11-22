@@ -117,3 +117,94 @@ func TestFetchContributionCalendar(t *testing.T) {
 		})
 	}
 }
+
+func TestSyncContributionCalendar(t *testing.T) {
+	const login = "gulfcode-cn"
+	original := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = original })
+	today := time.Now().UTC().Truncate(24 * time.Hour)
+	initialDay := today.AddDate(0, 0, -14)
+	initialFrom := initialDay.Add(20 * time.Hour).In(time.FixedZone("UTC+8", 8*60*60))
+	lastDay := today.AddDate(0, 0, -7)
+	for _, tc := range []struct {
+		name, storedDate string
+		wantFrom         time.Time
+		wantError        string
+	}{
+		{"initial UTC midnight", "", initialDay, ""},
+		{"resume after a week", lastDay.Format(time.DateOnly), lastDay, ""},
+		{"upstream failure", lastDay.Format(time.DateOnly), lastDay, "offline"},
+		{"invalid stored date", "invalid-date", time.Time{}, "parse last covered contribution date"},
+		{"database failure", "", time.Time{}, "read last covered contribution date"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := testApplication(t)
+			if tc.storedDate != "" {
+				_, err := app.db.Exec("INSERT INTO contribution_calendar (login, covered_from, covered_through, synced_at) VALUES (?, ?, ?, 1)", login, initialDay.Format(time.DateOnly), tc.storedDate)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			var endDate string
+			if tc.name == "database failure" {
+				if err := app.db.Close(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			http.DefaultTransport = githubTestTransport(func(r *http.Request) (*http.Response, error) {
+				defer r.Body.Close()
+				if tc.wantFrom.IsZero() {
+					t.Fatal("unexpected GitHub request")
+				}
+				var payload struct {
+					Variables map[string]string `json:"variables"`
+				}
+				if err := json.UnmarshalRead(r.Body, &payload); err != nil {
+					t.Fatal(err)
+				}
+				if got := payload.Variables["from"]; got != tc.wantFrom.Format(time.RFC3339) {
+					t.Fatalf("request from=%s, want %s", got, tc.wantFrom)
+				}
+				to, err := time.Parse(time.RFC3339, payload.Variables["to"])
+				if err != nil {
+					t.Fatal(err)
+				}
+				endDate = to.Format(time.DateOnly)
+				if tc.wantError == "offline" {
+					return nil, errors.New("offline")
+				}
+				var days []string
+				for d := tc.wantFrom; !d.After(to); d = d.AddDate(0, 0, 1) {
+					days = append(days, fmt.Sprintf(`{"date":%q,"contributionCount":0,"contributionLevel":"NONE"}`, d.Format(time.DateOnly)))
+				}
+				body := `{"data":{"user":{"login":"gulfcode-cn","contributionsCollection":{"contributionCalendar":{"weeks":[{"contributionDays":[` + strings.Join(days, ",") + `]}]}}}}}`
+				return &http.Response{StatusCode: 200, Status: "200 OK", Body: io.NopCloser(strings.NewReader(body))}, nil
+			})
+			err := app.syncContributionCalendar("test", login, initialFrom)
+			if tc.wantError == "" && err != nil {
+				t.Fatal(err)
+			}
+			if tc.wantError != "" && (err == nil || !strings.Contains(err.Error(), tc.wantError)) {
+				t.Fatalf("got err=%v, want %q", err, tc.wantError)
+			}
+			if tc.name == "database failure" {
+				return
+			}
+			var start, end string
+			var synced int64
+			if err := app.db.QueryRow("SELECT covered_from, covered_through, synced_at FROM contribution_calendar WHERE login = ?", login).Scan(&start, &end, &synced); err != nil {
+				t.Fatal(err)
+			}
+			if start != initialDay.Format(time.DateOnly) {
+				t.Fatalf("unexpected start %q", start)
+			}
+			if tc.wantError != "" {
+				if end != tc.storedDate || synced != 1 {
+					t.Fatal("failed sync changed the snapshot")
+				}
+			} else if end != endDate || synced == 1 {
+				t.Fatal("sync did not save the requested range")
+			}
+		})
+	}
+}

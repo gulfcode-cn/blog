@@ -221,3 +221,26 @@ func (app *application) saveContributionCalendar(login string, calendar Contribu
 	}
 	return nil
 }
+
+// syncContributionCalendar 首次从 initialFrom 开始，之后重查最后一个已覆盖日。
+func (app *application) syncContributionCalendar(token, login string, initialFrom time.Time) error {
+	from := initialFrom.UTC().Truncate(24 * time.Hour)
+	var coveredThrough string
+	err := app.db.QueryRow(`
+		SELECT covered_through FROM contribution_calendar WHERE login = ?
+	`, login).Scan(&coveredThrough)
+	if err == nil {
+		from, err = time.Parse(time.DateOnly, coveredThrough)
+		if err != nil {
+			return fmt.Errorf("parse last covered contribution date: %w", err)
+		}
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("read last covered contribution date: %w", err)
+	}
+	to := time.Now().UTC()
+	calendar, err := fetchContributionCalendar(token, login, from, to)
+	if err != nil {
+		return fmt.Errorf("fetch contribution calendar: %w", err)
+	}
+	return app.saveContributionCalendar(login, calendar, from, to)
+}
