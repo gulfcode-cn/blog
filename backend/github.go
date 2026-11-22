@@ -2,48 +2,14 @@ package main
 
 import (
 	"bytes"
+	"database/sql"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 	"time"
 )
-
-type ContributionDay struct {
-	Date              string `json:"date"`
-	ContributionCount int    `json:"contributionCount"`
-	ContributionLevel string `json:"contributionLevel"`
-}
-
-type ContributionWeek struct {
-	ContributionDays []ContributionDay `json:"contributionDays"`
-}
-
-type ContributionCalendar struct {
-	TotalContributions int                `json:"totalContributions"`
-	ContributionWeeks  []ContributionWeek `json:"weeks"`
-}
-
-type ContributionsCollection struct {
-	ContributionCalendar ContributionCalendar `json:"contributionCalendar"`
-}
-
-type User struct {
-	Login                   string                  `json:"login"`
-	ContributionsCollection ContributionsCollection `json:"contributionsCollection"`
-}
-
-type Data struct {
-	User *User `json:"user"`
-}
-
-type jsonData struct {
-	Message string `json:"message"` // HTTP 错误的 JSON 正文可能包含顶层 message。
-	Data    Data   `json:"data"`
-	Errors  []struct {
-		Message string `json:"message"` // GraphQL 查询可以返回多条错误。
-	} `json:"errors"`
-}
 
 func fetchGithubLogin(token string) (string, error) {
 	requestBody := `{"query":"query { viewer { login } }"}`
@@ -169,4 +135,89 @@ func fetchContributionCalendar(token, login string, from, to time.Time) (Contrib
 		return ContributionCalendar{}, fmt.Errorf("GitHub contribution calendar has no weeks")
 	}
 	return contributionCalendar, nil
+}
+
+// saveContributionCalendar 在同一事务中更新账号同步信息和贡献日记录。
+func (app *application) saveContributionCalendar(login string, calendar ContributionCalendar, from, to time.Time) error {
+	if from.After(to) {
+		return errors.New("contribution range starts after it ends")
+	}
+	// 请求使用 UTC，两端的日期都在范围内；即使跨周，也要连续核对零贡献日。
+	expected := from.UTC().Truncate(24 * time.Hour)
+	endExclusive := to.UTC().Truncate(24*time.Hour).AddDate(0, 0, 1)
+	tx, err := app.db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin contribution calendar sync: %w", err)
+	}
+	defer tx.Rollback()
+
+	if login != "gulfcode-cn" { // 当前只同步博客作者的账号。
+		return errors.New("unsupported GitHub login")
+	}
+
+	var coveredFrom, coveredThrough string
+	from_format := from.UTC().Format(time.DateOnly)
+	to_format := to.UTC().Format(time.DateOnly)
+	err = tx.QueryRow(`
+		SELECT covered_from, covered_through
+		FROM contribution_calendar
+		WHERE login = ?
+	`, login).Scan(&coveredFrom, &coveredThrough)
+
+	if err == nil {
+		if coveredFrom > to_format || from_format > coveredThrough {
+			return errors.New("contribution date ranges are disconnected")
+		}
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("read contribution coverage: %w", err)
+	}
+
+	if _, err := tx.Exec(`
+		INSERT INTO contribution_calendar (login, synced_at, covered_from, covered_through)
+		VALUES (?, ?, ?, ?)
+		ON CONFLICT(login)
+		DO UPDATE SET synced_at = excluded.synced_at,
+		covered_from = MIN(contribution_calendar.covered_from, excluded.covered_from),
+		covered_through = MAX(contribution_calendar.covered_through, excluded.covered_through)
+		`, login, time.Now().Unix(), from_format, to_format); err != nil {
+		return fmt.Errorf("save contribution calendar metadata: %w", err)
+	}
+
+	for _, week := range calendar.ContributionWeeks {
+		for _, day := range week.ContributionDays {
+			if expected.Equal(endExclusive) {
+				return fmt.Errorf("unexpected contribution day %q after end of range", day.Date)
+			}
+			if want := expected.Format(time.DateOnly); day.Date != want {
+				return fmt.Errorf("expected contribution day %s, got %q", want, day.Date)
+			}
+			expected = expected.AddDate(0, 0, 1)
+			if day.ContributionCount != 0 {
+				if _, err := tx.Exec(`
+					INSERT INTO day (contributor_login, date, contribution_count, contribution_level)
+					VALUES (?, ?, ?, ?)
+					ON CONFLICT (contributor_login, date) DO UPDATE
+					SET contribution_count = ?, contribution_level = ?
+					`, login, day.Date, day.ContributionCount, day.ContributionLevel,
+					day.ContributionCount, day.ContributionLevel,
+				); err != nil {
+					return fmt.Errorf("save contribution day %s: %w", day.Date, err)
+				}
+			} else {
+				if _, err := tx.Exec(`
+						DELETE FROM day WHERE contributor_login = ? AND date = ?
+					`, login, day.Date); err != nil {
+					return fmt.Errorf("delete contribution day %s: %w", day.Date, err)
+				}
+			}
+		}
+	}
+
+	if !expected.Equal(endExclusive) {
+		return fmt.Errorf("missing contribution day %s at end of range", expected.Format(time.DateOnly))
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit contribution calendar sync: %w", err)
+	}
+	return nil
 }

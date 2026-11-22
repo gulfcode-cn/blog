@@ -48,3 +48,39 @@ type CourseImportItem struct {
 	SourceURL string `json:"source_url"`
 	GroupKey  string `json:"group_key"`
 }
+
+type ContributionDay struct {
+	Date              string `json:"date"`
+	ContributionCount int    `json:"contributionCount"`
+	ContributionLevel string `json:"contributionLevel"`
+}
+
+type ContributionWeek struct {
+	ContributionDays []ContributionDay `json:"contributionDays"`
+}
+
+type ContributionCalendar struct {
+	TotalContributions int                `json:"totalContributions"`
+	ContributionWeeks  []ContributionWeek `json:"weeks"`
+}
+
+type ContributionsCollection struct {
+	ContributionCalendar ContributionCalendar `json:"contributionCalendar"`
+}
+
+type User struct {
+	Login                   string                  `json:"login"`
+	ContributionsCollection ContributionsCollection `json:"contributionsCollection"`
+}
+
+type Data struct {
+	User *User `json:"user"`
+}
+
+type jsonData struct {
+	Message string `json:"message"` // HTTP 错误的 JSON 正文可能包含顶层 message。
+	Data    Data   `json:"data"`
+	Errors  []struct {
+		Message string `json:"message"` // GraphQL 查询可以返回多条错误。
+	} `json:"errors"`
+}
