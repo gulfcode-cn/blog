@@ -1,5 +1,7 @@
 package main
 
+import "time"
+
 // CourseEdition 是一个具体课程版本；JSON 标签保持现有前端接口约定。
 type CourseEdition struct {
 	ID           int    `json:"id"`
@@ -83,4 +85,10 @@ type jsonData struct {
 	Errors  []struct {
 		Message string `json:"message"` // GraphQL 查询可以返回多条错误。
 	} `json:"errors"`
+}
+
+type contributionCalendarMetadata struct {
+	CoveredFrom    string    `json:"coveredFrom"`
+	CoveredThrough string    `json:"coveredThrough"`
+	SyncedAt       time.Time `json:"syncedAt"`
 }

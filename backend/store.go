@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"slices"
+	"time"
 )
 
 var errInvalidStatus = errors.New("invalid status")
@@ -142,6 +143,41 @@ func (app *application) storeCourse(course CourseImport) (CourseImportResult, er
 		return CourseImportError, fmt.Errorf("commit course import: %w", err)
 	}
 	return importResult, nil
+}
+
+func (app *application) readContributions(login string) (contributionCalendarMetadata, []ContributionDay, error) {
+	var calendar contributionCalendarMetadata
+	var syncedTime int64
+	var days []ContributionDay
+	err := app.db.QueryRow(`
+		SELECT covered_from, covered_through, synced_at
+		FROM contribution_calendar
+		WHERE login = ?
+	`, login).Scan(&calendar.CoveredFrom, &calendar.CoveredThrough, &syncedTime)
+	if err != nil {
+		return contributionCalendarMetadata{}, nil, fmt.Errorf("read contribution calendar metadata: %w", err)
+	}
+	calendar.SyncedAt = time.Unix(syncedTime, 0)
+	rows, err := app.db.Query(`
+		SELECT date, contribution_count, contribution_level
+		FROM day
+		WHERE contributor_login = ?
+	`, login)
+	if err != nil {
+		return contributionCalendarMetadata{}, nil, fmt.Errorf("query contribution days: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var day ContributionDay
+		if err = rows.Scan(&day.Date, &day.ContributionCount, &day.ContributionLevel); err != nil {
+			return contributionCalendarMetadata{}, nil, fmt.Errorf("read contribution day: %w", err)
+		}
+		days = append(days, day)
+	}
+	if err := rows.Err(); err != nil {
+		return contributionCalendarMetadata{}, nil, fmt.Errorf("iterate contribution days: %w", err)
+	}
+	return calendar, days, nil
 }
 
 // checkUpdateCourseImport 合并已有课程的内容、分组和学习项，返回是否发生变化。

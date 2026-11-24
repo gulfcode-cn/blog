@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
@@ -40,6 +41,62 @@ func getResponse(t *testing.T, app *application, path string, status int) *httpt
 		t.Fatalf("%s: status=%d type=%q body=%s", path, w.Code, w.Header().Get("Content-Type"), w.Body.String())
 	}
 	return w
+}
+
+func TestPublicContributionSnapshot(t *testing.T) {
+	const date = "2026-11-24"
+	for _, tc := range []struct {
+		name   string
+		synced bool
+		count  int
+	}{
+		{"not synced", false, 0},
+		{"synced without contributions", true, 0},
+		{"synced with contributions", true, 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := testApplication(t)
+			if tc.synced {
+				_, err := app.db.Exec("INSERT INTO contribution_calendar (login, covered_from, covered_through, synced_at) VALUES ('gulfcode-cn', ?, ?, 1)", date, date)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.count > 0 {
+				_, err := app.db.Exec("INSERT INTO day (contributor_login, date, contribution_count, contribution_level) VALUES ('gulfcode-cn', ?, ?, 'FIRST_QUARTILE')", date, tc.count)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			w := getResponse(t, app, "/api/github/contributions", http.StatusOK)
+			var body struct {
+				Calendar jsontext.Value    `json:"calendar"`
+				Days     []ContributionDay `json:"days"`
+			}
+			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+				t.Fatal(err)
+			}
+			if body.Days == nil || (tc.count == 0 && len(body.Days) != 0) {
+				t.Fatalf("unexpected days: %s", w.Body.String())
+			}
+			if !tc.synced {
+				if string(body.Calendar) != "null" {
+					t.Fatalf("expected explicit null calendar: %s", w.Body.String())
+				}
+				return
+			}
+			var calendar contributionCalendarMetadata
+			if err := json.Unmarshal(body.Calendar, &calendar); err != nil {
+				t.Fatal(err)
+			}
+			if calendar.CoveredFrom != date || calendar.CoveredThrough != date || calendar.SyncedAt.Unix() != 1 {
+				t.Fatalf("unexpected calendar: %s", body.Calendar)
+			}
+			if tc.count > 0 && (len(body.Days) != 1 || body.Days[0].Date != date || body.Days[0].ContributionCount != tc.count) {
+				t.Fatalf("unexpected contribution: %v", body.Days)
+			}
+		})
+	}
 }
 
 func TestCourseItemsFilterOrderAndJSONContract(t *testing.T) {

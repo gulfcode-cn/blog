@@ -25,6 +25,7 @@ func (app *application) routes() *http.ServeMux {
 	mux.HandleFunc("POST /api/admin/logout", app.handleAdminLogout)
 	mux.HandleFunc("GET /api/admin/session", app.handleRequestAdminStatus)
 	mux.HandleFunc("POST /api/course-imports", app.requireAdmin(app.handleStoreImportCourse))
+	mux.HandleFunc("GET /api/github/contributions", app.handleGitHubContributions)
 	return mux
 }
 
@@ -207,4 +208,24 @@ func (app *application) handleStoreImportCourse(w http.ResponseWriter, r *http.R
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"import": string(result)})
+}
+
+func (app *application) handleGitHubContributions(w http.ResponseWriter, r *http.Request) {
+	var response struct {
+		Calendar *contributionCalendarMetadata `json:"calendar"`
+		Days     []ContributionDay             `json:"days"`
+	}
+	calendar, days, err := app.readContributions("gulfcode-cn")
+	if errors.Is(err, sql.ErrNoRows) {
+		writeJSON(w, http.StatusOK, response)
+		return
+	}
+	if err != nil {
+		log.Printf("read GitHub contributions: %v", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal_error"})
+		return
+	}
+	response.Calendar = &calendar
+	response.Days = days
+	writeJSON(w, http.StatusOK, response)
 }
