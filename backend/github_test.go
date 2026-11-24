@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -173,12 +174,7 @@ func TestSyncContributionCalendar(t *testing.T) {
 				if tc.wantError == "offline" {
 					return nil, errors.New("offline")
 				}
-				var days []string
-				for d := tc.wantFrom; !d.After(to); d = d.AddDate(0, 0, 1) {
-					days = append(days, fmt.Sprintf(`{"date":%q,"contributionCount":0,"contributionLevel":"NONE"}`, d.Format(time.DateOnly)))
-				}
-				body := `{"data":{"user":{"login":"gulfcode-cn","contributionsCollection":{"contributionCalendar":{"weeks":[{"contributionDays":[` + strings.Join(days, ",") + `]}]}}}}}`
-				return &http.Response{StatusCode: 200, Status: "200 OK", Body: io.NopCloser(strings.NewReader(body))}, nil
+				return zeroContributionResponse(tc.wantFrom, to), nil
 			})
 			err := app.syncContributionCalendar("test", login, initialFrom)
 			if tc.wantError == "" && err != nil {
@@ -207,4 +203,73 @@ func TestSyncContributionCalendar(t *testing.T) {
 			}
 		})
 	}
+}
+
+func zeroContributionResponse(from, to time.Time) *http.Response {
+	var days []string
+	for day := from; !day.After(to); day = day.AddDate(0, 0, 1) {
+		days = append(days, fmt.Sprintf(`{"date":%q,"contributionCount":0,"contributionLevel":"NONE"}`, day.Format(time.DateOnly)))
+	}
+	body := `{"data":{"user":{"login":"gulfcode-cn","contributionsCollection":{"contributionCalendar":{"weeks":[{"contributionDays":[` + strings.Join(days, ",") + `]}]}}}}}`
+	return &http.Response{StatusCode: 200, Status: "200 OK", Body: io.NopCloser(strings.NewReader(body))}
+}
+
+func TestCalendarSyncRetriesPartialBackfillThenResumesDaily(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Date(2025, 11, 20, 12, 0, 0, 0, time.UTC)
+		time.Sleep(time.Until(start))
+		app := testApplication(t)
+		const retry = 15 * time.Minute
+		requests := []struct {
+			wait     time.Duration
+			from, to string
+			offline  bool
+		}{
+			{0, "2025-10-17", "2025-11-17", false},
+			{0, "2025-11-17", "2025-11-20", true},
+			{retry, "2025-11-17", "2025-11-20", false},
+			{24 * time.Hour, "2025-11-20", "2025-11-21", true},
+			{retry, "2025-11-20", "2025-11-21", true},
+			{retry, "2025-11-20", "2025-11-21", true},
+			{retry, "2025-11-20", "2025-11-21", true},
+			{retry, "2025-11-20", "2025-11-21", true},
+		}
+		count := 0
+		previous := start
+		original := http.DefaultTransport
+		defer func() { http.DefaultTransport = original }()
+		http.DefaultTransport = githubTestTransport(func(r *http.Request) (*http.Response, error) {
+			defer r.Body.Close()
+			if count >= len(requests) {
+				t.Fatal("unexpected extra sync request")
+			}
+			want := requests[count]
+			count++
+			if wait := time.Since(previous); wait != want.wait {
+				t.Fatalf("request %d waited %v, want %v", count, wait, want.wait)
+			}
+			previous = time.Now()
+			var query struct {
+				Variables struct {
+					From time.Time `json:"from"`
+					To   time.Time `json:"to"`
+				} `json:"variables"`
+			}
+			if err := json.UnmarshalRead(r.Body, &query); err != nil {
+				t.Fatal(err)
+			}
+			from, to := query.Variables.From, query.Variables.To
+			if from.Format(time.DateOnly) != want.from || to.Format(time.DateOnly) != want.to {
+				t.Fatalf("request %d covered %v to %v, want %s to %s", count, from, to, want.from, want.to)
+			}
+			if want.offline {
+				return nil, errors.New("offline")
+			}
+			return zeroContributionResponse(from, to), nil
+		})
+		err := app.runCalendarSync("test", "gulfcode-cn")
+		if err == nil || count != len(requests) || !time.Now().Equal(previous) {
+			t.Fatalf("stopped after %d requests with delay %v and error %v", count, time.Since(previous), err)
+		}
+	})
 }

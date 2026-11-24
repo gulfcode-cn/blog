@@ -6,6 +6,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -238,9 +239,70 @@ func (app *application) syncContributionCalendar(token, login string, initialFro
 		return fmt.Errorf("read last covered contribution date: %w", err)
 	}
 	to := time.Now().UTC()
-	calendar, err := fetchContributionCalendar(token, login, from, to)
-	if err != nil {
-		return fmt.Errorf("fetch contribution calendar: %w", err)
+	return app.syncOverYear(from, to, login, token)
+}
+
+func (app *application) dailySyncCalendar(token, login string) error {
+	var lastSyncedAt int64
+	firstCommitDate := time.Date(2025, 10, 17, 0, 0, 0, 0, time.UTC)
+	err := app.db.QueryRow(`
+		SELECT synced_at FROM contribution_calendar WHERE login = ?
+	`, login).Scan(&lastSyncedAt)
+	if err == nil {
+		nextSyncTime := time.Unix(lastSyncedAt, 0).Add(24 * time.Hour)
+		wait := time.Until(nextSyncTime)
+		if wait > 0 {
+			time.Sleep(wait)
+		}
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("read last contribution sync time: %w", err)
 	}
-	return app.saveContributionCalendar(login, calendar, from, to)
+	return app.syncContributionCalendar(token, login, firstCommitDate)
+}
+
+func (app *application) syncOverYear(from, to time.Time, login, token string) error {
+	if from.After(to) {
+		return errors.New("contribution range starts after it ends")
+	}
+	chunkEnd := from.AddDate(0, 1, 0)
+	for from.Before(to) {
+		if to.Before(chunkEnd) {
+			chunkEnd = to
+		}
+		calendar, err := fetchContributionCalendar(token, login, from, chunkEnd)
+		if err != nil {
+			return fmt.Errorf("fetch contribution batch: %w", err)
+		}
+		if err := app.saveContributionCalendar(login, calendar, from, chunkEnd); err != nil {
+			return fmt.Errorf("save contribution batch: %w", err)
+		}
+		from = chunkEnd
+		chunkEnd = from.AddDate(0, 1, 0)
+	}
+	return nil
+}
+
+func (app *application) runCalendarSync(token, login string) error {
+	maxAttempts := 5
+	count := 0
+	for {
+		var err error
+		if count == 0 {
+			err = app.dailySyncCalendar(token, login)
+		} else {
+			err = app.syncContributionCalendar(token, login, time.Date(2025, 10, 17, 0, 0, 0, 0, time.UTC))
+		}
+		if err != nil {
+			count++
+			if count == maxAttempts {
+				log.Printf("stopping GitHub calendar sync after %d consecutive failures: %v", count, err)
+				break
+			}
+			log.Printf("GitHub calendar sync: %v", err)
+			time.Sleep(15 * time.Minute)
+		} else {
+			count = 0
+		}
+	}
+	return errors.New("GitHub calendar sync stopped after repeated failures")
 }

@@ -61,5 +61,11 @@ func run() error {
 	}
 	app := application{db: db, adminPassword: record}
 	log.Println("listening on http://127.0.0.1:8080/api/course-editions")
+	token := os.Getenv("BLOG_GITHUB_TOKEN")
+	if token == "" {
+		log.Print("GitHub calendar sync disabled: BLOG_GITHUB_TOKEN is not set")
+	} else {
+		go app.runCalendarSync(token, "gulfcode-cn")
+	}
 	return http.ListenAndServe("127.0.0.1:8080", app.routes())
 }
