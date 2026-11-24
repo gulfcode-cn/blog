@@ -2,7 +2,7 @@
 
 > 新工作台已成为 `/` 首页。旧公开首页与全站搜索侧栏已移除；`/preview` 旧链接自动跳转。管理页入口为 **http://127.0.0.1:5173/studio/progress**，目前首页不放入口，可收藏该地址。实际交互范围见 [视觉与交互设计](../docs/frontend-interaction-design.md)。
 
-Vue 3 前端。展示名为 `gulfcode`，GitHub 账号为 `gulfcode-cn`。前端核心目录在这里；Go 和 SQLite 位于 `backend/`。API 模式已接入课程读取、管理员登录/退出和学习项状态保存；mock 模式保留独立的本地编辑与导入原型。
+Vue 3 前端。展示名为 `gulfcode`，GitHub 账号为 `gulfcode-cn`。前端核心目录在这里；Go 和 SQLite 位于 `backend/`。API 模式已接入贡献日历、课程读取、管理员登录/退出和学习项状态保存。mock 模式保留独立的本地编辑与导入原型。
 
 ## 本地启动
 
@@ -35,7 +35,7 @@ npm run preview
 - `/blog`、`/friend`：共用框架与真实空状态，等待文章和友链内容。
 - About、Mail、README、终端均可拖动、关闭及最小化到底栏。标题栏支持 Alt + 方向键移动；README 恢复阅读位置，终端最小化保留输入。窗口状态仅在本次页面会话中保留。
 - Project 水面下方新增最近一年贡献图，独立于时间轴拖动/缩放，节点点击带来短暂水下光圈；格子位置固定。hover / 点击 / 键盘可查询日期和次数，方向键或 hjkl 移动，Home / End 到首尾，小屏局部横向滚动。
-- 贡献图在 mock 模式为明确标注的合成视觉样例；api 模式仅显示未同步与 GitHub 入口。没有接入真实贡献、每日同步或额外 API。预览日期按 UTC 计算，真实快照日期边界仍待后端契约验证。
+- 贡献图在 mock 模式显示明确标注的样例。API 模式读取 Go 保存的贡献快照，显示截至 UTC 今天的最近 12 个月、贡献总数和上次同步时间。斜纹格表示尚未同步的日期。
 - 首页四个主入口为 Project / Blog / Learning / Friend，下方 Mail / About me 打开窗口。首页头像打开 About，内页头像回首页；轨道支持连续加减速、暂停与点击坠入。About 固定资料头，仅详细介绍滚动，隐藏词揭开后会话内保持显示。
 - Mail 显示 `hi@gulfcode.com`，可复制或通过 `mailto:` 调起邮件应用；未验证邮箱收信。Bilibili 地址在 `src/config/site.js` 配置为 `https://space.bilibili.com/418181563`。
 - Normal/Command 叠卡切换，装饰终端支持 `cd`、`exit`、Tab 补全，成功导航后退出 Command。`hjkl` 空间选中、Enter 激活，输入时保留正常打字；Esc 返回上一页，无站内历史时回首页，首页无历史不跳走。终端无圆角输入框，使用跟随编辑位置的闪烁块状光标；Tab 直接填入完整候选，多匹配时连续 Tab 轮换，Shift+Tab 离开输入。
@@ -47,7 +47,7 @@ npm run preview
 - 界面支持中文/英文切换；语言与主题偏好保存到 `localStorage`，业务数据不存入其中。
 - 导航栏太阳表示当前浅色，点击切到深色并变成月亮；点击月亮切回浅色。覆盖首页、课程占位页、管理原型及错误页。
 
-**mock 课程状态和管理页仓库列表是样例；Project 使用 2026-10-26 核实的公开仓库本地快照。** 样例管理修改保存在当前页面内存中，刷新会恢复样例。API 模式的数据来自 Go/SQLite，点击单项保存才发送写请求；GitHub 同步和真实课程导入尚未接入。
+**mock 课程状态和管理页仓库列表是样例；Project 时间轴使用 2026-10-26 核实的公开仓库本地快照。** 样例管理修改保存在当前页面内存中，刷新会恢复样例。Project 时间轴的仓库同步与课程导入管理界面仍待接入。
 
 总进度的权重与总体状态规则仍待确认，因此课程总体进度显示占位，不计算虚构的百分比。课程学习、HW、Project 各项状态可以独立查看和编辑。当前样例只覆盖少量交互，不是完整 CS168 清单。
 
@@ -76,11 +76,18 @@ GO_API_TARGET=http://127.0.0.1:8080
 ```text
 GET /api/course-editions
 GET /api/course-editions/{id}/items
+GET /api/github/contributions
 ```
 
 字段遵循 [现有系统设计](../docs/design.md)。没有新增后端路由。列表成功时必须返回 JSON 数组，空列表为 `[]`；学习项必须属于请求的课程版本。接口模式中的错误会显示错误与重试入口，**不会回退为样例并假装读取成功**。请求默认 10 秒超时，属于当前前端实现设置，并非产品性能承诺。
 
-接口模式下直接打开 `/studio/progress` 显示管理员登录卡片，登录后可保存学习状态。Project 继续使用本地仓库快照，不向 GitHub 发请求。浏览器测试中的接口响应拦截只验证前端行为；真实 Go 联调的证据单独记录在下方。
+打开 `/project`，在浏览器 Network → Fetch/XHR 中输入 `contributions` 并刷新。访客可以看到同源 GET 请求，开发时通常经过 5173 的 Vite 转发到 8080 的 Go。打开 **Response** 查看以下字段。
+
+- 首次同步前，Go 返回 `{"calendar":null,"days":[]}`。页面显示空状态和 GitHub 主页链接。
+- 成功同步后，`calendar.coveredFrom` 与 `coveredThrough` 是已覆盖的首尾日期，`syncedAt` 是同步时间。数据库只存有贡献的日期，覆盖范围内缺少某天即为 0。范围外缺失的日期显示为“尚未同步”。合计只计算最近一年内已同步的日期。
+- 请求失败或 JSON 格式异常时，日历区提供重试。项目时间轴仍可操作。浏览器只读本地接口，后台同步由 Go 调度。
+
+若已有开发库尚缺 `contribution_calendar` 和 `day`，接口会返回 500。备份后从 `backend/` 对该库执行一次 `sqlite3 -bail data/blog.db < migrations/005_add_contribution_calendar_day.sql`；使用最新 `schema.sql` 创建的新库已含这两张表。Go 服务读取已有快照无需令牌，拉取新的 GitHub 数据才需要服务端环境变量 `BLOG_GITHUB_TOKEN`。
 
 ## 管理员入口与状态保存
 
@@ -118,6 +125,7 @@ mock 模式仍为原有演示管理页，不请求认证接口。管理员使用
 | `src/components/` | 课程卡片、时间轴、浮动窗口、目录搜索和导入预览等 |
 | `src/composables/useBlog.js` | 样例状态与读取接口之间的边界 |
 | `src/lib/api.js` | 课程读取、管理员认证和单项状态保存请求、超时和响应检查 |
+| `src/lib/contributions.js` → `src/components/WorkspaceContributions.vue` | 请求贡献快照、按覆盖范围补出逐日格子，显示在 Project 时间轴下方 |
 | `src/components/StudioAuth.vue` | 管理页登录卡片、状态查询、错误提示与退出 |
 | `src/components/StudioProgress.vue` | API 模式学习项草稿、逐项保存、撤销与错误提示 |
 | `src/composables/useLanguage.js` | 中英文界面文案 |

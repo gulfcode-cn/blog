@@ -1,27 +1,49 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { site } from '../config/site.js'
 import { isDemo } from '../composables/useBlog.js'
 import { useLanguage } from '../composables/useLanguage.js'
-import { contributionYear, demoContributions } from '../lib/contributions.js'
+import { contributionYear, demoContributions, getContributionSnapshot } from '../lib/contributions.js'
 import AppIcon from './AppIcon.vue'
 import '../styles/workspace-contributions.css'
-const { locale } = useLanguage()
+const { locale, t } = useLanguage()
 const ui = (zh, en) => locale.value === 'zh' ? zh : en
-// A visual preview uses the visitor's current UTC date. A future server snapshot
-// must supply its own explicit range and verified counts instead of this fixture.
 const range = contributionYear(new Date().toISOString().slice(0, 10))
-const days = isDemo ? demoContributions(range.dates) : []
-const total = days.reduce((sum, day) => sum + day.count, 0)
-const columns = Math.ceil((range.offset + days.length) / 7)
-const active = ref(days.length - 1), selected = ref(null), surface = ref(null), glint = ref(null)
-const months = computed(() => days.flatMap((day, index) => {
-  if (day.date.slice(-2) !== '01') return []
+const days = shallowRef(isDemo ? demoContributions(range.dates) : [])
+const calendar = ref(null)
+const source = ref(isDemo ? 'sample' : 'loading')
+const errorCode = ref('')
+async function loadSnapshot() {
+  source.value = 'loading'
+  try {
+    const snapshot = await getContributionSnapshot(site.githubUsername, range.dates)
+    calendar.value = snapshot.calendar
+    days.value = snapshot.days
+    source.value = snapshot.calendar ? 'snapshot' : 'empty'
+  } catch (error) {
+    errorCode.value = error.code || 'network_error'
+    source.value = 'error'
+  }
+}
+onMounted(() => { if (!isDemo) loadSnapshot() })
+const coveredDays = computed(() => days.value.filter(day => day.count !== null))
+const total = computed(() => coveredDays.value.reduce((sum, day) => sum + day.count, 0))
+const partial = computed(() => coveredDays.value.length < days.value.length)
+const syncedAt = computed(() => calendar.value && new Date(calendar.value.syncedAt).toISOString().slice(0, 16).replace('T', ' ') + ' UTC')
+const columns = Math.ceil((range.offset + range.dates.length) / 7)
+const active = ref(range.dates.length - 1), selected = ref(null), surface = ref(null), glint = ref(null)
+const months = computed(() => range.dates.flatMap((date, index) => {
+  if (date.slice(-2) !== '01') return []
   const column = Math.floor((range.offset + index) / 7) + 1
-  return [{ column, label: new Intl.DateTimeFormat(locale.value === 'zh' ? 'zh-CN' : 'en', { month: 'short', timeZone: 'UTC' }).format(new Date(`${day.date}T00:00:00Z`)) }]
+  return [{ column, label: new Intl.DateTimeFormat(locale.value === 'zh' ? 'zh-CN' : 'en', { month: 'short', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`)) }]
 }))
-const description = day => `${day.date} · ${day.count} ${ui('次贡献（样例）', 'contributions (sample)')}`
-const inspected = computed(() => selected.value === null ? null : days[selected.value])
+function dayCount(day) {
+  if (day.count === null) return ui('尚未同步', 'Not synced')
+  const unit = ui('次贡献', day.count === 1 ? 'contribution' : 'contributions')
+  return `${day.count} ${unit}${isDemo ? ui('（样例）', ' (sample)') : ''}`
+}
+const description = day => `${day.date} · ${dayCount(day)}`
+const inspected = computed(() => days.value[selected.value])
 function inspect(index) { selected.value = index; active.value = index }
 const tooltip = ref(null), tip = ref(null), tipPosition = ref({ x: 0, y: 0 }), tipReady = ref(false)
 function hideTip() { tip.value = null; tipReady.value = false }
@@ -31,7 +53,7 @@ async function positionTip() {
   const { width, height } = tooltip.value.getBoundingClientRect()
   let { x, y } = tip.value
   if (tip.value.mode === 'focus') {
-    const node = surface.value?.querySelector(`[data-date="${days[tip.value.index].date}"]`)
+    const node = surface.value?.querySelector(`[data-date="${days.value[tip.value.index].date}"]`)
     const box = node?.getBoundingClientRect()
     if (!box || box.bottom < 0 || box.top > innerHeight) { hideTip(); return }
     x = box.x + box.width / 2; y = box.bottom
@@ -60,13 +82,14 @@ function keys(index, event) {
   if (event.altKey || event.metaKey || event.ctrlKey || event.isComposing) return
   const deltas = { h: -7, ArrowLeft: -7, l: 7, ArrowRight: 7, k: -1, ArrowUp: -1, j: 1, ArrowDown: 1 }
   let next
-  if (event.key in deltas) next = Math.max(0, Math.min(days.length - 1, index + deltas[event.key]))
+  if (event.key in deltas) next = Math.max(0, Math.min(days.value.length - 1, index + deltas[event.key]))
   else if (event.key === 'Home') next = 0
-  else if (event.key === 'End') next = days.length - 1
+  else if (event.key === 'End') next = days.value.length - 1
   else return
   event.preventDefault(); event.stopPropagation(); inspect(next)
-  surface.value.querySelector(`[data-date="${days[next].date}"]`)?.focus({ preventScroll: true })
-  surface.value.querySelector(`[data-date="${days[next].date}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+  const node = surface.value.querySelector(`[data-date="${days.value[next].date}"]`)
+  node?.focus({ preventScroll: true })
+  node?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
 }
 let animation, media
 function ripple(clientX) {
@@ -86,21 +109,46 @@ onBeforeUnmount(() => { animation?.cancel(); media?.removeEventListener('change'
 defineExpose({ ripple })
 </script>
 <template>
-  <section ref="surface" class="wk-contributions" :aria-label="ui('GitHub 贡献图', 'GitHub contributions')" :data-source="isDemo ? 'sample' : 'unavailable'">
-    <header class="wk-contribution-heading"><h3>contributions<span> / {{ site.githubUsername }}</span></h3><span class="wk-contribution-state">{{ isDemo ? ui('视觉样例 · 非账户数据', 'Visual sample · not account data') : ui('尚未同步', 'Not synced') }}</span></header>
-    <template v-if="isDemo">
+  <section ref="surface" class="wk-contributions" :aria-label="ui('GitHub 贡献图', 'GitHub contributions')" :data-source="source">
+    <header class="wk-contribution-heading">
+      <h3>contributions<span> / {{ site.githubUsername }}</span></h3>
+      <span v-if="isDemo" class="wk-contribution-state">{{ ui('视觉样例 · 非账户数据', 'Visual sample · not account data') }}</span>
+      <span v-else-if="calendar" class="wk-contribution-state">
+        {{ ui('上次同步', 'Last synced') }} <time :datetime="calendar.syncedAt">{{ syncedAt }}</time>
+      </span>
+    </header>
+    <template v-if="days.length">
       <div class="wk-contribution-scroll" :aria-label="ui('最近一年贡献，可横向滚动', 'Last year, horizontally scrollable')">
         <div class="wk-contribution-months" :style="{ '--weeks': columns }" aria-hidden="true"><span v-for="month in months" :key="month.column" :style="{ gridColumn: `${month.column} / span 3` }">{{ month.label }}</span></div>
-        <div class="wk-contribution-grid" :style="{ '--weeks': columns }" role="group" :aria-label="ui('逐日样例贡献，方向键或 hjkl 移动，Home / End 到首尾', 'Daily sample contributions. Arrows or hjkl to move, Home / End for first / last day')">
+        <div class="wk-contribution-grid" :style="{ '--weeks': columns }" role="group" :aria-label="ui('逐日贡献，方向键或 hjkl 移动，Home / End 到首尾', 'Daily contributions. Arrows or hjkl to move, Home / End for first / last day')">
           <span v-for="n in range.offset" :key="`pad-${n}`" aria-hidden="true"></span>
           <button v-for="(day, index) in days" :key="day.date" class="wk-contribution-day" :data-date="day.date" :data-level="day.level" :tabindex="active === index ? 0 : -1" :aria-label="description(day)" :aria-describedby="tip?.index === index ? 'contribution-tooltip' : inspected?.date === day.date ? 'contribution-detail' : undefined" @pointerenter="showTip(index, $event)" @pointermove="showTip(index, $event)" @pointerleave="leaveTip" @focus="showTip(index, $event)" @blur="hideTip" @click="showTip(index, $event)" @keydown="keys(index, $event)"></button>
         </div>
       </div>
-      <div class="wk-contribution-info"><p id="contribution-detail" aria-live="polite" aria-atomic="true">{{ inspected ? description(inspected) : ui('悬停、点击或键盘选中查看日期', 'Hover, tap or focus a day to inspect') }}</p><span class="wk-contribution-legend" aria-hidden="true">{{ ui('少', 'Less') }}<i v-for="level in 5" :key="level" :data-level="level - 1"></i>{{ ui('多', 'More') }}</span></div>
-      <p class="wk-contribution-summary">{{ range.start }} — {{ range.end }} · {{ ui('样例总计', 'Sample total') }} {{ total }} · {{ ui('真实 GitHub 同步尚未接入', 'GitHub sync is not connected') }}</p>
+      <div class="wk-contribution-info">
+        <p id="contribution-detail" aria-live="polite" aria-atomic="true">{{ inspected ? description(inspected) : ui('悬停、点击或键盘选中查看日期', 'Hover, tap or focus a day to inspect') }}</p>
+        <span class="wk-contribution-legend" aria-hidden="true">
+          <span v-if="partial" class="wk-contribution-unknown-key"><i data-level="unknown"></i>{{ ui('未同步', 'Not synced') }}</span>
+          {{ ui('少', 'Less') }}<i v-for="level in 5" :key="level" :data-level="level - 1"></i>{{ ui('多', 'More') }}
+        </span>
+      </div>
+      <p class="wk-contribution-summary">
+        {{ range.start }} — {{ range.end }} ·
+        <template v-if="isDemo">{{ ui('样例总计', 'Sample total') }} {{ total }}</template>
+        <template v-else-if="!coveredDays.length">{{ ui('此范围尚无已同步日期', 'No synced dates in this period') }}</template>
+        <template v-else>{{ partial ? ui('已同步日期合计', 'Total for synced days') : ui('贡献总计', 'Total contributions') }} {{ total }}</template>
+      </p>
     </template>
-    <div v-else class="wk-contribution-empty"><p>{{ ui('还没有贡献快照', 'No contribution snapshot yet') }}</p><span>{{ ui('接入每日同步后，这里将展示最近一年的贡献。', 'Once daily sync is connected, the last year will appear here.') }}</span><a :href="`https://github.com/${site.githubUsername}`" target="_blank" rel="noopener noreferrer">{{ ui('前往 GitHub 查看', 'View on GitHub') }}<AppIcon name="external" :size="14" /></a></div>
+    <div v-else-if="source === 'loading'" class="wk-contribution-empty" role="status">{{ t('loading') }}</div>
+    <div v-else class="wk-contribution-empty">
+      <template v-if="source === 'error'">
+        <p role="alert">{{ t(errorCode === 'not_found' ? 'request_failed' : errorCode) }}</p>
+        <button class="wk-action" @click="loadSnapshot">{{ t('retry') }}</button>
+      </template>
+      <p v-else role="status">{{ ui('还没有贡献快照', 'No contribution snapshot yet') }}</p>
+      <a :href="`https://github.com/${site.githubUsername}`" target="_blank" rel="noopener noreferrer">{{ ui('前往 GitHub 查看', 'View on GitHub') }}<AppIcon name="external" :size="14" /></a>
+    </div>
     <div class="wk-contribution-refraction" aria-hidden="true"><span ref="glint" class="wk-contribution-glint"></span></div>
-    <Teleport to="body"><Transition name="wk-contribution-tip"><div v-if="tip" id="contribution-tooltip" ref="tooltip" role="tooltip" class="wk-contribution-tooltip" :style="{ left: `${tipPosition.x}px`, top: `${tipPosition.y}px`, visibility: tipReady ? 'visible' : 'hidden' }"><strong>{{ days[tip.index].date }}</strong><span>{{ days[tip.index].count }} {{ ui('次贡献（样例）', 'contributions (sample)') }}</span></div></Transition></Teleport>
+    <Teleport to="body"><Transition name="wk-contribution-tip"><div v-if="tip" id="contribution-tooltip" ref="tooltip" role="tooltip" class="wk-contribution-tooltip" :style="{ left: `${tipPosition.x}px`, top: `${tipPosition.y}px`, visibility: tipReady ? 'visible' : 'hidden' }"><strong>{{ days[tip.index].date }}</strong><span>{{ dayCount(days[tip.index]) }}</span></div></Transition></Teleport>
   </section>
 </template>

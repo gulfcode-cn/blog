@@ -1,12 +1,18 @@
+import { ApiError, requestJson } from './api.js'
+
 const DAY = 86400000
 const iso = date => date.toISOString().slice(0, 10)
+const levels = ['NONE', 'FIRST_QUARTILE', 'SECOND_QUARTILE', 'THIRD_QUARTILE', 'FOURTH_QUARTILE']
 
-// Preview calendar only. Production date boundaries belong to the eventual
-// server snapshot contract; no browser request to GitHub is made here.
+function isCalendarDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const day = new Date(`${value}T00:00:00Z`)
+  return Number.isFinite(day.valueOf()) && iso(day) === value
+}
+
 export function contributionYear(endDate) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(endDate)) throw new Error('Invalid calendar date')
+  if (!isCalendarDate(endDate)) throw new Error('Invalid calendar date')
   const end = new Date(`${endDate}T00:00:00Z`)
-  if (!Number.isFinite(end.valueOf()) || iso(end) !== endDate) throw new Error('Invalid calendar date')
   const previous = new Date(end)
   previous.setUTCFullYear(end.getUTCFullYear() - 1)
   // Feb 29 rolls to March 1 in a non-leap year; clamp to Feb 28 first.
@@ -15,6 +21,41 @@ export function contributionYear(endDate) {
   const dates = []
   for (let time = start.valueOf(); time <= end.valueOf(); time += DAY) dates.push(iso(new Date(time)))
   return { start: iso(start), end: endDate, offset: start.getUTCDay(), dates }
+}
+
+// SQLite stores positive days sparsely. Only dates inside both inclusive
+// coverage bounds can acquire a zero when their row is absent.
+export function projectContributionSnapshot(snapshot, visibleDates) {
+  if (!Array.isArray(snapshot?.days)) throw new ApiError('invalid_response')
+  const { calendar, days } = snapshot
+  if (calendar === null && days.length === 0) return { calendar: null, days: [] }
+  if (!isCalendarDate(calendar?.coveredFrom) || !isCalendarDate(calendar.coveredThrough)
+    || calendar.coveredFrom > calendar.coveredThrough || typeof calendar.syncedAt !== 'string'
+    || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(calendar.syncedAt)
+    || !isCalendarDate(calendar.syncedAt.slice(0, 10)) || !Number.isFinite(Date.parse(calendar.syncedAt))) {
+    throw new ApiError('invalid_response')
+  }
+
+  const byDate = new Map()
+  for (const day of days) {
+    if (!isCalendarDate(day?.date) || day.date < calendar.coveredFrom || day.date > calendar.coveredThrough
+      || byDate.has(day.date) || !Number.isSafeInteger(day.contributionCount) || day.contributionCount < 0
+      || !levels.includes(day.contributionLevel)) throw new ApiError('invalid_response')
+    byDate.set(day.date, { date: day.date, count: day.contributionCount, level: levels.indexOf(day.contributionLevel) })
+  }
+  return {
+    calendar,
+    days: visibleDates.map(date => {
+      if (date < calendar.coveredFrom || date > calendar.coveredThrough) return { date, count: null, level: 'unknown' }
+      return byDate.get(date) ?? { date, count: 0, level: 0 }
+    }),
+  }
+}
+
+export async function getContributionSnapshot(login, visibleDates) {
+  // The current Go endpoint serves this account only and has no login field.
+  if (login.toLowerCase() !== 'gulfcode-cn') return { calendar: null, days: [] }
+  return projectContributionSnapshot(await requestJson('/api/github/contributions'), visibleDates)
 }
 
 export function demoContributions(dates) {

@@ -13,10 +13,12 @@
 .wk-contributions [data-level="2"] { --cell-color: color-mix(in srgb, var(--wk-brand) 47%, var(--wk-panel)); }
 .wk-contributions [data-level="3"] { --cell-color: color-mix(in srgb, var(--wk-brand) 72%, var(--wk-panel)); }
 .wk-contributions [data-level="4"] { --cell-color: var(--wk-accent); }
+.wk-contributions [data-level="unknown"] { background-color: transparent; background-image: repeating-linear-gradient(135deg, transparent 0 3px, var(--wk-line) 3px 4px); }
 .workspace-home .wk-contribution-day:focus-visible, .wk-contribution-day:hover { outline: 1px solid var(--wk-focus); outline-offset: 2px; box-shadow: 0 0 8px var(--wk-focus-halo); }
 .wk-contribution-info { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-top: 16px; font-size: 10px; color: var(--wk-muted); }
 .wk-contribution-info p { min-height: 18px; font-variant-numeric: tabular-nums; }
 .wk-contribution-legend { display: inline-flex; gap: 5px; align-items: center; }
+.wk-contribution-unknown-key { display: inline-flex; align-items: center; gap: 5px; margin-inline-end: 7px; }
 .wk-contribution-legend i { width: 10px; height: 10px; }
 .wk-contribution-summary { font-size: 10px; color: var(--wk-muted); margin-top: 6px; line-height: 1.8; }
 .wk-contribution-empty { display: flex; align-items: flex-start; flex-direction: column; gap: 12px; padding: 10px 0 18px; font-size: 12px; }

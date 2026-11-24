@@ -9,7 +9,9 @@
 
 > 2026-11-01：课程列表已通过真实 Go/Vite 联调；学习项查询与接口已在用户初稿上修正并拆分文件，数据库外键列已迁移为 course_edition_id，JSON 仍使用 edition_id。检查证据与学习进度见 [handoff.md](../handoff.md)，启动、初始化和迁移说明见 [后端 README](../backend/README.md)。前端仍默认 mock，需要以 API 模式启动；管理写入等后续功能尚未完成。
 
-> 最新（2026-11-10）：API 模式 `/studio/progress` 已提供管理员登录、退出与单项状态保存，并在临时库完成真实浏览器联调。工作环境保存与视觉效果待用户验收；课程导入、GitHub 同步和部署仍未完成。下文带日期的早期验证按当时范围理解。
+> 2026-11-10：API 模式 `/studio/progress` 已提供管理员登录、退出与单项状态保存，并在临时库完成真实浏览器联调。下文带日期的早期验证按当时范围理解。
+
+> 2026-11-24：Project 贡献日历已接入公开快照接口，见第 4 节。时间轴的仓库列表仍由本地文件提供。
 
 ## 1. 第一个交付目标
 
@@ -114,7 +116,7 @@ course_edition_id 建立外键，删除版本时先拒绝存在学习项的删�
 
 ## 4. 给前后端共同使用的最小接口约定
 
-只读接口使用 GET；整数 id 是内部编号，JSON 字段使用小写下划线名称。集合直接返回 JSON 数组，无数据时返回 []，不返回 null。成功响应 Content-Type 为 application/json。
+只读接口使用 GET，成功响应的 Content-Type 为 application/json。以下两个课程接口使用整数 id 和小写下划线字段名，集合直接返回 JSON 数组，空集合返回 []。
 
 ### GET /api/course-editions
 
@@ -158,6 +160,19 @@ course_edition_id 建立外键，删除版本时先拒绝存在学习项的删�
 第二个接口要确认版本是否存在，再处理空清单。业务错误先处理并结束当前请求，成功才写任务 JSON；JSON 写出失败只记录日志，不再追加另一份响应。路由层默认的 404/405 可以沿用 net/http 行为，前端按状态码处理。
 
 接口不返回未确认算法下的 overall_progress 或 overall_status。以后新增这部分功能时，再补充约定和验收。
+
+### GET /api/github/contributions
+
+访客进入 Project 时读取 SQLite 为 `gulfcode-cn` 保存的快照。响应例（示例数字）：
+
+```json
+{
+  "calendar": {"coveredFrom":"2026-11-21","coveredThrough":"2026-11-23","syncedAt":"2026-11-23T18:00:00Z"},
+  "days": [{"date":"2026-11-22","contributionCount":3,"contributionLevel":"SECOND_QUARTILE"}]
+}
+```
+
+这份响应中，21 日和 23 日均为 0，22 日有 3 次贡献，24 日尚未同步。首次同步前返回 200 和 `{"calendar":null,"days":[]}`，数据库读取失败返回 500 和 `{"error":"internal_error"}`。前端按日期匹配明细，最近 12 个月的显示窗口只影响绘图和合计。访客读接口不触发后台同步。
 
 ## 5. 前端交接范围
 

@@ -1,5 +1,8 @@
 import { test, expect } from '@playwright/test'
 
+const projectUrl = `http://127.0.0.1:${process.env.PLAYWRIGHT_API_PORT || '5174'}/project`
+const snapshotPath = '/api/github/contributions'
+
 test('sample year exposes date and counts to hover, keyboard and touch; grid stays fixed during timeline zoom', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.goto('/project')
@@ -54,16 +57,72 @@ test('narrow graph scrolls locally, follows keyboard selection and has no page o
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
 
-test('API mode is honest about absent snapshots and makes no contribution or upstream requests', async ({ page }) => {
+test('an unsigned visitor reads only the local snapshot and can visit GitHub before the first sync', async ({ page }) => {
   const requests = []
-  page.on('request', req => { if (/api\/|api.github.com|graphql/.test(req.url())) requests.push(req.url()) })
-  await page.goto(`http://127.0.0.1:${process.env.PLAYWRIGHT_API_PORT || '5174'}/project`)
+  page.on('request', req => { if (/api\/|api\.github\.com|graphql/.test(req.url())) requests.push([req.method(), req.url()]) })
+  await page.route(`**${snapshotPath}`, route => route.fulfill({ json: { calendar: null, days: [] } }))
+  await page.goto(projectUrl)
   const graph = page.locator('.wk-contributions')
-  await expect(graph).toHaveAttribute('data-source', 'unavailable')
+  await expect(graph).toHaveAttribute('data-source', 'empty')
   await expect(graph).toContainText('还没有贡献快照')
   await expect(graph.locator('.wk-contribution-day')).toHaveCount(0)
   await expect(graph.getByRole('link')).toHaveAttribute('href', 'https://github.com/gulfcode-cn')
-  expect(requests).toEqual([])
+  expect(requests).toEqual([['GET', new URL(snapshotPath, projectUrl).href]])
+})
+
+test('a saved snapshot shows local totals, last sync and unknown days through the same interactive grid', async ({ page }) => {
+  // Pin the displayed year while allowing Vue's event timestamps to advance.
+  await page.clock.install({ time: new Date('2026-11-24T10:00:00Z') })
+  let reads = 0
+  await page.route(`**${snapshotPath}`, route => {
+    reads++
+    return route.fulfill({ json: {
+      calendar: { coveredFrom: '2025-10-17', coveredThrough: '2026-11-23', syncedAt: '2026-11-24T01:30:00+08:00' },
+      days: [
+        { date: '2026-11-22', contributionCount: 7, contributionLevel: 'FOURTH_QUARTILE' },
+        { date: '2025-11-24', contributionCount: 20, contributionLevel: 'SECOND_QUARTILE' },
+      ],
+    } })
+  })
+  await page.goto(projectUrl)
+  const graph = page.locator('.wk-contributions')
+  await expect(graph.locator('time')).toHaveText('2026-11-23 17:30 UTC')
+  await expect(graph.locator('.wk-contribution-summary')).toContainText('2025-11-25 — 2026-11-24 · 已同步日期合计 7')
+  const day = graph.locator('[data-date="2026-11-22"]')
+  await expect(day).toHaveAttribute('data-level', '4')
+  await day.hover()
+  await expect(page.getByRole('tooltip')).toContainText('7 次贡献')
+  await day.focus()
+  await page.keyboard.press('j')
+  await expect(page.getByRole('tooltip')).toContainText('0 次贡献')
+  await page.keyboard.press('End')
+  await expect(graph.locator('[data-date="2026-11-24"]')).toBeFocused()
+  await expect(page.getByRole('tooltip')).toContainText('尚未同步')
+  await page.locator('.wk-theme').click()
+  await page.locator('.wk-language').click()
+  await expect(graph.locator('.wk-contribution-summary')).toContainText('Total for synced days 7')
+  expect(reads).toBe(1)
+})
+
+test('failed and malformed reads can retry, and a synced all-zero year has a grid and a total', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-11-24T10:00:00Z') })
+  const calendar = { coveredFrom: '2025-11-25', coveredThrough: '2026-11-24', syncedAt: '2026-11-24T00:00:00Z' }
+  const responses = [
+    { status: 500, json: { error: 'internal_error' } },
+    { json: { calendar, days: null } },
+    { json: { calendar, days: [] } },
+  ]
+  await page.route(`**${snapshotPath}`, route => route.fulfill(responses.shift()))
+  await page.goto(projectUrl)
+  const graph = page.locator('.wk-contributions')
+  await expect(graph.getByRole('alert')).toContainText('服务暂时无法完成请求')
+  await expect(page.locator('.wk-timeline-node').first()).toBeVisible()
+  await graph.getByRole('button', { name: '重试' }).click()
+  await expect(graph.getByRole('alert')).toContainText('返回的数据暂时无法显示')
+  await expect(graph.locator('.wk-contribution-day')).toHaveCount(0)
+  await graph.getByRole('button', { name: '重试' }).click()
+  await expect(graph.locator('.wk-contribution-summary')).toContainText('贡献总计 0')
+  await expect(graph.locator('.wk-contribution-day[data-level="0"]')).toHaveCount(365)
 })
 
 test('hover tooltip follows the pointer, stays within the viewport and disappears on leave', async ({ page }) => {

@@ -1,10 +1,11 @@
-# 项目交接：GitHub 贡献日历已提供访客只读接口
+# 项目交接：Project 热力图已接入 Go 贡献日历
 
 > 更新于 2026-11-24（Asia/Shanghai）。接续时先读 AGENTS.md，再核对实际仓库。
 
 ## 1. 当前阶段和下一步
 
-- **2026-11-24 访客只读接口。** `GET /api/github/contributions` 公开读取 SQLite 中的覆盖日期、同步时间和贡献日。首次同步前返回 `{"calendar":null,"days":[]}`。同步过且全为零时，`calendar` 包含覆盖日期，`days` 仍为空数组。下一步是将前端热力图的 API 模式接入该接口。
+- **2026-11-24 Project 前端。** API 模式进入 `/project` 后从本站 Go 读取贡献日历。已通过浏览器 → Vite → Go → 临时 SQLite 验证首次无快照、同步区间全零、有贡献、部分覆盖及排除一年前的记录。此次只读检查发现工作库尚缺迁移 005 的两张表，未改工作库。个人账号实数预览还需在工作库应用 005 并完成同步；仓库列表同步是独立待办。
+- **2026-11-24 访客只读接口。** `GET /api/github/contributions` 公开读取 SQLite 中的覆盖日期、同步时间和贡献日。首次同步前返回 `{"calendar":null,"days":[]}`。同步过且全为零时，`calendar` 包含覆盖日期，`days` 仍为空数组。
 - **2026-11-24 后台同步。** 服务启动时从环境读取 `BLOG_GITHUB_TOKEN`，提供令牌时启动同步任务。正常同步间隔为 24 小时。分月回填中断后等待 15 分钟，从 SQLite 已覆盖的最后一天重试；整轮成功后恢复每日调度。连续失败 5 次后任务停止。已用临时 SQLite、模拟时钟和模拟 GitHub 验证这些行为，真实 GitHub 调度联调待补。
 - **2026-11-22 增量同步。** 首次从 `initialFrom` 建立覆盖范围，之后从 `covered_through` 当天 UTC 零点重新查询。已有账号的保存操作要求新旧区间至少重叠一天；事务内校验逐日连续，正数覆盖写入、零值删除。已验证上游失败保留覆盖范围、旧日期解析错误及数据库查询失败。
 - **2026-11-21 历史记录：** 开发者确认长期保留逐日贡献，默认仍展示最近 12 个月。当前按天存储与增量同步处于开发中。开发者于 2026-11-22 确认首次回填从 2025-10-17 开始，对应本人第一次 GitHub 提交；跨年的历史需要按 API 请求范围分段同步。
@@ -66,10 +67,12 @@
 - 认证：StudioAuth 的状态与 busy 事件传给 StudioView；首次访问/窗口聚焦查询会话。密码不写浏览器存储，提交后清空；Cookie 自动随同源请求发送。
 - 保存：StudioProgress.save → useBlog.saveItemStatus → api.updateItemStatus → 现有 Go PATCH；仅验证成功响应后改共享状态。管理页首次挂载强制重新读取，草稿只在组件内存，退出后锁定但不丢弃同页草稿。样式在 styles/studio.css。
 - mock 管理原型仍独立；API 模式未实现课程导入/项目管理，直接访问这两个管理地址暂显示同一认证/进度界面。课程总体百分比和总体状态仍不计算。
-- 公开视觉初版已有主题缓动、身份迁移/轨道、目录与搜索、键盘、窗口、项目时间轴和贡献图交互。Project 仍是本地仓库快照；贡献图 mock 为样例，api 为未同步；真实 GitHub 同步未完成。Blog/Friend 内容及课程详情仍有占位。
+- 公开视觉初版已有主题缓动、身份迁移/轨道、目录与搜索、键盘、窗口、项目时间轴和贡献图交互。Project 时间轴仍使用本地仓库快照。贡献图在 mock 模式显示样例，在 API 模式读取 Go 保存的日历。Blog/Friend 内容及课程详情仍有占位。
 - 名称 gulfcode，GitHub gulfcode-cn，Bilibili 418181563，Mail 暂定 hi@gulfcode.com。启动与操作见 [frontend/README.md](frontend/README.md)，视觉规则见 [交互设计](docs/frontend-interaction-design.md)。
 
 ## 5. 验证证据
+
+- 2026-11-24 贡献图接入：前端单元测试 16 项、API 模式构建、后端测试及最终完整 Chromium 回归 65 项通过。修正了贡献图测试冻结时钟导致的键盘事件问题；另一次全量回归中，Learning 搜索的既有 Enter 定位用例偶发失败，全量重跑通过。使用临时 SQLite 测试数据实际通过 Vite 和 Go 验证了三次 200 响应、逐日查询和年度合计，浏览器未向 GitHub 发请求。效果图在 `frontend/test-results/contributions-api-fixture.png`。
 
 - 2026-11-17 迁移 004：完整后端 go test ./...、go vet ./... 和 git diff --check 通过。新增正式测试在临时旧库验证学习项全部旧字段及课程/虚构会话保留、Lab/同课程 key 唯一/同课程组外键等约束、迁移后正式导入流程可用、旧 NULL key 继续拒绝；使用实际 sqlite3 -bail 子进程验证换表后提交前故障会回滚，以及重复迁移拒绝且数据不变。随后工作库经备份实际执行 004，双向 EXCEPT 比较旧列、课程和会话无差异，quick_check=ok、foreign_key_check 无违规。没有改前端或做新浏览器联调。
 
