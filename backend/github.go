@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -253,4 +255,64 @@ func (app *application) runCalendarSync(token, login string) error {
 		}
 	}
 	return errors.New("GitHub calendar sync stopped after repeated failures")
+}
+
+// fetchGithubRepositories 只有在读完所有页后才返回仓库列表。
+func fetchGithubRepositories(login string) ([]repository, error) {
+	endpoint := fmt.Sprintf("https://api.github.com/users/%s/repos?type=owner&per_page=100", url.PathEscape(login))
+	client := &http.Client{Timeout: 20 * time.Second}
+	repositories := make([]repository, 0)
+	seen := make(map[string]bool)
+	for endpoint != "" {
+		if !strings.HasPrefix(endpoint, "https://api.github.com/") {
+			return nil, errors.New("unexpected GitHub repository pagination URL")
+		}
+		if seen[endpoint] {
+			return nil, errors.New("GitHub repository pagination returned a repeated URL")
+		}
+		seen[endpoint] = true
+		page, next, err := fetchRepositoryPage(client, endpoint)
+		if err != nil {
+			return nil, err
+		}
+		repositories = append(repositories, page...)
+		endpoint = next
+	}
+	return repositories, nil
+}
+
+var nextPagePattern = regexp.MustCompile(`(?i)<([^<>]+)>\s*;\s*rel\s*=\s*"next"`)
+
+// GitHub 的 Link 可包含 prev、next、first 和 last，且可能分成多行。
+func nextPageURL(header http.Header) string {
+	for _, link := range header.Values("Link") {
+		if match := nextPagePattern.FindStringSubmatch(link); match != nil {
+			return match[1]
+		}
+	}
+	return ""
+}
+
+func fetchRepositoryPage(client *http.Client, endpoint string) ([]repository, string, error) {
+	req, err := http.NewRequest(http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, "", fmt.Errorf("create GitHub repository request: %w", err)
+	}
+	response, err := client.Do(req)
+	if err != nil {
+		return nil, "", fmt.Errorf("send GitHub repository request: %w", err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return nil, "", fmt.Errorf("list GitHub repositories: HTTP %d", response.StatusCode)
+	}
+	var repositories []repository
+	decodeErr := json.UnmarshalRead(response.Body, &repositories)
+	if decodeErr != nil {
+		return nil, "", fmt.Errorf("decode GitHub response (HTTP %s): %w", response.Status, decodeErr)
+	}
+	if repositories == nil {
+		return nil, "", errors.New("GitHub repository list is null")
+	}
+	return repositories, nextPageURL(response.Header), nil
 }

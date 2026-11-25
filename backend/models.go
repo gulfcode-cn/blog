@@ -92,3 +92,12 @@ type contributionCalendarMetadata struct {
 	CoveredThrough string    `json:"coveredThrough"`
 	SyncedAt       time.Time `json:"syncedAt"`
 }
+
+type repository struct {
+	ID          int64     `json:"id"`
+	Name        string    `json:"name"`
+	HTMLURL     string    `json:"html_url"`
+	CreatedAt   time.Time `json:"created_at"`
+	Description *string   `json:"description"`
+	Language    *string   `json:"language"`
+}

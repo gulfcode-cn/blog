@@ -16,6 +16,78 @@ type githubTestTransport func(*http.Request) (*http.Response, error)
 
 func (f githubTestTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
+func TestFetchGithubRepositories(t *testing.T) {
+	const first = "https://api.github.com/users/example/repos?type=owner&per_page=100"
+	const second = "https://api.github.com/users/example/repos?per_page=100&type=owner&page=2"
+	next := []string{`<` + first + `>; rel="first"`, `<` + second + `>; rel="next", <` + second + `>; rel="last"`}
+	prev := []string{`<` + first + `>; rel="prev"`}
+	var entries []string
+	for id := 1; id <= 100; id++ {
+		entries = append(entries, fmt.Sprintf(`{"id":%d}`, id))
+	}
+	hundred := "[" + strings.Join(entries, ",") + "]"
+	type page struct {
+		url    string
+		status int
+		body   string
+		links  []string
+	}
+	full := page{first, 200, hundred, next}
+	original := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = original })
+	for _, tc := range []struct {
+		name      string
+		pages     []page
+		wantCount int
+		wantError string
+	}{
+		{"empty array", []page{{first, 200, "[]", nil}}, 0, ""},
+		{"exactly one hundred", []page{{first, 200, hundred, nil}}, 100, ""},
+		{"one hundred and one", []page{full, {second, 200, `[{"id":101}]`, prev}}, 101, ""},
+		{"second page unavailable", []page{full, {second, 502, "Bad Gateway", nil}}, 0, "HTTP 502"},
+		{"second page null", []page{full, {second, 200, "null", nil}}, 0, "list is null"},
+		{"second page malformed", []page{full, {second, 200, "{", nil}}, 0, "decode GitHub response"},
+		{"repeated next URL", []page{{first, 200, hundred, []string{`<` + first + `>; rel="next"`}}}, 0, "repeated URL"},
+		{"unexpected next host", []page{{first, 200, hundred, []string{`<https://example.com/repos>; rel="next"`}}}, 0, "pagination URL"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			http.DefaultTransport = githubTestTransport(func(r *http.Request) (*http.Response, error) {
+				if calls >= len(tc.pages) {
+					t.Fatalf("unexpected extra request: %s", r.URL)
+				}
+				p := tc.pages[calls]
+				calls++
+				if r.Method != http.MethodGet || r.URL.String() != p.url {
+					t.Fatalf("got %s %s, want GET %s", r.Method, r.URL, p.url)
+				}
+				return &http.Response{
+					StatusCode: p.status, Status: fmt.Sprintf("%d %s", p.status, http.StatusText(p.status)),
+					Header: http.Header{"Link": p.links}, Body: io.NopCloser(strings.NewReader(p.body)),
+				}, nil
+			})
+			repos, err := fetchGithubRepositories("example")
+			if calls != len(tc.pages) {
+				t.Fatalf("made %d requests, want %d", calls, len(tc.pages))
+			}
+			if tc.wantError != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantError) || repos != nil {
+					t.Fatalf("got %d repositories and error %v, want nil and %q", len(repos), err, tc.wantError)
+				}
+				return
+			}
+			if err != nil || repos == nil || len(repos) != tc.wantCount {
+				t.Fatalf("got %d repositories and error %v, want %d", len(repos), err, tc.wantCount)
+			}
+			for i, repo := range repos {
+				if repo.ID != int64(i+1) {
+					t.Fatalf("repository %d has ID %d", i, repo.ID)
+				}
+			}
+		})
+	}
+}
+
 func TestFetchContributionCalendar(t *testing.T) {
 	original := http.DefaultTransport
 	t.Cleanup(func() { http.DefaultTransport = original })
