@@ -43,6 +43,35 @@ func getResponse(t *testing.T, app *application, path string, status int) *httpt
 	return w
 }
 
+func TestPublicRepositories(t *testing.T) {
+	app := testApplication(t)
+	const path = "/api/github/repositories/gulfcode-cn"
+	if body := getResponse(t, app, path, http.StatusOK).Body.String(); strings.TrimSpace(body) != "[]" {
+		t.Fatalf("empty list: %s", body)
+	}
+	_, err := app.db.Exec(`
+		INSERT INTO repository (id, login, name, html_url, created_at, selected) VALUES
+			(1, 'gulfcode-cn', 'blog', 'https://example.org/blog', 123, 1),
+			(2, 'gulfcode-cn', 'draft', 'https://example.org/draft', 123, 0),
+			(3, 'other', 'other', 'https://example.org/other', 123, 1)
+	`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := getResponse(t, app, path, http.StatusOK)
+	var repos []repository
+	if err := json.Unmarshal(w.Body.Bytes(), &repos); err != nil || len(repos) != 1 || repos[0].ID != 1 {
+		t.Fatalf("selected repositories: %s, err=%v", w.Body.String(), err)
+	}
+	if _, err := app.db.Exec("DROP TABLE repository"); err != nil {
+		t.Fatal(err)
+	}
+	w = getResponse(t, app, path, http.StatusInternalServerError)
+	if body := strings.TrimSpace(w.Body.String()); body != `{"error":"internal_error"}` {
+		t.Fatalf("database error: %s", body)
+	}
+}
+
 func TestPublicContributionSnapshot(t *testing.T) {
 	const date = "2026-11-24"
 	for _, tc := range []struct {

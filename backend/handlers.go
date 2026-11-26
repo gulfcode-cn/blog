@@ -26,6 +26,7 @@ func (app *application) routes() *http.ServeMux {
 	mux.HandleFunc("GET /api/admin/session", app.handleRequestAdminStatus)
 	mux.HandleFunc("POST /api/course-imports", app.requireAdmin(app.handleStoreImportCourse))
 	mux.HandleFunc("GET /api/github/contributions", app.handleGitHubContributions)
+	mux.HandleFunc("GET /api/github/repositories/gulfcode-cn", app.handleGitHubRepositories)
 	return mux
 }
 
@@ -228,4 +229,14 @@ func (app *application) handleGitHubContributions(w http.ResponseWriter, r *http
 	response.Calendar = &calendar
 	response.Days = days
 	writeJSON(w, http.StatusOK, response)
+}
+
+func (app *application) handleGitHubRepositories(w http.ResponseWriter, r *http.Request) {
+	repositories, err := app.readGitHubRepositories("gulfcode-cn")
+	if err != nil {
+		log.Printf("read selected GitHub repositories: %v", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal_error"})
+		return
+	}
+	writeJSON(w, http.StatusOK, repositories)
 }

@@ -174,6 +174,10 @@ course_edition_id 建立外键，删除版本时先拒绝存在学习项的删�
 
 这份响应中，21 日和 23 日均为 0，22 日有 3 次贡献，24 日尚未同步。首次同步前返回 200 和 `{"calendar":null,"days":[]}`，数据库读取失败返回 500 和 `{"error":"internal_error"}`。前端按日期匹配明细，最近 12 个月的显示窗口只影响绘图和合计。访客读接口不触发后台同步。
 
+### GET /api/github/repositories/gulfcode-cn
+
+访客可直接读取 SQLite 中 `gulfcode-cn` 已勾选的公开仓库。成功返回 200 和 JSON 数组，字段为 `id`、`name`、`html_url`、`created_at`、`description` 和 `language`。没有选中项时返回 `[]`。数据库读取失败时返回 500 和 `{"error":"internal_error"}`，具体原因写入服务端日志。仓库同步由独立操作触发。
+
 ## 5. 前端交接范围
 
 - 使用上述同一份 JSON 示例做初期 mock，显式区分开发样例与后端真实读取；接口就绪后替换数据来源。
