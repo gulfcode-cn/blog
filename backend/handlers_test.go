@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -69,6 +70,77 @@ func TestPublicRepositories(t *testing.T) {
 	w = getResponse(t, app, path, http.StatusInternalServerError)
 	if body := strings.TrimSpace(w.Body.String()); body != `{"error":"internal_error"}` {
 		t.Fatalf("database error: %s", body)
+	}
+}
+
+func TestAdminRepositorySync(t *testing.T) {
+	const path = "/api/github/repositories/gulfcode-cn/sync"
+	for _, tc := range []struct {
+		name         string
+		authorized   bool
+		upstreamDown bool
+		rejectSave   bool
+		wantCode     int
+		wantBody     string
+	}{
+		{"visitor", false, false, false, 401, `{"error":"unauthorized"}`},
+		{"admin", true, false, false, 200, `{"synced":true}`},
+		{"GitHub unavailable", true, true, false, 500, `{"error":"internal_error"}`},
+		{"write rejected", true, false, true, 500, `{"error":"internal_error"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := testApplication(t)
+			_, err := app.db.Exec(`INSERT INTO repository (id, login, name, html_url, created_at, selected)
+				VALUES (7, 'gulfcode-cn', 'before', 'https://example.org/before', 1, 1)`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.rejectSave {
+				_, err := app.db.Exec(`CREATE TRIGGER reject_update BEFORE UPDATE ON repository
+					BEGIN SELECT RAISE(ABORT, 'simulated database failure'); END`)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			calls := 0
+			original := http.DefaultTransport
+			t.Cleanup(func() { http.DefaultTransport = original })
+			http.DefaultTransport = githubTestTransport(func(r *http.Request) (*http.Response, error) {
+				calls++
+				if r.Method != http.MethodGet || r.URL.Host != "api.github.com" || r.URL.Path != "/users/gulfcode-cn/repos" {
+					t.Fatalf("unexpected GitHub request: %s %s", r.Method, r.URL)
+				}
+				if tc.upstreamDown {
+					return &http.Response{StatusCode: http.StatusServiceUnavailable, Body: http.NoBody}, nil
+				}
+				body := `[{"id":7,"name":"after","html_url":"https://example.org/after","created_at":"2026-01-01T00:00:00Z"}]`
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})
+			r := httptest.NewRequest(http.MethodPost, path, nil)
+			if tc.authorized {
+				token, err := app.createAdminSession()
+				if err != nil {
+					t.Fatal(err)
+				}
+				r.AddCookie(&http.Cookie{Name: "admin_session", Value: token})
+			}
+			w := httptest.NewRecorder()
+			app.routes().ServeHTTP(w, r)
+			if w.Code != tc.wantCode || w.Body.String() != tc.wantBody {
+				t.Fatalf("got %d %s, want %d %s", w.Code, w.Body.String(), tc.wantCode, tc.wantBody)
+			}
+			if (!tc.authorized && calls != 0) || (tc.authorized && calls != 1) {
+				t.Fatalf("authorized=%t, GitHub requests=%d", tc.authorized, calls)
+			}
+			name := "before"
+			if tc.wantCode == http.StatusOK {
+				name = "after"
+			}
+			repos, err := app.readGitHubRepositories("gulfcode-cn")
+			if err != nil || len(repos) != 1 || repos[0].ID != 7 || repos[0].Name != name {
+				t.Fatalf("expected selected repository %q, got %v, err=%v", name, repos, err)
+			}
+		})
 	}
 }
 

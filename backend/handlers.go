@@ -8,12 +8,14 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"sync"
 )
 
 // application 保存处理请求时共用的资源；方法通过 app.db 使用数据库。
 type application struct {
-	db            *sql.DB
-	adminPassword passwordRecord
+	db               *sql.DB
+	adminPassword    passwordRecord
+	repositorySyncMu sync.Mutex
 }
 
 func (app *application) routes() *http.ServeMux {
@@ -27,6 +29,7 @@ func (app *application) routes() *http.ServeMux {
 	mux.HandleFunc("POST /api/course-imports", app.requireAdmin(app.handleStoreImportCourse))
 	mux.HandleFunc("GET /api/github/contributions", app.handleGitHubContributions)
 	mux.HandleFunc("GET /api/github/repositories/gulfcode-cn", app.handleGitHubRepositories)
+	mux.HandleFunc("POST /api/github/repositories/gulfcode-cn/sync", app.requireAdmin(app.handleSyncRepositories))
 	return mux
 }
 
@@ -239,4 +242,13 @@ func (app *application) handleGitHubRepositories(w http.ResponseWriter, r *http.
 		return
 	}
 	writeJSON(w, http.StatusOK, repositories)
+}
+
+func (app *application) handleSyncRepositories(w http.ResponseWriter, r *http.Request) {
+	if err := app.syncRepositories("gulfcode-cn"); err != nil {
+		log.Printf("sync GitHub repositories: %v", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal_error"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"synced": true})
 }

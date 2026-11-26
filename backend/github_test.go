@@ -16,6 +16,43 @@ type githubTestTransport func(*http.Request) (*http.Response, error)
 
 func (f githubTestTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
+func TestOverlappingRepositorySyncKeepsNewerSnapshot(t *testing.T) {
+	app := testApplication(t)
+	firstFetch, releaseFirst := make(chan struct{}), make(chan struct{})
+	original := http.DefaultTransport
+	defer func() { http.DefaultTransport = original }()
+	calls := 0
+	http.DefaultTransport = githubTestTransport(func(*http.Request) (*http.Response, error) {
+		calls++
+		body := `[{"id":17,"name":"new-repo"}]`
+		if calls == 1 {
+			close(firstFetch)
+			<-releaseFirst
+			body = "[]"
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})
+	results := make(chan error, 2)
+	go func() { results <- app.syncRepositories("gulfcode-cn") }()
+	<-firstFetch
+	// 第一次抓取还未返回，此时第二次同步必须等待。
+	if app.repositorySyncMu.TryLock() {
+		app.repositorySyncMu.Unlock()
+		t.Error("a second sync could acquire the lock during the first fetch")
+	}
+	go func() { results <- app.syncRepositories("gulfcode-cn") }()
+	close(releaseFirst)
+	for range 2 {
+		if err := <-results; err != nil {
+			t.Error(err)
+		}
+	}
+	var name string
+	if err := app.db.QueryRow("SELECT name FROM repository WHERE id = 17").Scan(&name); err != nil || name != "new-repo" {
+		t.Fatalf("newer snapshot lost: name=%q err=%v", name, err)
+	}
+}
+
 func TestFetchGithubRepositories(t *testing.T) {
 	const first = "https://api.github.com/users/example/repos?type=owner&per_page=100"
 	const second = "https://api.github.com/users/example/repos?per_page=100&type=owner&page=2"

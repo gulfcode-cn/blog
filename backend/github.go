@@ -368,3 +368,18 @@ func (app *application) saveRepositories(repositories []repository, login string
 
 	return tx.Commit()
 }
+
+func (app *application) syncRepositories(login string) error {
+	// 从抓取到保存按次执行，防止先发后到的旧列表覆盖较新的结果。
+	app.repositorySyncMu.Lock()
+	defer app.repositorySyncMu.Unlock()
+
+	repositories, err := fetchGithubRepositories(login)
+	if err != nil {
+		return fmt.Errorf("fetch repositories for %q: %w", login, err)
+	}
+	if err := app.saveRepositories(repositories, login); err != nil {
+		return fmt.Errorf("save repositories for %q: %w", login, err)
+	}
+	return nil
+}

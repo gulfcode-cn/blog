@@ -178,6 +178,10 @@ course_edition_id 建立外键，删除版本时先拒绝存在学习项的删�
 
 访客可直接读取 SQLite 中 `gulfcode-cn` 已勾选的公开仓库。成功返回 200 和 JSON 数组，字段为 `id`、`name`、`html_url`、`created_at`、`description` 和 `language`。没有选中项时返回 `[]`。数据库读取失败时返回 500 和 `{"error":"internal_error"}`，具体原因写入服务端日志。仓库同步由独立操作触发。
 
+### POST /api/github/repositories/gulfcode-cn/sync
+
+管理员用现有会话 Cookie 发起同步，无需请求正文。后端读完 GitHub 返回的所有页，再将完整列表写入 SQLite。事务提交后返回 200 和 `{"synced":true}`。无有效会话时返回 401；抓取或保存失败时返回 500 和 `{"error":"internal_error"}`，保留上次成功的数据。同一进程内多个仓库同步请求依次执行。
+
 ## 5. 前端交接范围
 
 - 使用上述同一份 JSON 示例做初期 mock，显式区分开发样例与后端真实读取；接口就绪后替换数据来源。
