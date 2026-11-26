@@ -57,6 +57,29 @@ func TestSaveRepositoriesReturnsCommitError(t *testing.T) {
 	}
 }
 
+func TestReadGitHubRepositoriesFiltersByLoginAndSelection(t *testing.T) {
+	app := testApplication(t)
+	_, err := app.db.Exec(`
+		INSERT INTO repository (id, login, name, html_url, created_at, selected) VALUES
+			(10, 'gulfcode-cn', 'visible', 'https://example.org/visible', 1, 1),
+			(11, 'gulfcode-cn', 'unselected', 'https://example.org/unselected', 1, 0),
+			(12, 'other', 'also-visible', 'https://example.org/also-visible', 1, 1)
+	`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for login, wantID := range map[string]int64{"gulfcode-cn": 10, "other": 12} {
+		repos, err := app.readGitHubRepositories(login)
+		if err != nil || len(repos) != 1 || repos[0].ID != wantID {
+			t.Fatalf("login %q: got %v, err=%v; want repository %d", login, repos, err, wantID)
+		}
+	}
+	repos, err := app.readGitHubRepositories("absent")
+	if err != nil || repos == nil || len(repos) != 0 {
+		t.Fatalf("absent login: got %#v, err=%v; want an empty slice", repos, err)
+	}
+}
+
 func TestSaveContributionCalendarDaySequence(t *testing.T) {
 	const login = "gulfcode-cn"
 	zone := time.FixedZone("UTC+8", 8*60*60)

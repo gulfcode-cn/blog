@@ -180,6 +180,32 @@ func (app *application) readContributions(login string) (contributionCalendarMet
 	return calendar, days, nil
 }
 
+func (app *application) readGitHubRepositories(login string) ([]repository, error) {
+	repos := make([]repository, 0)
+	rows, err := app.db.Query(`
+		SELECT id, name, html_url, created_at, description, language
+		FROM repository
+		WHERE selected = ? AND login = ?
+	`, 1, login)
+	if err != nil {
+		return nil, fmt.Errorf("query selected GitHub repositories: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var repo repository
+		var createdAt int64
+		if err := rows.Scan(&repo.ID, &repo.Name, &repo.HTMLURL, &createdAt, &repo.Description, &repo.Language); err != nil {
+			return nil, fmt.Errorf("scan selected GitHub repository: %w", err)
+		}
+		repo.CreatedAt = time.Unix(createdAt, 0)
+		repos = append(repos, repo)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate selected GitHub repositories: %w", err)
+	}
+	return repos, nil
+}
+
 // checkUpdateCourseImport 合并已有课程的内容、分组和学习项，返回是否发生变化。
 // 缺失旧项保留并标记过时，再次出现则解除标记；事务由 storeCourse 统一提交或回滚。
 func checkUpdateCourseImport(course CourseImport, existing CourseEdition, tx *sql.Tx) (changed bool, err error) {
