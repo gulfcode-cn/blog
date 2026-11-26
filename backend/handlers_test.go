@@ -73,6 +73,59 @@ func TestPublicRepositories(t *testing.T) {
 	}
 }
 
+func TestRepositorySelectionRoute(t *testing.T) {
+	app := testApplication(t)
+	_, err := app.db.Exec(`INSERT INTO repository (id, login, name, html_url, created_at) VALUES
+		(7, 'gulfcode-cn', 'blog', 'https://example.org/blog', 1),
+		(8, 'other', 'other', 'https://example.org/other', 1)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := app.createAdminSession()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := app.routes()
+	patch := func(id string, admin bool, code int, body string) {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodPatch, "/api/github/repositories/select/"+id, nil)
+		if admin {
+			r.AddCookie(&http.Cookie{Name: "admin_session", Value: token})
+		}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != code || w.Body.String() != body {
+			t.Errorf("PATCH %s: got %d %s, want %d %s", id, w.Code, w.Body.String(), code, body)
+		}
+	}
+	patch("7", false, 401, `{"error":"unauthorized"}`)
+	for _, id := range []string{"abc", "0", "-1", "9223372036854775808"} {
+		patch(id, true, 400, `{"error":"invalid_repository_id"}`)
+	}
+	patch("9", true, 404, `{"error":"repository_not_found"}`)
+	patch("8", true, 404, `{"error":"repository_not_found"}`)
+	var otherSelected int
+	if err := app.db.QueryRow("SELECT selected FROM repository WHERE id = 8").Scan(&otherSelected); err != nil || otherSelected != 0 {
+		t.Fatalf("other repository: selected=%d err=%v", otherSelected, err)
+	}
+	const publicPath = "/api/github/repositories/gulfcode-cn"
+	const changed = `{"selected_status_changed":true}`
+	patch("7", true, 200, changed)
+	w := getResponse(t, app, publicPath, http.StatusOK)
+	var repos []repository
+	if err := json.Unmarshal(w.Body.Bytes(), &repos); err != nil || len(repos) != 1 || repos[0].ID != 7 {
+		t.Errorf("after selection: %s, err=%v", w.Body.String(), err)
+	}
+	patch("7", true, 200, changed)
+	if w := getResponse(t, app, publicPath, http.StatusOK); w.Body.String() != "[]" {
+		t.Errorf("after deselection: %s", w.Body.String())
+	}
+	if _, err := app.db.Exec("DROP TABLE repository"); err != nil {
+		t.Fatal(err)
+	}
+	patch("7", true, 500, `{"error":"internal_error"}`)
+}
+
 func TestAdminRepositorySync(t *testing.T) {
 	const path = "/api/github/repositories/gulfcode-cn/sync"
 	for _, tc := range []struct {

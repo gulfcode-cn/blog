@@ -30,6 +30,7 @@ func (app *application) routes() *http.ServeMux {
 	mux.HandleFunc("GET /api/github/contributions", app.handleGitHubContributions)
 	mux.HandleFunc("GET /api/github/repositories/gulfcode-cn", app.handleGitHubRepositories)
 	mux.HandleFunc("POST /api/github/repositories/gulfcode-cn/sync", app.requireAdmin(app.handleSyncRepositories))
+	mux.HandleFunc("PATCH /api/github/repositories/select/{id}", app.requireAdmin(app.handleSelectRepository))
 	return mux
 }
 
@@ -251,4 +252,23 @@ func (app *application) handleSyncRepositories(w http.ResponseWriter, r *http.Re
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"synced": true})
+}
+
+func (app *application) handleSelectRepository(w http.ResponseWriter, r *http.Request) {
+	repositoryID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || repositoryID <= 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_repository_id"})
+		return
+	}
+	err = app.selectGitHubRepository("gulfcode-cn", repositoryID)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "repository_not_found"})
+		return
+	}
+	if err != nil {
+		log.Printf("change selection for GitHub repository %d: %v", repositoryID, err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal_error"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"selected_status_changed": true})
 }

@@ -206,6 +206,25 @@ func (app *application) readGitHubRepositories(login string) ([]repository, erro
 	return repos, nil
 }
 
+func (app *application) selectGitHubRepository(login string, repositoryID int64) error {
+	result, err := app.db.Exec(`
+		UPDATE repository
+		SET selected = 1 - selected
+		WHERE login = ? AND id = ?
+	`, login, repositoryID)
+	if err != nil {
+		return fmt.Errorf("toggle selection for repository %d: %w", repositoryID, err)
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("count updated repositories: %w", err)
+	}
+	if count == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
+}
+
 // checkUpdateCourseImport 合并已有课程的内容、分组和学习项，返回是否发生变化。
 // 缺失旧项保留并标记过时，再次出现则解除标记；事务由 storeCourse 统一提交或回滚。
 func checkUpdateCourseImport(course CourseImport, existing CourseEdition, tx *sql.Tx) (changed bool, err error) {
