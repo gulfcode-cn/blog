@@ -281,18 +281,6 @@ func fetchGithubRepositories(login string) ([]repository, error) {
 	return repositories, nil
 }
 
-var nextPagePattern = regexp.MustCompile(`(?i)<([^<>]+)>\s*;\s*rel\s*=\s*"next"`)
-
-// GitHub 的 Link 可包含 prev、next、first 和 last，且可能分成多行。
-func nextPageURL(header http.Header) string {
-	for _, link := range header.Values("Link") {
-		if match := nextPagePattern.FindStringSubmatch(link); match != nil {
-			return match[1]
-		}
-	}
-	return ""
-}
-
 func fetchRepositoryPage(client *http.Client, endpoint string) ([]repository, string, error) {
 	req, err := http.NewRequest(http.MethodGet, endpoint, nil)
 	if err != nil {
@@ -315,4 +303,68 @@ func fetchRepositoryPage(client *http.Client, endpoint string) ([]repository, st
 		return nil, "", errors.New("GitHub repository list is null")
 	}
 	return repositories, nextPageURL(response.Header), nil
+}
+
+var nextPagePattern = regexp.MustCompile(`(?i)<([^<>]+)>\s*;\s*rel\s*=\s*"next"`)
+
+// GitHub 的 Link 可包含 prev、next、first 和 last，且可能分成多行。
+func nextPageURL(header http.Header) string {
+	for _, link := range header.Values("Link") {
+		if match := nextPagePattern.FindStringSubmatch(link); match != nil {
+			return match[1]
+		}
+	}
+	return ""
+}
+
+// saveRepositories 保存该账号成功读完的全部公开仓库；传入空列表会清理该账号的旧记录。
+func (app *application) saveRepositories(repositories []repository, login string) error {
+	tx, err := app.db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin GitHub repository sync: %w", err)
+	}
+	defer tx.Rollback()
+
+	rows, err := tx.Query(`
+		SELECT id
+		FROM repository
+		WHERE login = ?
+	`, login)
+	if err != nil {
+		return fmt.Errorf("query stored GitHub repositories for %q: %w", login, err)
+	}
+	oldIDs := make(map[int64]bool)
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return fmt.Errorf("scan stored GitHub repository ID: %w", err)
+		}
+		oldIDs[id] = true
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("read stored GitHub repositories for %q: %w", login, err)
+	}
+	for _, repository := range repositories {
+		createdAt := repository.CreatedAt.Unix()
+		_, err := tx.Exec(`
+			INSERT INTO repository (id, login, name, html_url, created_at, description, language)
+			VALUES (?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT(id) DO UPDATE
+			SET name = excluded.name, html_url = excluded.html_url, created_at = excluded.created_at, description = excluded.description, language = excluded.language
+			`, repository.ID, login, repository.Name, repository.HTMLURL, createdAt, repository.Description, repository.Language,
+		)
+		if err != nil {
+			return fmt.Errorf("save GitHub repository %q: %w", repository.Name, err)
+		}
+		delete(oldIDs, repository.ID)
+	}
+	for id := range oldIDs {
+		if _, err := tx.Exec(`
+			DELETE FROM repository WHERE id = ?
+		`, id); err != nil {
+			return fmt.Errorf("remove missing GitHub repository %d: %w", id, err)
+		}
+	}
+
+	return tx.Commit()
 }

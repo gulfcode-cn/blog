@@ -61,3 +61,14 @@ CREATE TABLE day (
     PRIMARY KEY (contributor_login, date), -- 支持按账号查询日期范围
     FOREIGN KEY (contributor_login) REFERENCES contribution_calendar(login)
 );
+
+CREATE TABLE repository (
+    id INTEGER PRIMARY KEY,
+    login TEXT NOT NULL,
+    name TEXT NOT NULL,
+    html_url TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    description TEXT,
+    language TEXT,
+    selected INTEGER NOT NULL DEFAULT 0 CHECK (selected IN (0, 1))
+);

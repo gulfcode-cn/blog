@@ -6,6 +6,57 @@ import (
 	"time"
 )
 
+func TestSaveRepositoriesReconcilesIDs(t *testing.T) {
+	app := testApplication(t)
+	_, err := app.db.Exec(`
+		INSERT INTO repository (id, login, name, html_url, created_at, selected) VALUES
+			(11, 'owner', 'old-name', 'https://example.org/old-name', 1, 1),
+			(12, 'owner', 'gone', 'https://example.org/gone', 1, 1),
+			(13, 'other', 'other-repo', 'https://example.org/other-repo', 1, 1)
+	`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	renamed := repository{ID: 11, Name: "new-name", HTMLURL: "https://example.org/new-name", CreatedAt: time.Unix(123, 0)}
+	if err := app.saveRepositories([]repository{renamed}, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	var selected, createdAt, count int64
+	err = app.db.QueryRow(`
+		SELECT selected, created_at, (SELECT count(*) FROM repository WHERE login = 'owner')
+		FROM repository WHERE id = 11 AND name = 'new-name' AND html_url = ?
+	`, renamed.HTMLURL).Scan(&selected, &createdAt, &count)
+	if err != nil || selected != 1 || createdAt != 123 || count != 1 {
+		t.Fatalf("after rename: selected=%d created_at=%d owner rows=%d err=%v", selected, createdAt, count, err)
+	}
+	if err := app.saveRepositories([]repository{}, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	err = app.db.QueryRow("SELECT (SELECT count(*) FROM repository), selected FROM repository WHERE id = 13 AND login = 'other'").Scan(&count, &selected)
+	if err != nil || count != 1 || selected != 1 {
+		t.Fatalf("after empty list: total rows=%d other selection=%d err=%v", count, selected, err)
+	}
+}
+
+func TestSaveRepositoriesReturnsCommitError(t *testing.T) {
+	app := testApplication(t)
+	// 延迟外键让 INSERT 成功，直到 Commit 时才报错。
+	_, err := app.db.Exec(`
+		CREATE TABLE allowed_ids (id INTEGER PRIMARY KEY);
+		CREATE TABLE pending_ids (id INTEGER REFERENCES allowed_ids(id) DEFERRABLE INITIALLY DEFERRED);
+		CREATE TRIGGER check_id AFTER INSERT ON repository BEGIN
+			INSERT INTO pending_ids (id) VALUES (NEW.id);
+		END;
+	`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = app.saveRepositories([]repository{{ID: 17, Name: "example"}}, "owner")
+	if err == nil || !strings.Contains(err.Error(), "FOREIGN KEY") {
+		t.Fatalf("expected a foreign key error at commit, got %v", err)
+	}
+}
+
 func TestSaveContributionCalendarDaySequence(t *testing.T) {
 	const login = "gulfcode-cn"
 	zone := time.FixedZone("UTC+8", 8*60*60)
