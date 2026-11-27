@@ -2,7 +2,7 @@
 
 > 新工作台已成为 `/` 首页。旧公开首页与全站搜索侧栏已移除；`/preview` 旧链接自动跳转。管理页入口为 **http://127.0.0.1:5173/studio/progress**，目前首页不放入口，可收藏该地址。实际交互范围见 [视觉与交互设计](../docs/frontend-interaction-design.md)。
 
-Vue 3 前端。展示名为 `gulfcode`，GitHub 账号为 `gulfcode-cn`。前端核心目录在这里；Go 和 SQLite 位于 `backend/`。API 模式已接入贡献日历、课程读取、管理员登录/退出和学习项状态保存。mock 模式保留独立的本地编辑与导入原型。
+Vue 3 前端。展示名为 `gulfcode`，GitHub 账号为 `gulfcode-cn`。前端核心目录在这里；Go 和 SQLite 位于 `backend/`。API 模式已接入贡献日历、公开项目时间轴、仓库同步与勾选、课程读取、管理员登录/退出和学习项状态保存。mock 模式保留独立的本地编辑与导入原型。
 
 ## 本地启动
 
@@ -30,7 +30,7 @@ npm run preview
 ## 当前页面与交互
 
 - `/`：首页四入口、完整箭头路径光效、Bilibili 图标、环绕姓名、420ms 主题缓动、北京时间与输入方式提示。
-- `/project`：当前项目目录、内容搜索、可拖动缩放的水面时间轴与 README 阅读窗口。侧栏项目点击或 Enter 会直接打开对应 README。项目使用已核实的三个公开仓库快照，显示创建日期和明确的仓库外链。头像缩小平移到左上，环绕姓名同步展开。
+- `/project`：当前项目目录、内容搜索、可拖动缩放的水面时间轴与 README 阅读窗口。点击侧栏项目或按 Enter 可打开详情。API 模式只展示已勾选的仓库，以创建时间排序，详情包含简介、语言、仓库与 GitHub README 入口。mock 模式沿用附带 README 和目录的本地快照。头像缩小平移到左上，环绕姓名同步展开。
 - `/learning`：课程版本与学习清单；`?course=id` 在新外壳内显示课程详情占位。沿用已有 mock/API 数据边界。侧栏按课程 → 类别文件夹 → 具体学习项展开，点击学习项会定位并高亮对应行；清单按 Lectures / Labs / Homework / Projects 纵列排列，无实验或作业时省略对应列；窄屏在清单内部横向滚动。
 - `/blog`、`/friend`：共用框架与真实空状态，等待文章和友链内容。
 - About、Mail、README、终端均可拖动、关闭及最小化到底栏。标题栏支持 Alt + 方向键移动；README 恢复阅读位置，终端最小化保留输入。窗口状态仅在本次页面会话中保留。
@@ -42,12 +42,12 @@ npm run preview
 
 - `/preview`、`/preview/:section`：自动跳到对应的新地址，并保留查询参数。`/courses/:id` 跳到 `/learning?course=id`。未知页面仍显示 404。
 - `/studio/progress`：API 模式登录后选择课程、逐项保存状态到 Go；mock 模式仅撤销或应用到本次预览。
-- `/studio/projects`：mock 模式下的旧仓库勾选样例；允许全部取消，不控制当前 Project 页面中的真实仓库快照。
-- `/studio/import`：mock 模式支持 JSON 文件选择/拖放、示例下载、可编辑预览、重复版本差异、取消与确认。API 模式尚未提供项目管理和课程导入，这两个地址暂时显示同一登录/进度管理界面。
+- `/studio/projects`：API 模式登录后可同步 GitHub 公开仓库，勾选或取消会立即保存。mock 模式使用独立演示清单。
+- `/studio/import`：mock 模式支持 JSON 文件选择/拖放、示例下载、可编辑预览、重复版本差异、取消与确认。API 模式的课程导入界面待接入，该地址仍显示登录和进度管理界面。
 - 界面支持中文/英文切换；语言与主题偏好保存到 `localStorage`，业务数据不存入其中。
 - 导航栏太阳表示当前浅色，点击切到深色并变成月亮；点击月亮切回浅色。覆盖首页、课程占位页、管理原型及错误页。
 
-**mock 课程状态和管理页仓库列表是样例；Project 时间轴使用 2026-10-26 核实的公开仓库本地快照。** 样例管理修改保存在当前页面内存中，刷新会恢复样例。Project 时间轴的仓库同步与课程导入管理界面仍待接入。
+mock 模式中的管理改动存于页面内存，刷新会恢复样例。该模式的 Project 时间轴使用 2026-10-26 的本地快照。API 模式的时间轴、侧栏、搜索和项目窗口共享同一份访客仓库列表。
 
 总进度的权重与总体状态规则仍待确认，因此课程总体进度显示占位，不计算虚构的百分比。课程学习、HW、Project 各项状态可以独立查看和编辑。当前样例只覆盖少量交互，不是完整 CS168 清单。
 
@@ -77,6 +77,7 @@ GO_API_TARGET=http://127.0.0.1:8080
 GET /api/course-editions
 GET /api/course-editions/{id}/items
 GET /api/github/contributions
+GET /api/github/repositories/gulfcode-cn
 ```
 
 字段遵循 [现有系统设计](../docs/design.md)。没有新增后端路由。列表成功时必须返回 JSON 数组，空列表为 `[]`；学习项必须属于请求的课程版本。接口模式中的错误会显示错误与重试入口，**不会回退为样例并假装读取成功**。请求默认 10 秒超时，属于当前前端实现设置，并非产品性能承诺。
@@ -87,7 +88,22 @@ GET /api/github/contributions
 - 成功同步后，`calendar.coveredFrom` 与 `coveredThrough` 是已覆盖的首尾日期，`syncedAt` 是同步时间。数据库只存有贡献的日期，覆盖范围内缺少某天即为 0。范围外缺失的日期显示为“尚未同步”。合计只计算最近一年内已同步的日期。
 - 请求失败或 JSON 格式异常时，日历区提供重试。项目时间轴仍可操作。浏览器只读本地接口，后台同步由 Go 调度。
 
-若已有开发库尚缺 `contribution_calendar` 和 `day`，接口会返回 500。备份后从 `backend/` 对该库执行一次 `sqlite3 -bail data/blog.db < migrations/005_add_contribution_calendar_day.sql`；使用最新 `schema.sql` 创建的新库已含这两张表。Go 服务读取已有快照无需令牌，拉取新的 GitHub 数据才需要服务端环境变量 `BLOG_GITHUB_TOKEN`。
+若已有开发库尚缺 `contribution_calendar` 和 `day`，接口会返回 500。备份后从 `backend/` 对该库执行一次 `sqlite3 -bail data/blog.db < migrations/005_add_contribution_calendar_day.sql`；使用最新 `schema.sql` 创建的新库已含这两张表。Go 服务读取已有快照无需令牌，后台拉取新的贡献日历才需要服务端环境变量 `BLOG_GITHUB_TOKEN`。
+
+## 仓库管理与访客联调
+
+启动 API 模式的前后端后，打开 [仓库管理页](http://127.0.0.1:5173/studio/projects)。开发库需已有迁移 006 的 `repository` 表。登录后点击“同步公开仓库”，新仓库默认未勾选。勾选一项，再用未登录的浏览器打开 [Project](http://127.0.0.1:5173/project)，取消勾选后刷新访客页即可看到它消失。允许全部取消。
+
+打开开发者工具的 Network，选 Fetch/XHR，在过滤框输入 `repositories`，可以看见以下请求。
+
+| 页面操作 | 请求 | 可观察结果 |
+| --- | --- | --- |
+| 登录后打开仓库管理页 | `GET /api/admin/github/repositories` | 全部已同步仓库及各自的 `selected`，未登录返回 401 |
+| 点击同步 | `POST /api/github/repositories/gulfcode-cn/sync` | Go 从 GitHub 拉取列表入库，前端重读管理列表 |
+| 勾选或取消 | `PATCH /api/github/repositories/select/{id}` | 每次请求翻转一次。即使响应丢失，前端也只重读列表来核对状态 |
+| 打开或刷新公开 Project | `GET /api/github/repositories/gulfcode-cn` | 只读取 SQLite 中已选仓库，零选中返回 `[]` |
+
+仓库同步使用匿名 REST 请求，GitHub 限流或同步失败时保留上次成功的数据。访客浏览页面、搜索和勾选操作只访问本站。公开接口提供仓库元数据，README 正文与源文件可在仓库外链中阅读。
 
 ## 管理员入口与状态保存
 

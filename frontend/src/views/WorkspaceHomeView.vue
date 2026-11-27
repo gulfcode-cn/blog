@@ -10,7 +10,7 @@ import WorkspaceDirectory from '../components/WorkspaceDirectory.vue'
 import WorkspaceSearchResults from '../components/WorkspaceSearchResults.vue'
 import { useWorkspaceSearch } from '../composables/useWorkspaceSearch.js'
 import WorkspaceReadme from '../components/WorkspaceReadme.vue'
-import projectSnapshot from '../data/workspace-projects.json'
+import { useBlog } from '../composables/useBlog.js'
 import TerminalCommandLine from '../components/TerminalCommandLine.vue'
 import { site } from '../config/site.js'
 import { useLanguage } from '../composables/useLanguage.js'
@@ -22,6 +22,7 @@ const route = useRoute(), router = useRouter()
 const { locale, t, toggleLanguage } = useLanguage()
 const ui = (zh, en) => locale.value === 'zh' ? zh : en
 const { theme, toggleSoftTheme } = useTheme()
+const { state, isDemo, loadProjects } = useBlog()
 const content = ref(null)
 const section = computed(() => route.params.section || 'home')
 const isHome = computed(() => section.value === 'home')
@@ -45,8 +46,8 @@ const readme = ref(null), command = ref(''), terminalLines = ref([])
 const commandMode = computed(() => !!windows.terminal)
 const clock = computed(() => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Shanghai' }).format(now.value))
 const date = computed(() => new Intl.DateTimeFormat(locale.value === 'zh' ? 'zh-CN' : 'en-GB', { month: '2-digit', day: '2-digit', weekday: 'short', timeZone: 'Asia/Shanghai' }).format(now.value))
-const windowTitle = id => id === 'about' ? 'about' : id === 'mail' ? 'contact' : id === 'terminal' ? 'terminal' : `${readme.value?.name || 'project'} / README`
-const available = id => id !== 'readme' || section.value === 'project'
+const windowTitle = id => id === 'about' ? 'about' : id === 'mail' ? 'contact' : id === 'terminal' ? 'terminal' : isDemo ? `${readme.value?.name || 'project'} / README` : readme.value?.name || 'project'
+const available = id => id !== 'readme' || (section.value === 'project' && state.projectsState === 'ready')
 const activeWindows = computed(() => Object.entries(windows).filter(([, value]) => value))
 const { projects: matchingRepos, courses: matchingCourses, results: searchResults, searching, loading: searchLoading, incomplete: searchIncomplete, retry: retrySearch } = useWorkspaceSearch(section, query)
 async function chooseCourse(id, kind, itemId, focus = true) {
@@ -56,7 +57,7 @@ async function chooseCourse(id, kind, itemId, focus = true) {
   if (focus && innerWidth < 761) sidebarOpen.value = false
 }
 async function chooseProject(id, event) {
-  const repo = projectSnapshot.projects.find(project => project.id === id)
+  const repo = state.projects.find(project => project.id === id)
   if (!repo) return
   const trigger = event?.currentTarget || document.activeElement
   await content.value?.chooseProject(id)
@@ -215,6 +216,13 @@ function completeCommand() {
   if (!completion.cd && match === 'cd') completion = null
 }
 
+watch(section, name => { if (name === 'project') loadProjects() }, { immediate: true })
+watch(() => state.projectsState, status => {
+  if (isDemo || status === 'loading' || !windows.readme) return
+  const updated = state.projects.find(project => project.id === readme.value?.id)
+  if (updated) readme.value = updated
+  else closeWindow('readme', false)
+})
 watch(section, async () => { hovered.value = ''; focusedEntry.value = ''; if (innerWidth < 761) sidebarOpen.value = false; await nextTick(); measure() })
 watch(() => route.query.course, async () => { await nextTick(); shell.value.querySelector('main')?.focus({ preventScroll: true }) })
 onMounted(async () => {

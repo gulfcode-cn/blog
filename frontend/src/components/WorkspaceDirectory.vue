@@ -59,7 +59,7 @@ function leafKeys(event) {
       </div>
       <p v-if="!courses.length" class="wk-directory-empty">{{ t(state.editionsState === 'loading' ? 'loading' : 'noCourses') }}</p>
     </template>
-    <template v-else-if="section === 'project'"><button v-for="repo in projects" :key="repo.id" :data-directory-project="repo.id" aria-haspopup="dialog" @click="emit('project', repo.id, $event)"><AppIcon name="file" :size="14" />{{ repo.name }}</button><p v-if="!projects.length" class="wk-directory-empty">{{ t('noProjects') }}</p></template>
+    <template v-else-if="section === 'project'"><button v-for="repo in projects" :key="repo.id" :data-directory-project="repo.id" aria-haspopup="dialog" @click="emit('project', repo.id, $event)"><AppIcon name="file" :size="14" />{{ repo.name }}</button><p v-if="!projects.length" class="wk-directory-empty">{{ t(state.projectsState === 'ready' ? 'noProjects' : state.projectsState === 'error' ? 'loadError' : 'loading') }}</p></template>
     <p v-else class="wk-directory-empty">{{ locale === 'zh' ? (section === 'blog' ? '暂无文章目录' : '暂无友情站') : (section === 'blog' ? 'No posts yet' : 'No friends yet') }}</p>
   </nav>
 </template>

@@ -1,5 +1,4 @@
 import { computed, watch } from 'vue'
-import projectSnapshot from '../data/workspace-projects.json'
 import { useBlog } from './useBlog.js'
 import { useLanguage } from './useLanguage.js'
 import { LEARNING_KINDS } from '../lib/learning-kinds.js'
@@ -10,13 +9,13 @@ const kindWords = { lecture: 'lecture lectures 课程学习', lab: 'lab labs 实
 // Search the current page's content, including checklists that are still collapsed.
 // These are the existing read-only course APIs, not a new server search endpoint.
 export function useWorkspaceSearch(section, query) {
-  const { state, loadEditions, loadItems } = useBlog()
+  const { state, loadEditions, loadItems, loadProjects } = useBlog()
   const { t } = useLanguage()
   const tokens = computed(() => normalize(query.value).trim().split(/\s+/).filter(Boolean))
   const searching = computed(() => tokens.value.length > 0)
   const matches = text => tokens.value.every(token => normalize(text).includes(token))
-  const projects = computed(() => projectSnapshot.projects.filter(repo => matches([
-    repo.name, repo.date, ...repo.tags, repo.readme, ...repo.files.map(file => file.name),
+  const projects = computed(() => state.projects.filter(repo => matches([
+    repo.name, repo.date, repo.description, ...repo.tags, repo.readme, ...(repo.files || []).map(file => file.name),
   ].join(' '))))
   const learningResults = computed(() => {
     const results = []
@@ -39,16 +38,18 @@ export function useWorkspaceSearch(section, query) {
     if (section.value === 'learning') return learningResults.value
     if (section.value === 'project') return projects.value.map(repo => ({
       key: `project-${repo.id}`, type: 'project', projectId: repo.id, title: repo.name,
-      detail: repo.files.find(file => matches(file.name))?.name || repo.date,
+      detail: repo.files?.find(file => matches(file.name))?.name || repo.date,
     }))
     return [] // Blog and Friend have no published content yet.
   })
-  const loading = computed(() => searching.value && section.value === 'learning' && (
-    ['idle', 'loading'].includes(state.editionsState) || state.editions.some(course => !state.itemStates[course.id] || state.itemStates[course.id] === 'loading')
-  ))
-  const incomplete = computed(() => searching.value && section.value === 'learning' && (
-    state.editionsState === 'error' || state.editions.some(course => state.itemStates[course.id] === 'error')
-  ))
+  function hasSourceState(...states) {
+    if (!searching.value) return false
+    if (section.value === 'project') return states.includes(state.projectsState)
+    return section.value === 'learning' && (states.includes(state.editionsState)
+      || state.editions.some(course => states.includes(state.itemStates[course.id] || 'idle')))
+  }
+  const loading = computed(() => hasSourceState('idle', 'loading'))
+  const incomplete = computed(() => hasSourceState('error'))
   watch([section, () => tokens.value.join(' '), () => state.editions.map(course => course.id).join(',')], async (_, __, onCleanup) => {
     if (section.value !== 'learning' || !searching.value) return
     let active = true
@@ -61,6 +62,7 @@ export function useWorkspaceSearch(section, query) {
     }))
   }, { immediate: true })
   async function retry() {
+    if (section.value === 'project') return loadProjects()
     if (state.editionsState === 'error') await loadEditions(true)
     await Promise.all(state.editions.filter(course => state.itemStates[course.id] === 'error').map(course => loadItems(course.id, true)))
   }

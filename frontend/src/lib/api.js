@@ -1,4 +1,6 @@
 import { LEARNING_KINDS } from './learning-kinds.js'
+import { safeExternalUrl } from './urls.js'
+import { site } from '../config/site.js'
 
 export class ApiError extends Error {
   constructor(code, status = 0) {
@@ -64,6 +66,43 @@ export async function requestJson(path, { timeout = 10000, fetcher = fetch, meth
 
 export const getEditions = async () => validateEditions(await requestJson('/api/course-editions'))
 export const getItems = async (id) => validateItems(await requestJson(`/api/course-editions/${id}/items`), id)
+
+const repositoryPath = `/api/github/repositories/${encodeURIComponent(site.githubUsername)}`
+
+export function validateRepositories(rows, admin = false) {
+  const nullableText = value => value === null || typeof value === 'string'
+  if (!Array.isArray(rows) || !rows.every(row => row && isId(row.id) && isText(row.name)
+    && safeExternalUrl(row.html_url) && isText(row.created_at) && Number.isFinite(Date.parse(row.created_at))
+    && nullableText(row.description) && nullableText(row.language)
+    && (!admin || typeof row.selected === 'boolean'))
+    || new Set(rows.map(row => row.id)).size !== rows.length) throw new ApiError('invalid_response')
+  return rows
+}
+
+export async function getPublicProjects() {
+  const rows = validateRepositories(await requestJson(repositoryPath))
+  return rows.sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.id - b.id)
+    .map(row => ({
+      id: row.id, name: row.name, description: row.description, url: row.html_url,
+      date: new Date(row.created_at).toISOString().slice(0, 10), tags: row.language ? [row.language] : [],
+    }))
+}
+
+export async function getAdminRepositories() {
+  const rows = validateRepositories(await requestJson('/api/admin/github/repositories'), true)
+  return rows.sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id)
+}
+
+export async function syncRepositories() {
+  const result = await requestJson(`${repositoryPath}/sync`, { method: 'POST', timeout: 60000 })
+  if (result?.synced !== true) throw new ApiError('invalid_response')
+}
+
+export async function toggleRepository(id) {
+  if (!isId(id)) throw new ApiError('invalid_response')
+  const result = await requestJson(`/api/github/repositories/select/${id}`, { method: 'PATCH' })
+  if (result?.selected_status_changed !== true) throw new ApiError('invalid_response')
+}
 
 export async function updateItemStatus(id, status) {
   if (!isId(id) || !['not_started', 'in_progress', 'completed'].includes(status)) throw new ApiError('invalid_status')

@@ -1,9 +1,10 @@
-# 项目交接：Go 已支持读取并保存 GitHub 公开仓库列表
+# 项目交接：仓库管理页与 Project 时间轴已接入 Go
 
 > 更新于 2026-11-27（Asia/Shanghai）。接续时先读 AGENTS.md，再核对实际仓库。
 
 ## 1. 当前阶段和下一步
 
+- **2026-11-27 仓库管理与公开 Project 前端。** API 模式的 `/studio/projects` 登录后读取候选仓库，可手动同步及逐项勾选。每次写操作后重新读取勾选状态，响应丢失也只重读。公开 `/project` 的时间轴、目录、搜索及详情共享访客列表，README 正文在 GitHub 阅读。入口与 Network 观察方法见 [前端 README](frontend/README.md#仓库管理与访客联调)。工作库的首次同步和实际展示选择留给站主。
 - **2026-11-27 管理员仓库列表。** 开发者完成按账号查询与受会话保护的路由，Codex 修正返回结构的 JSON 字段和遍历错误的传递。管理端现在可以读取全部候选及其 `selected` 状态。临时 SQLite 和本机 HTTP 验证了未登录返回 401，勾选第二个仓库后管理端仍看到两个，访客看到的从一个变为两个。后端测试和 go vet 通过。下一步是把管理页的列表、同步和勾选操作接入现有接口，并让 Project 时间轴读取访客列表。工作库首次仓库同步仍待执行。
 - **2026-11-27 复核工作库迁移 006。** 已在 11 月 26 日 23:28 备份并升级本地数据库，新增空表 `repository`。建表定义与新库一致，原有六张表的结构与数据校验值均与备份相同；库完整性和外键检查通过。备份位置和实际命令见 [后端迁移记录](backend/README.md#github-仓库表迁移006)。首次同步与管理端全部候选仓库查询仍待完成。
 - **2026-11-26 仓库勾选。** 管理员可经 PATCH 切换本站账号的仓库展示状态。Codex 修正更新 SQL、ID 校验及错误映射。真实本机 HTTP 与临时 SQLite 验证勾选后访客列表出现、取消后消失、两个并发成功切换回到原状态。后端测试和 go vet 通过。管理员查询全部可选仓库与前端勾选接入仍待完成。
@@ -76,11 +77,13 @@
 - 公开课程链：`/learning` → WorkspaceHomeView → WorkspaceContent → CourseCard；useBlog.loadEditions/loadItems → api.js → Go → JSON 校验 → 共享状态 → 卡片。课程列表和学习清单是两个请求；已加载内容可命中内存缓存。
 - 认证：StudioAuth 的状态与 busy 事件传给 StudioView；首次访问/窗口聚焦查询会话。密码不写浏览器存储，提交后清空；Cookie 自动随同源请求发送。
 - 保存：StudioProgress.save → useBlog.saveItemStatus → api.updateItemStatus → 现有 Go PATCH；仅验证成功响应后改共享状态。管理页首次挂载强制重新读取，草稿只在组件内存，退出后锁定但不丢弃同页草稿。样式在 styles/studio.css。
-- mock 管理原型仍独立；API 模式未实现课程导入/项目管理，直接访问这两个管理地址暂显示同一认证/进度界面。课程总体百分比和总体状态仍不计算。
-- 公开视觉初版已有主题缓动、身份迁移/轨道、目录与搜索、键盘、窗口、项目时间轴和贡献图交互。Project 时间轴仍使用本地仓库快照。贡献图在 mock 模式显示样例，在 API 模式读取 Go 保存的日历。Blog/Friend 内容及课程详情仍有占位。
+- mock 管理原型仍独立；API 模式的仓库管理页可同步及勾选仓库，课程导入界面仍待接入。课程总体百分比和总体状态仍不计算。
+- 公开视觉初版已有主题缓动、身份迁移/轨道、目录与搜索、键盘、窗口、项目时间轴和贡献图交互。Project 时间轴在 API 模式展示 SQLite 中已选仓库，mock 模式沿用本地仓库快照。贡献图在 mock 模式显示样例，在 API 模式读取 Go 保存的日历。Blog/Friend 内容及课程详情仍有占位。
 - 名称 gulfcode，GitHub gulfcode-cn，Bilibili 418181563，Mail 暂定 hi@gulfcode.com。启动与操作见 [frontend/README.md](frontend/README.md)，视觉规则见 [交互设计](docs/frontend-interaction-design.md)。
 
 ## 5. 验证证据
+
+- 2026-11-27 仓库联调通过。匿名 REST 限额耗尽时 GitHub 返回 403，响应头显示 60 次/小时、剩余 0。北京时间 21:17 额度重置后，独立管理员浏览器经 Vite → Go 从真实 GitHub 同步 5 个仓库至临时 SQLite，初始均未勾选。选中 `CS61B-sp21-lab4` 后刷新管理页并重启 Go，独立访客浏览器读到 1 个项目、正确的创建日期及仓库链接。取消勾选后访客读到 0 个。写入为 1 次 POST 和 2 次 PATCH，均返回 200。另用受控响应验证失败保留快照、响应丢失只重读与会话失效。前端单测、API 构建、后端测试及完整 Chromium 回归 67 项通过。手机管理页与桌面项目页截图位于 `frontend/test-results/repository-manager.png`、`frontend/test-results/repository-project.png`。没有操作工作库。
 
 - 2026-11-24 贡献图接入：前端单元测试 16 项、API 模式构建、后端测试及最终完整 Chromium 回归 65 项通过。修正了贡献图测试冻结时钟导致的键盘事件问题；另一次全量回归中，Learning 搜索的既有 Enter 定位用例偶发失败，全量重跑通过。使用临时 SQLite 测试数据实际通过 Vite 和 Go 验证了三次 200 响应、逐日查询和年度合计，浏览器未向 GitHub 发请求。效果图在 `frontend/test-results/contributions-api-fixture.png`。
 

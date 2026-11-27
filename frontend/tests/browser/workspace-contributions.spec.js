@@ -2,6 +2,13 @@ import { test, expect } from '@playwright/test'
 
 const projectUrl = `http://127.0.0.1:${process.env.PLAYWRIGHT_API_PORT || '5174'}/project`
 const snapshotPath = '/api/github/contributions'
+const reposPath = '/api/github/repositories/gulfcode-cn'
+test.beforeEach(async ({ page }) => {
+  await page.route(`**${reposPath}`, route => route.fulfill({ json: [{
+    id: 1, name: 'timeline', html_url: 'https://github.com/gulfcode-cn/timeline',
+    created_at: '2026-01-01T00:00:00Z', description: null, language: null,
+  }] }))
+})
 
 test('sample year exposes date and counts to hover, keyboard and touch; grid stays fixed during timeline zoom', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
@@ -67,7 +74,7 @@ test('an unsigned visitor reads only the local snapshot and can visit GitHub bef
   await expect(graph).toContainText('还没有贡献快照')
   await expect(graph.locator('.wk-contribution-day')).toHaveCount(0)
   await expect(graph.getByRole('link')).toHaveAttribute('href', 'https://github.com/gulfcode-cn')
-  expect(requests).toEqual([['GET', new URL(snapshotPath, projectUrl).href]])
+  expect(requests.sort()).toEqual([snapshotPath, reposPath].sort().map(path => ['GET', new URL(path, projectUrl).href]))
 })
 
 test('a saved snapshot shows local totals, last sync and unknown days through the same interactive grid', async ({ page }) => {

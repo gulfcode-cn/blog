@@ -14,7 +14,7 @@ const timeline = ref(null), cards = new Map()
 async function chooseCourse(id, kind, itemId, focus) { await nextTick(); await cards.get(id)?.reveal(kind, itemId, focus) }
 defineExpose({ chooseCourse, chooseProject: id => timeline.value?.focusProject(id) })
 const emit = defineEmits(['readme'])
-const { state, isDemo, loadEditions } = useBlog()
+const { state, isDemo, loadEditions, loadProjects } = useBlog()
 const { t, locale } = useLanguage()
 const route = useRoute()
 const detail = computed(() => state.editions.find(course => String(course.id) === route.query.course))
@@ -24,7 +24,8 @@ watch(() => props.section, section => { if (section === 'learning') loadEditions
   <div class="wk-inner-content">
     <div class="wk-page-heading"><div><span class="wk-page-path">~/{{ section }}</span><h2>{{ section }}</h2></div><span v-if="isDemo && section === 'learning'" class="wk-sample">{{ t('demoShort') }}</span></div>
     <template v-if="section === 'project'">
-      <ProjectTimeline v-if="projects.length" ref="timeline" :projects="projects" @ripple="contributions?.ripple($event)" @readme="(repo, event) => emit('readme', repo, event)" />
+      <ContentState v-if="state.projectsState !== 'ready'" :state="state.projectsState === 'idle' ? 'loading' : state.projectsState" :error="state.projectsError" @retry="loadProjects" />
+      <ProjectTimeline v-else-if="projects.length" ref="timeline" :projects="projects" @ripple="contributions?.ripple($event)" @readme="(repo, event) => emit('readme', repo, event)" />
       <ContentState v-else :title="query ? t('searchEmpty') : t('noProjects')" :note="query ? t('searchEmptyHint') : t('noProjectsNote')" icon="folder" />
       <WorkspaceContributions ref="contributions" />
       <p v-if="projects.length" class="wk-project-hint">{{ locale === 'zh' ? '拖动水面 · 滚轮缩放 · 选择节点阅读' : 'Drag the water · Scroll to zoom · Select a node to read' }}</p>

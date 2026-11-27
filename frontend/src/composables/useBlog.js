@@ -1,6 +1,7 @@
 import { computed, reactive } from 'vue'
 import { demoEditions, demoItems, demoRepositories } from '../data/demo.js'
-import { getEditions, getItems, updateItemStatus, ApiError } from '../lib/api.js'
+import { getEditions, getItems, getPublicProjects, updateItemStatus, ApiError } from '../lib/api.js'
+import projectSnapshot from '../data/workspace-projects.json'
 import { mergeDemoDraft, validateDraft } from '../lib/import-preview.js'
 
 export const dataMode = import.meta.env.VITE_DATA_SOURCE === 'api' ? 'api' : 'mock'
@@ -10,7 +11,27 @@ const state = reactive({
   editions: [], editionsState: 'idle', editionsError: '',
   itemLists: {}, itemStates: {}, itemErrors: {},
   repositories: isDemo ? copy(demoRepositories) : [],
+  projects: isDemo ? projectSnapshot.projects : [], projectsState: isDemo ? 'ready' : 'idle', projectsError: '',
 })
+let projectReadVersion = 0
+async function loadProjects() {
+  if (isDemo) return
+  // 切回 Project 时重新读取。较早发出的请求可能仍在途中。
+  const version = ++projectReadVersion
+  state.projectsState = 'loading'
+  state.projects = []
+  state.projectsError = ''
+  try {
+    const projects = await getPublicProjects()
+    if (version !== projectReadVersion) return
+    state.projects = projects
+    state.projectsState = 'ready'
+  } catch (error) {
+    if (version !== projectReadVersion) return
+    state.projectsState = 'error'
+    state.projectsError = error.status === 404 ? 'request_failed' : error.code || 'network_error'
+  }
+}
 let editionsRequest
 const itemRequests = new Map()
 const pause = () => new Promise((resolve) => setTimeout(resolve, 180))
@@ -91,7 +112,7 @@ function importDemoDraft(raw) {
 
 export function useBlog() {
   return {
-    state, isDemo, loadEditions, loadItems, saveDemoStatuses, saveItemStatus, saveDemoSelection, importDemoDraft,
+    state, isDemo, loadProjects, loadEditions, loadItems, saveDemoStatuses, saveItemStatus, saveDemoSelection, importDemoDraft,
     selectedRepositories: computed(() => state.repositories.filter((repo) => repo.selected)),
   }
 }

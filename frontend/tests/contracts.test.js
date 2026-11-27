@@ -1,12 +1,26 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { ApiError, requestJson, validateEditions, validateItems, validateSession, updateItemStatus } from '../src/lib/api.js'
+import { ApiError, requestJson, validateEditions, validateItems, validateRepositories, validateSession, updateItemStatus } from '../src/lib/api.js'
 import { parseDraft, validateDraft, previewDifference, mergeDemoDraft } from '../src/lib/import-preview.js'
 import { demoItems } from '../src/data/demo.js'
 import { safeExternalUrl } from '../src/lib/urls.js'
 
 const example = JSON.parse(await readFile(new URL('../public/examples/course-plan.json', import.meta.url), 'utf8'))
+
+test('repository lists require usable metadata and explicit admin checkboxes', () => {
+  const repo = { id: 7, name: 'blog', created_at: '2026-03-07T13:30:00+08:00', html_url: 'https://github.com/gulfcode-cn/blog', description: null, language: null }
+  assert.deepEqual(validateRepositories([]), [])
+  assert.deepEqual(validateRepositories([repo]), [repo])
+  assert.throws(() => validateRepositories([repo], true), ApiError)
+  for (const selected of [true, false]) {
+    assert.equal(validateRepositories([{ ...repo, selected }], true)[0].selected, selected)
+  }
+  for (const rows of [null, [repo, repo], [{ ...repo, created_at: 'unknown' }], [{ ...repo, html_url: 'javascript:alert(1)' }]]) {
+    assert.throws(() => validateRepositories(rows), ApiError)
+  }
+  assert.throws(() => validateRepositories([{ ...repo, selected: 0 }], true), ApiError)
+})
 
 test('API accepts empty arrays, rejects null, duplicate IDs and items from another edition', () => {
   assert.deepEqual(validateEditions([]), [])

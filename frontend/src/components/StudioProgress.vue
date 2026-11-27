@@ -1,6 +1,6 @@
 <script setup>
 import OutdatedBadge from './OutdatedBadge.vue'
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useBlog } from '../composables/useBlog.js'
 import { useLanguage } from '../composables/useLanguage.js'
 import ContentState from './ContentState.vue'
@@ -21,6 +21,7 @@ const changed = item => drafts.value[item.id] !== undefined && drafts.value[item
 const dirty = computed(() => items.value.some(changed))
 const disabled = computed(() => !props.authenticated || props.locked || savingId.value !== null || loading.value)
 watch(dirty, value => emit('dirty', value), { immediate: true, flush: 'sync' })
+onBeforeUnmount(() => emit('dirty', false))
 watch(savingId, value => emit('saving', value !== null), { flush: 'sync' })
 
 async function readItems(id) {
