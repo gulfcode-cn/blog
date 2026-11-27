@@ -1,6 +1,28 @@
-# 项目交接：仓库管理页与 Project 时间轴已接入 Go
+# 项目交接：Sol 6.2 接手前端美术打磨
 
 > 更新于 2026-11-27（Asia/Shanghai）。接续时先读 AGENTS.md，再核对实际仓库。
+
+## Sol 6.2 从这里开始
+
+站主希望在上线前，让人更容易从界面认出他喜欢初音未来，同时保留 gulf code 个人博客的极简气质。现有分支是 `feat/github-repositories`，功能基线为 `aa5ec69`。仓库管理和公开时间轴已经联通 Go。上一轮通过了真实 GitHub 同步、SQLite 重启读回和 67 项浏览器回归。美术改版尚待首轮预览。
+
+**站主已经确认的偏好**
+
+- 以初音苍绿 `#39C5BB` 为主色，黑白支撑明暗，紫色用于时间卡等少量细节。喜欢 VS Code 式的圆角透明玻璃分区、清晰的主次和克制的光效。当前方案使用纯色背景与玻璃层次。
+- 流畅度优先。头像从首页迁移到左上，底栏持续可见，亮暗切换柔和。鼠标悬停和键盘选中应给出同等清楚的反馈。Project 节点按下会回弹，水下贡献图可以响应涟漪；拖动或缩放时间线时，头像大小与贡献格位置保持稳定。减少动态效果时也能看清选中项。完整约定见[视觉与交互设计](docs/frontend-interaction-design.md)。
+- 站主希望逐阶段看效果、亲自给审美反馈。角色立绘、标志或具体装饰图形均待他选定；现阶段已经确定的是增强初音辨识度。
+
+**建议的第一轮，由站主看稿后取舍**
+
+先做 `/project`。当前单项目画面里，栏目标题和下方贡献区很容易先被看到，仓库名与日期都偏小。可以让项目名更醒目，日期收成次要一行，并调整首个节点与头像的距离。水面和贡献区可试用同一块玻璃，悬停或键盘聚焦时，只点亮选中节点附近的一段青绿水线。若想让初音元素比配色更直观，可另试一个小细节，例如让节点旁两笔收尖的曲线呼应双马尾轮廓。这个图形仅是探索方向。
+
+第一阶段建议用同一个项目做亮、暗两张对照，再用多个节点检验名字是否拥挤，附一个可操作的本地预览让站主亲手试回弹。等他确认辨识度、亮度和动效节奏，再考虑延伸到首页及管理页。可直接对照[本轮之前的单项目实图](docs/references/project-before-miku-polish.png)和[早期深色构图](docs/references/workspace-two-project-dark.png)。前一张使用联调临时库，贡献图显示首次同步前的空状态。
+
+**复现和改动入口**
+
+- WSL 中运行 `cd ~/blog_project/frontend`，再运行 `VITE_DATA_SOURCE=mock npm run dev`，在终端打印的地址打开 `/project`。这里有三个本地仓库节点和样例贡献图，适合比较配色与密度。需要单节点、空列表或真实接口验收时可用浏览器测试数据或临时 SQLite。真实管理入口是 `/studio/projects`。工作库的对外展示选择由站主决定。[联调说明](frontend/README.md#仓库管理与访客联调)
+- 看[主题与玻璃配色](frontend/src/styles/workspace.css)、[水线和节点](frontend/src/components/ProjectTimeline.vue)、[节点标签与焦点样式](frontend/src/styles/workspace-interactions.css)。时间轴和热力图通过 [WorkspaceContent.vue](frontend/src/components/WorkspaceContent.vue) 传递点击位置。热力图的格子与光圈见[贡献图组件](frontend/src/components/WorkspaceContributions.vue)和[对应样式](frontend/src/styles/workspace-contributions.css)。
+- 用户的布局草图在原 WSL 的 `/mnt/c/Users/25633/Desktop/web design.fig`，其中 `project page_02` 给出热力图位置。换工作区时可先用上面的仓库内参考图。回归入口为[时间轴交互测试](frontend/tests/browser/workspace-interactions.spec.js)、[贡献图测试](frontend/tests/browser/workspace-contributions.spec.js)和[仓库联调测试](frontend/tests/browser/studio-repositories.spec.js)。
 
 ## 1. 当前阶段和下一步
 
