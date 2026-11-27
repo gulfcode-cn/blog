@@ -105,6 +105,61 @@ test('workspace theme restores before Vue and works without storage or motion', 
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
 })
 
+test('Project sidebar, glass, timeline, text and heatmap share one theme transition', async ({ page }) => {
+  await page.goto('/project')
+  await expect(page.locator('.wk-timeline-node')).toHaveCount(3)
+  const result = await page.evaluate(async () => {
+    const regions = [
+      ['html', 'background-color'],
+      ['.workspace-home', 'background-color'],
+      ['.wk-sidebar', 'background-color'],
+      ['.wk-content-surface', 'background-color'],
+      ['.wk-project-scene', 'background-color'],
+      ['.wk-project-scene', 'background-color', '::before'],
+      ['.wk-page-heading h2', 'color', null, '.wk-project-content'],
+      ['.wk-section-nav [aria-current="page"]', 'color'],
+      ['.wk-water-line', 'stroke'],
+      ['.wk-node-dot', 'background-color'],
+      ['.wk-contribution-day[data-level="0"]', 'background-color'],
+      ['.wk-clock', 'background-color'],
+    ].map(([selector, property, pseudo, owner]) => ({
+      name: `${selector}${pseudo || ''}`,
+      element: document.querySelector(selector),
+      target: document.querySelector(owner || selector),
+      property,
+      pseudo,
+    }))
+    const colors = () => regions.map(({ element, pseudo, property }) => getComputedStyle(element, pseudo).getPropertyValue(property))
+    const light = colors()
+    document.querySelector('.wk-theme').click()
+    await new Promise(requestAnimationFrame)
+    const transitions = document.getAnimations()
+    const tracks = regions.map(region => transitions.find(track =>
+      track.effect.target === region.target && (track.effect.pseudoElement ?? null) === (region.pseudo ?? null)
+      && track.transitionProperty === region.property))
+    const missing = regions.filter((_, index) => !tracks[index]).map(region => region.name)
+    if (missing.length) return { missing }
+    const starts = tracks.map(track => track.startTime)
+    const durations = [...new Set(tracks.map(track => track.effect.getTiming().duration))]
+    const curves = [...new Set(tracks.map(track => track.effect.getKeyframes()[0].easing))]
+    for (const track of tracks) {
+      track.pause()
+      track.currentTime = 210
+    }
+    const middle = colors()
+    for (const track of tracks) track.finish()
+    const dark = colors()
+    const staticRegions = regions.filter((_, index) => middle[index] === light[index] || middle[index] === dark[index])
+      .map(region => region.name)
+    return { missing, durations, curves, staticRegions, startOffset: Math.max(...starts) - Math.min(...starts) }
+  })
+  expect(result.missing).toEqual([])
+  expect(result.durations).toEqual([420])
+  expect(result.curves).toHaveLength(1)
+  expect(result.staticRegions).toEqual([])
+  expect(result.startOffset).toBeLessThan(17)
+})
+
 test('workspace light and dark layouts fit narrow screens and avatar errors preserve the identity slot', async ({ page }, testInfo) => {
   await page.goto('/')
   for (const width of [320, 390, 768, 1440]) {

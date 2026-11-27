@@ -5,7 +5,7 @@
 .is-compact .wk-satellite-plane { opacity: 0; pointer-events: none; }
 .wk-satellite { position: absolute; left: 256px; top: 122px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: auto; background: transparent; color: var(--wk-accent); }
 .is-compact .wk-satellite { pointer-events: none; }
-.wk-satellite-core { display: grid; place-items: center; width: 6px; height: 6px; border-radius: 50%; background: var(--wk-brand); transition: width 220ms, height 220ms, background-color 420ms, box-shadow 220ms; }
+.wk-satellite-core { display: grid; place-items: center; width: 6px; height: 6px; border-radius: 50%; background: var(--wk-brand); transition: width 220ms, height 220ms, background-color var(--wk-theme-timing), box-shadow 220ms; }
 .wk-satellite-core svg { opacity: 0; transform: scale(.4); transition: opacity 180ms, transform 220ms; }
 .wk-satellite.is-engaged .wk-satellite-core { width: 34px; height: 34px; background: var(--wk-mode); box-shadow: 0 0 0 1px var(--wk-line), 0 0 18px var(--wk-focus-halo); }
 .wk-satellite.is-engaged .wk-satellite-core svg { opacity: 1; transform: scale(1); }

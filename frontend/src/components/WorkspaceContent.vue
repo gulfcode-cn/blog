@@ -27,7 +27,6 @@ watch(() => props.section, section => { if (section === 'learning') loadEditions
   <div class="wk-inner-content" :class="{ 'wk-project-content': section === 'project' }">
     <div class="wk-page-heading">
       <div><span class="wk-page-path">~/{{ section }}</span><h2>{{ section }}</h2></div>
-      <span v-if="section === 'project'" class="wk-project-motif" aria-hidden="true"><i></i><i></i></span>
       <span v-if="isDemo && section === 'learning'" class="wk-sample">{{ t('demoShort') }}</span>
     </div>
     <div v-if="section === 'project'" class="wk-project-scene">

@@ -310,7 +310,7 @@ test('timeline has dates, real repository buttons, temporary focus growth and in
   await page.keyboard.press('ArrowRight')
   await expect(node).toBeFocused()
   await expect.poll(scale).toBeGreaterThan(1.7)
-  await expect(page.locator('.wk-water-glint-keyboard')).toHaveAttribute('d', /^M/)
+  await expect(page.locator('.wk-timeline-water path')).toHaveCount(2)
   await page.keyboard.press('Enter')
   await expect(windowFor(page, 'readme')).toBeVisible()
   await expect.poll(scale).toBe(1)

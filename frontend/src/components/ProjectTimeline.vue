@@ -9,7 +9,6 @@ const { locale } = useLanguage()
 const ui = (zh, en) => locale.value === 'zh' ? zh : en
 const viewport = ref(null), width = ref(600), zoom = ref(1), pan = ref(0), vertical = ref(0)
 const phase = ref(0), reduced = ref(false), dragging = ref(false), pulses = ref([])
-const hovered = ref(null), focused = ref(null)
 const surfaceHeight = 280
 const nodeGap = 200
 let observer, frame, media, drag, bounce, moved = false
@@ -21,19 +20,10 @@ const waveY = x => 150 + Math.min(1, x / 90) * (vertical.value + (reduced.value 
   const age = phase.value - pulse.time
   return sum + Math.sin(age * 14 - Math.abs(x - pulse.x) / 40) * 9 * Math.exp(-age * 2.8) * Math.exp(-Math.abs(x - pulse.x) / 180)
 }, 0))
-function waterPath(start, end, step) {
+const water = computed(() => {
   const points = []
-  for (let x = start; x <= end; x += step) points.push(`${x},${waveY(x).toFixed(2)}`)
+  for (let x = 0; x <= width.value + 16; x += 16) points.push(`${x},${waveY(x).toFixed(2)}`)
   return `M${points.join(' L')}`
-}
-const water = computed(() => waterPath(0, width.value + 16, 16))
-const highlightPaths = computed(() => {
-  const localPath = index => {
-    if (index === null || dragging.value) return ''
-    const x = pointX(index)
-    return waterPath(Math.round(x) - 56, Math.round(x) + 56, 4)
-  }
-  return { pointer: localPath(hovered.value), keyboard: localPath(focused.value) }
 })
 function clampPan() {
   const length = origin.value + 100 + Math.max(0, props.projects.length - 1) * nodeGap * zoom.value
@@ -124,7 +114,7 @@ function motionChanged() {
     if (bounce?.playState === 'running') bounce.finish()
   } else frame = requestAnimationFrame(tick)
 }
-watch(() => props.projects, () => { bounce?.cancel(); hovered.value = null; focused.value = null; reset() })
+watch(() => props.projects, () => { bounce?.cancel(); reset() })
 onMounted(() => {
   observer = new ResizeObserver(() => { width.value = viewport.value.clientWidth; clampPan() }); observer.observe(viewport.value)
   media = matchMedia('(prefers-reduced-motion: reduce)'); media.addEventListener('change', motionChanged); motionChanged()
@@ -150,10 +140,8 @@ defineExpose({
         <svg class="wk-timeline-water" :viewBox="`0 0 ${width} ${surfaceHeight}`" preserveAspectRatio="none" aria-hidden="true">
           <path class="wk-water-fill" :d="`${water} L${width + 16},${surfaceHeight} L0,${surfaceHeight} Z`" />
           <path class="wk-water-line" :d="water" />
-          <path class="wk-water-glint wk-water-glint-pointer" :d="highlightPaths.pointer" />
-          <path class="wk-water-glint wk-water-glint-keyboard" :d="highlightPaths.keyboard" />
         </svg>
-        <button v-for="(repo, index) in projects" :key="repo.id" class="wk-timeline-node" :class="{ 'caption-below': index % 2 === 0 }" :data-project-id="repo.id" :style="{ left: `${pointX(index)}px`, top: `${150 + vertical}px` }" aria-haspopup="dialog" @pointerenter="hovered = index" @pointerleave="hovered = null" @focus="focused = index" @blur="focused = null" @click="press(repo, index, $event)" @keydown="nodeKeys(index, $event)">
+        <button v-for="(repo, index) in projects" :key="repo.id" class="wk-timeline-node" :class="{ 'caption-below': index % 2 === 0 }" :data-project-id="repo.id" :style="{ left: `${pointX(index)}px`, top: `${150 + vertical}px` }" aria-haspopup="dialog" @click="press(repo, index, $event)" @keydown="nodeKeys(index, $event)">
           <span class="wk-node-caption"><strong>{{ repo.name }}</strong><time :datetime="repo.date">{{ repo.date }}</time></span>
           <span class="wk-node-float" :style="{ transform: `translateY(${waveY(pointX(index)) - 150 - vertical}px)` }"><span class="wk-node-spring"><span class="wk-node-dot" aria-hidden="true"></span></span></span>
         </button>

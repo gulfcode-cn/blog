@@ -8,12 +8,21 @@
 .wk-contribution-months { height: 20px; font-size: 9px; color: var(--wk-muted); }
 .wk-contribution-months span { white-space: nowrap; grid-row: 1; }
 .wk-contribution-grid { grid-template-rows: repeat(7, 12px); grid-auto-flow: column; }
-.wk-contribution-day, .wk-contribution-legend i { --cell-color: var(--wk-line); background-color: var(--cell-color); border-radius: 3px; border: 0; padding: 0; transition: background-color 420ms var(--wk-ease), box-shadow 160ms; }
+.wk-contribution-day, .wk-contribution-legend i { --cell-color: var(--wk-line); background-color: var(--cell-color); border-radius: 3px; border: 0; padding: 0; transition: var(--wk-colors); }
 .wk-contributions [data-level="1"] { --cell-color: color-mix(in srgb, var(--wk-brand) 24%, var(--wk-panel)); }
 .wk-contributions [data-level="2"] { --cell-color: color-mix(in srgb, var(--wk-brand) 47%, var(--wk-panel)); }
 .wk-contributions [data-level="3"] { --cell-color: color-mix(in srgb, var(--wk-brand) 72%, var(--wk-panel)); }
 .wk-contributions [data-level="4"] { --cell-color: var(--wk-accent); }
-.wk-contributions [data-level="unknown"] { background-color: transparent; background-image: repeating-linear-gradient(135deg, transparent 0 3px, var(--wk-line) 3px 4px); }
+.wk-contributions [data-level="unknown"] { position: relative; background-color: transparent; }
+.wk-contributions [data-level="unknown"]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-color: var(--cell-color);
+  mask-image: repeating-linear-gradient(135deg, transparent 0 3px, #000 3px 4px);
+  transition: background-color var(--wk-theme-timing);
+}
 .workspace-home .wk-contribution-day:focus-visible, .wk-contribution-day:hover { outline: 1px solid var(--wk-focus); outline-offset: 2px; box-shadow: 0 0 8px var(--wk-focus-halo); }
 .wk-contribution-info { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-top: 16px; font-size: 10px; color: var(--wk-muted); }
 .wk-contribution-info p { min-height: 18px; font-variant-numeric: tabular-nums; }
@@ -31,13 +40,15 @@
   .wk-contributions { margin-left: 0; padding-inline: 8px; }
   .wk-project-hint { margin-left: 0; line-height: 1.8; }
 }
-@media (prefers-reduced-motion: reduce) { .wk-contributions * { transition-duration: .01ms; } }
 @media (forced-colors: active) { .wk-contribution-day { border: 1px solid ButtonText; } }
 
 /* Teleport escapes the graph's scroll clipping and backdrop-filter containing block. */
-.wk-contribution-tooltip { position: fixed; z-index: 1000; pointer-events: none; display: grid; gap: 5px; width: max-content; max-width: min(280px, calc(100vw - 16px)); padding: 11px 14px; border: 1px solid var(--wk-window-line); border-radius: 10px; background-color: var(--wk-page); color: var(--wk-ink); box-shadow: 0 6px 24px var(--wk-shadow); font-size: 12px; line-height: 1.5; font-variant-numeric: tabular-nums; transition: background-color 420ms ease, color 420ms ease, border-color 420ms ease; }
+.wk-contribution-tooltip { position: fixed; z-index: 1000; pointer-events: none; display: grid; gap: 5px; width: max-content; max-width: min(280px, calc(100vw - 16px)); padding: 11px 14px; border: 1px solid var(--wk-window-line); border-radius: 10px; background-color: var(--wk-page); color: var(--wk-ink); box-shadow: 0 6px 24px var(--wk-shadow); font-size: 12px; line-height: 1.5; font-variant-numeric: tabular-nums; transition: var(--wk-colors); }
 .wk-contribution-tooltip strong { font-weight: 500; }
 .wk-contribution-tooltip span { color: var(--wk-muted); }
+.wk-contribution-heading :is(h3, span), .wk-contribution-months,
+.wk-contribution-info, .wk-contribution-summary, .wk-contribution-empty :is(span, a),
+.wk-contribution-tooltip span, .wk-project-hint { transition: color var(--wk-theme-timing); }
 .wk-contribution-tip-enter-active, .wk-contribution-tip-leave-active { transition: opacity 120ms ease; }
 .wk-contribution-tip-enter-from, .wk-contribution-tip-leave-to { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { .wk-contribution-tooltip { transition-duration: .01ms; } }

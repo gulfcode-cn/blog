@@ -1,5 +1,7 @@
-/* Stage one: a local visual preview. These tokens never recolor the existing app. */
+/* The public workspace has its own palette and theme timing. */
 :root[data-workspace] {
+  --wk-theme-timing: 420ms cubic-bezier(.4, 0, .2, 1);
+  --wk-colors: background-color var(--wk-theme-timing), color var(--wk-theme-timing), border-color var(--wk-theme-timing), box-shadow var(--wk-theme-timing), outline-color var(--wk-theme-timing);
   --wk-page: #eaf0ef;
   --wk-ink: #233b3d;
   --wk-muted: #5f7375;
@@ -21,7 +23,7 @@
   --wk-theme-panel: #263d3f;
   --wk-theme-ink: #eef8f5;
   background-color: var(--wk-page);
-  transition: background-color 420ms cubic-bezier(.4, 0, .2, 1);
+  transition: background-color var(--wk-theme-timing);
 }
 :root[data-workspace][data-theme="dark"] {
   --wk-page: #101a1d;
@@ -53,15 +55,13 @@
   padding: 22px 24px 16px;
   color: var(--wk-ink);
   background-color: var(--wk-page);
-  --wk-ease: cubic-bezier(.4, 0, .2, 1);
-  --wk-colors: background-color 420ms var(--wk-ease), color 420ms var(--wk-ease), border-color 420ms var(--wk-ease), box-shadow 420ms var(--wk-ease);
   /* Keep inherited color stable. Each differently colored label owns its fade;
      animating an ancestor's color can repeatedly restart a descendant's fade. */
-  transition: background-color 420ms var(--wk-ease);
+  transition: background-color var(--wk-theme-timing);
 }
 .workspace-home a, .workspace-home button { -webkit-tap-highlight-color: transparent; }
 .wk-ambient { position: absolute; z-index: -1; inset: 0; overflow: hidden; pointer-events: none; }
-.wk-ambient > div { position: absolute; border-radius: 50%; filter: blur(90px); transition: background-color 420ms var(--wk-ease); }
+.wk-ambient > div { position: absolute; border-radius: 50%; filter: blur(90px); transition: background-color var(--wk-theme-timing); }
 .wk-ambient-teal { width: 70vw; height: 70vh; left: -20vw; top: 0; background-color: var(--wk-teal-cloud); }
 .wk-ambient-violet { width: 45vw; height: 45vh; right: -10vw; bottom: -10vh; background-color: var(--wk-violet-cloud); }
 .wk-panel {
@@ -73,7 +73,7 @@
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .wk-panel { backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
 }
-.wk-desktop { flex: 1; display: flex; flex-direction: column; border-radius: 24px; min-height: 650px; transition: background-color 420ms var(--wk-ease), border-color 420ms var(--wk-ease), box-shadow 420ms var(--wk-ease); }
+.wk-desktop { flex: 1; display: flex; flex-direction: column; border-radius: 24px; min-height: 650px; transition: background-color var(--wk-theme-timing), border-color var(--wk-theme-timing), box-shadow var(--wk-theme-timing); }
 .wk-topbar { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 12px 26px; min-height: 70px; }
 .wk-location { display: flex; align-items: center; gap: 16px; font: 12px ui-monospace, "Cascadia Code", Consolas, monospace; letter-spacing: .02em; color: var(--wk-ink); transition: var(--wk-colors); }
 .wk-slash { opacity: .48; }
@@ -83,15 +83,15 @@
 .wk-utilities { display: flex; align-items: center; gap: 14px; }
 .wk-utility-divider { width: 1px; height: 15px; background-color: var(--wk-line); transition: var(--wk-colors); }
 .wk-icon-control, .wk-language { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; min-height: 40px; border: 0; border-radius: 10px; color: var(--wk-muted); transition: var(--wk-colors); }
-.wk-language { gap: 8px; padding: 0 5px; font-size: 11px; transition: background-color 420ms var(--wk-ease), box-shadow 420ms var(--wk-ease); }
-.wk-language span { color: var(--wk-muted); transition: color 420ms var(--wk-ease); }
+.wk-language { gap: 8px; padding: 0 5px; font-size: 11px; transition: background-color var(--wk-theme-timing), box-shadow var(--wk-theme-timing); }
+.wk-language span { color: var(--wk-muted); transition: color var(--wk-theme-timing); }
 .wk-language .is-current { color: var(--wk-ink); transition: var(--wk-colors); }
 .wk-stage { flex: 1; display: grid; place-items: center; position: relative; padding: 0 24px 90px; }
 .wk-composition { width: min(100%, 680px); display: flex; flex-direction: column; align-items: center; padding: 20px 0; }
 .wk-identity { position: relative; width: 280px; height: 280px; }
 .wk-name-orbit { width: 100%; height: 100%; overflow: visible; }
-.wk-name-orbit text { fill: var(--wk-ink); font-size: 34px; font-weight: 480; letter-spacing: 3px; transition: fill 420ms var(--wk-ease); }
-.wk-orbit-line { fill: none; stroke: var(--wk-line); stroke-width: 1; transition: stroke 420ms var(--wk-ease); }
+.wk-name-orbit text { fill: var(--wk-ink); font-size: 34px; font-weight: 480; letter-spacing: 3px; transition: fill var(--wk-theme-timing); }
+.wk-orbit-line { fill: none; stroke: var(--wk-line); stroke-width: 1; transition: stroke var(--wk-theme-timing); }
 .wk-orbit-dot { fill: var(--wk-brand); }
 .wk-avatar-frame { position: absolute; top: 52%; left: 50%; transform: translate(-50%, -50%); width: 174px; height: 174px; padding: 7px; border-radius: 50%; border: 1px solid var(--wk-rim); background-color: var(--wk-panel); box-shadow: 0 8px 32px var(--wk-shadow); transition: var(--wk-colors); }
 .wk-avatar { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; overflow: hidden; background: #eaf2ef; color: #08776f; font-size: 52px; }
@@ -104,11 +104,11 @@
 .wk-destinations { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; width: 100%; margin-top: 58px; }
 .wk-branch { position: absolute; left: calc((100% - 36px) / 8); right: calc((100% - 36px) / 8); top: -22px; height: 1px; background-color: var(--wk-line); transition: var(--wk-colors); pointer-events: none; }
 .wk-branch span { position: absolute; height: 27px; width: 1px; left: 50%; bottom: 0; background-color: var(--wk-line); transition: var(--wk-colors); }
-.wk-destination { position: relative; display: grid; grid-template-columns: 1fr auto; align-content: space-between; gap: 15px 8px; min-height: 108px; padding: 18px 20px; border-radius: 18px; text-align: left; color: var(--wk-ink); background-color: var(--wk-card); transition: background-color 420ms var(--wk-ease), border-color 420ms var(--wk-ease), box-shadow 420ms var(--wk-ease), transform 180ms ease-out; }
+.wk-destination { position: relative; display: grid; grid-template-columns: 1fr auto; align-content: space-between; gap: 15px 8px; min-height: 108px; padding: 18px 20px; border-radius: 18px; text-align: left; color: var(--wk-ink); background-color: var(--wk-card); transition: background-color var(--wk-theme-timing), border-color var(--wk-theme-timing), box-shadow var(--wk-theme-timing), transform 180ms ease-out; }
 .wk-destination::before { content: ''; position: absolute; top: -22px; left: 50%; width: 1px; height: 21px; background-color: var(--wk-line); transition: var(--wk-colors); pointer-events: none; }
 .wk-destination-icon { display: inline-flex; color: var(--wk-accent); transition: var(--wk-colors); }
 .wk-destination-arrow { justify-self: end; align-self: center; opacity: .55; transition: opacity 160ms, transform 180ms ease-out; }
-.wk-destination-name { grid-column: 1 / -1; font-size: 15px; letter-spacing: .01em; line-height: 1; color: var(--wk-ink); transition: color 420ms var(--wk-ease); }
+.wk-destination-name { grid-column: 1 / -1; font-size: 15px; letter-spacing: .01em; line-height: 1; color: var(--wk-ink); transition: color var(--wk-theme-timing); }
 .workspace-home .wk-destination:disabled { opacity: 1; color: var(--wk-muted); cursor: default; }
 .wk-destination:disabled .wk-destination-icon { color: var(--wk-muted); }
 .wk-destination:disabled .wk-destination-name { color: var(--wk-muted); }
@@ -121,7 +121,7 @@
 .wk-input-method { display: flex; align-items: center; gap: 8px; min-width: 94px; color: var(--wk-muted); font: 10px ui-monospace, "Cascadia Code", Consolas, monospace; transition: var(--wk-colors); }
 .wk-theme { display: grid; place-items: center; width: 52px; height: 48px; padding: 0; border-radius: 14px; color: var(--wk-theme-ink); background-color: var(--wk-theme-panel); }
 .wk-theme-icons { position: relative; display: block; width: 22px; height: 22px; }
-.wk-theme-icons svg { position: absolute; inset: 0; transition: opacity 240ms ease, transform 420ms var(--wk-ease); }
+.wk-theme-icons svg { position: absolute; inset: 0; transition: opacity var(--wk-theme-timing), transform var(--wk-theme-timing); }
 .wk-moon { opacity: 0; transform: rotate(-55deg) scale(.65); }
 :root[data-theme="dark"] .wk-moon { opacity: 1; transform: rotate(0) scale(1); }
 :root[data-theme="dark"] .wk-sun { opacity: 0; transform: rotate(55deg) scale(.65); }
