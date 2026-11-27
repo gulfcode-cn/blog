@@ -105,24 +105,9 @@ test('workspace theme restores before Vue and works without storage or motion', 
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
 })
 
-test('Project sidebar, glass, timeline, text and heatmap share one theme transition', async ({ page }) => {
-  await page.goto('/project')
-  await expect(page.locator('.wk-timeline-node')).toHaveCount(3)
-  const result = await page.evaluate(async () => {
-    const regions = [
-      ['html', 'background-color'],
-      ['.workspace-home', 'background-color'],
-      ['.wk-sidebar', 'background-color'],
-      ['.wk-content-surface', 'background-color'],
-      ['.wk-project-scene', 'background-color'],
-      ['.wk-project-scene', 'background-color', '::before'],
-      ['.wk-page-heading h2', 'color', null, '.wk-project-content'],
-      ['.wk-section-nav [aria-current="page"]', 'color'],
-      ['.wk-water-line', 'stroke'],
-      ['.wk-node-dot', 'background-color'],
-      ['.wk-contribution-day[data-level="0"]', 'background-color'],
-      ['.wk-clock', 'background-color'],
-    ].map(([selector, property, pseudo, owner]) => ({
+async function expectSynchronizedTheme(page, targets) {
+  const result = await page.evaluate(async targets => {
+    const regions = targets.map(([selector, property, pseudo, owner]) => ({
       name: `${selector}${pseudo || ''}`,
       element: document.querySelector(selector),
       target: document.querySelector(owner || selector),
@@ -130,7 +115,7 @@ test('Project sidebar, glass, timeline, text and heatmap share one theme transit
       pseudo,
     }))
     const colors = () => regions.map(({ element, pseudo, property }) => getComputedStyle(element, pseudo).getPropertyValue(property))
-    const light = colors()
+    const before = colors()
     document.querySelector('.wk-theme').click()
     await new Promise(requestAnimationFrame)
     const transitions = document.getAnimations()
@@ -139,6 +124,7 @@ test('Project sidebar, glass, timeline, text and heatmap share one theme transit
       && track.transitionProperty === region.property))
     const missing = regions.filter((_, index) => !tracks[index]).map(region => region.name)
     if (missing.length) return { missing }
+    await Promise.all(tracks.map(track => track.ready))
     const starts = tracks.map(track => track.startTime)
     const durations = [...new Set(tracks.map(track => track.effect.getTiming().duration))]
     const curves = [...new Set(tracks.map(track => track.effect.getKeyframes()[0].easing))]
@@ -146,18 +132,78 @@ test('Project sidebar, glass, timeline, text and heatmap share one theme transit
       track.pause()
       track.currentTime = 210
     }
+    await new Promise(requestAnimationFrame)
     const middle = colors()
     for (const track of tracks) track.finish()
-    const dark = colors()
-    const staticRegions = regions.filter((_, index) => middle[index] === light[index] || middle[index] === dark[index])
-      .map(region => region.name)
+    await new Promise(requestAnimationFrame)
+    const after = colors()
+    const staticRegions = regions.flatMap(({ name }, index) => middle[index] === before[index] || middle[index] === after[index]
+      ? [{ name, before: before[index], middle: middle[index], after: after[index] }]
+      : [])
     return { missing, durations, curves, staticRegions, startOffset: Math.max(...starts) - Math.min(...starts) }
-  })
+  }, targets)
   expect(result.missing).toEqual([])
   expect(result.durations).toEqual([420])
   expect(result.curves).toHaveLength(1)
   expect(result.staticRegions).toEqual([])
   expect(result.startOffset).toBeLessThan(17)
+}
+
+test('Project sidebar, glass, timeline, text and heatmap share one theme transition', async ({ page }) => {
+  await page.goto('/project')
+  await expect(page.locator('.wk-timeline-node')).toHaveCount(3)
+  await expectSynchronizedTheme(page, [
+    ['html', 'background-color'],
+    ['.workspace-home', 'background-color'],
+    ['.wk-sidebar', 'background-color'],
+    ['.wk-content-surface', 'background-color'],
+    ['.wk-project-scene', 'background-color'],
+    ['.wk-project-scene', 'background-color', '::before'],
+    ['.wk-page-heading h2', 'color', null, '.wk-project-content'],
+    ['.wk-section-nav [aria-current="page"]', 'color'],
+    ['.wk-water-line', 'stroke'],
+    ['.wk-node-dot', 'background-color'],
+    ['.wk-contribution-day[data-level="0"]', 'background-color'],
+    ['.wk-clock', 'background-color'],
+  ])
+})
+
+test('Learning cards, expanded checklist and details match the sidebar theme transition', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 960 })
+  await page.goto('/learning')
+  const card = page.locator('.course-card')
+  await expect(card).toHaveCount(1)
+  const sidebar = page.locator('.wk-sidebar')
+  await sidebar.getByRole('button', { name: /CS168/ }).click()
+  await sidebar.getByRole('button', { name: '课程学习', exact: true }).click()
+  await sidebar.getByRole('button', { name: /Lecture 2/ }).click()
+  await expect(card.locator('.is-current-item')).toBeVisible()
+  await expectSynchronizedTheme(page, [
+    ['.wk-sidebar', 'background-color'],
+    ['.wk-content-surface', 'background-color'],
+    ['.wk-page-heading h2', 'color', null, '.wk-learning-content'],
+    ['.wk-sample', 'border-top-color'],
+    ['.course-card', 'background-color'],
+    ['.course-meta', 'color'],
+    ['.checklist-toggle', 'background-color'],
+    ['.checklist', 'background-color'],
+    ['.checklist', 'border-top-color'],
+    ['.item-list li', 'border-bottom-color'],
+    ['.item-list .is-current-item', 'background-color'],
+    ['.status-badge.completed', 'color'],
+    ['.status-badge.in_progress', 'color'],
+    ['.status-badge.not_started', 'color'],
+  ])
+
+  await card.getByRole('link', { name: 'CS168' }).click()
+  const detail = page.locator('.wk-course-detail')
+  await expect(detail).toBeVisible()
+  await expectSynchronizedTheme(page, [
+    ['.wk-sidebar', 'background-color'],
+    ['.wk-course-detail .wk-action', 'background-color'],
+    ['.wk-course-detail .content-state', 'border-top-color'],
+    ['.wk-course-detail .content-state p', 'color'],
+  ])
 })
 
 test('workspace light and dark layouts fit narrow screens and avatar errors preserve the identity slot', async ({ page }, testInfo) => {

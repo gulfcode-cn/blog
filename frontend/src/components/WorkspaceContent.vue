@@ -24,7 +24,7 @@ function openProject(repo, event) {
 watch(() => props.section, section => { if (section === 'learning') loadEditions() }, { immediate: true })
 </script>
 <template>
-  <div class="wk-inner-content" :class="{ 'wk-project-content': section === 'project' }">
+  <div class="wk-inner-content" :class="{ 'wk-project-content': section === 'project', 'wk-learning-content': section === 'learning' }">
     <div class="wk-page-heading">
       <div><span class="wk-page-path">~/{{ section }}</span><h2>{{ section }}</h2></div>
       <span v-if="isDemo && section === 'learning'" class="wk-sample">{{ t('demoShort') }}</span>

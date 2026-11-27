@@ -67,8 +67,26 @@
 .wk-sidebar :is(.wk-search, .wk-search input, .wk-tree-root, .wk-tree, .wk-tree button, .wk-tree a, .wk-tree-children, .wk-sidebar-caption, .wk-search-results),
 .wk-sidebar .wk-search input::placeholder { transition: var(--wk-colors); }
 .wk-page-path, .wk-timeline-tools, .wk-timeline-profile { transition: color var(--wk-theme-timing); }
+.wk-sidebar :is(.wk-directory-empty, .wk-search-clear, .wk-search-summary, .wk-search-results li > button, .wk-search-results small, .wk-search-error, .wk-search-error button) {
+  transition: var(--wk-colors);
+}
+.workspace-home :is(.outdated-badge, .is-outdated .learning-item-title) { transition: color var(--wk-theme-timing); }
 .wk-sample { display: inline-flex; padding: 4px 8px; border: 1px solid var(--wk-line); border-radius: 6px; font-size: 10px; font-weight: 400; color: var(--wk-muted); }
 .wk-page-footnote { color: var(--wk-muted); font-size: 11px; }
+.wk-learning-content { transition: color var(--wk-theme-timing); }
+.wk-learning-content :is(
+  .wk-sample, .course-card, .checklist-toggle, .checklist, .item-list li, .item-group,
+  .wk-course-detail .wk-action, .content-state, .content-state .button, .spinner
+) {
+  transition: var(--wk-colors);
+}
+.wk-learning-content :is(
+  .course-meta, .course-kinds, .course-progress, .course-summary h3 svg, .course-toolbar .text-link,
+  .item-group h4 > span, .item-group .muted, .item-parent, .status-badge, .content-state p, .empty-icon
+) {
+  transition: color var(--wk-theme-timing);
+}
+.wk-learning-content .course-kinds span + span::before { color: inherit; }
 .wk-learning-list { margin-top: 35px; }
 .wk-learning-list .course-card { box-shadow: none; border: 1px solid var(--wk-line); border-radius: 17px; }
 .wk-learning-list .course-summary h3 { font-size: 32px; }
