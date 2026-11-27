@@ -3,6 +3,47 @@ import { test, expect } from '@playwright/test'
 test.use({ viewport: { width: 1440, height: 960 } })
 const apiOrigin = `http://127.0.0.1:${process.env.PLAYWRIGHT_API_PORT || '5174'}`
 
+test('shared sidebar art follows the desktop directory and takes no space on mobile', async ({ page }) => {
+  const sidebar = page.locator('.wk-sidebar')
+  const art = sidebar.locator('.wk-sidebar-art')
+  await page.goto('/project')
+  await expect(art).toBeInViewport({ ratio: 1 })
+  await expect(art).toHaveAttribute('aria-hidden', 'true')
+  const portrait = await art.textContent()
+  const rows = portrait.split('\n')
+  expect(rows).toHaveLength(33)
+  expect(rows.every(line => line.length === 45)).toBe(true)
+
+  await page.route('**/api/course-editions', route => route.fulfill({ json: [
+    { id: 8, course_name: 'Long course', edition_label: '2026', source_url: 'https://example.org/course' },
+  ] }))
+  await page.route('**/api/course-editions/8/items', route => route.fulfill({ json: Array.from({ length: 36 }, (_, index) => ({
+    id: index + 1, edition_id: 8, kind: 'lecture', title: `Lecture ${index + 1}`, status: 'not_started',
+  })) }))
+  await page.goto(`${apiOrigin}/learning`)
+  await sidebar.getByRole('button', { name: /Long course/ }).click()
+  await sidebar.getByRole('button', { name: '课程学习', exact: true }).click()
+  const lastItem = sidebar.getByRole('button', { name: 'Lecture 36', exact: true })
+  await expect(lastItem).toHaveCount(1)
+  await expect(art).not.toBeInViewport()
+  expect(await art.textContent()).toBe(portrait)
+  expect(await lastItem.evaluate((item, selector) => Boolean(
+    item.compareDocumentPosition(document.querySelector(selector)) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ), '.wk-sidebar-art')).toBe(true)
+  await sidebar.evaluate(el => { el.scrollTop = el.scrollHeight })
+  await expect(art).toBeInViewport({ ratio: 1 })
+  await expect(sidebar.locator('.wk-sidebar-caption')).toBeInViewport()
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  for (const path of [`${apiOrigin}/learning`, '/project']) {
+    await page.goto(path)
+    await page.getByRole('button', { name: '展开侧栏', exact: true }).click()
+    await expect(sidebar).toBeInViewport()
+    await expect(art).toHaveCSS('display', 'none')
+    await expect(sidebar.locator('.wk-sidebar-caption')).toBeInViewport()
+  }
+})
+
 test('project sidebar opens the chosen README with mouse or Enter and restores focus', async ({ page }) => {
   await page.goto('/project')
   const file = page.locator('.wk-sidebar').getByRole('button', { name: 'cs168', exact: true })

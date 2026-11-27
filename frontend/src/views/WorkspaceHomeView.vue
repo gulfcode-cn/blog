@@ -15,9 +15,11 @@ import TerminalCommandLine from '../components/TerminalCommandLine.vue'
 import { site } from '../config/site.js'
 import { useLanguage } from '../composables/useLanguage.js'
 import { useTheme } from '../composables/useTheme.js'
+import sidebarArtText from '../assets/sidebar-braille.txt?raw'
 import '../styles/workspace.css'
 import '../styles/workspace-interactions.css'
 import '../styles/workspace-profile.css'
+const sidebarArt = sidebarArtText.trimEnd()
 const route = useRoute(), router = useRouter()
 const { locale, t, toggleLanguage } = useLanguage()
 const ui = (zh, en) => locale.value === 'zh' ? zh : en
@@ -263,6 +265,7 @@ onBeforeUnmount(() => { clearInterval(clockTimer); cancelAnimationFrame(resizeFr
             <button v-show="!searching" class="wk-tree-root" :aria-expanded="treeOpen" @click="treeOpen = !treeOpen"><AppIcon name="chevron" :size="14" :class="{ folded: !treeOpen }" />home/{{ section }}</button>
             <WorkspaceSearchResults v-if="searching" :results="searchResults" :loading="searchLoading" :incomplete="searchIncomplete" @select="selectSearchResult" @retry="retrySearch" />
             <WorkspaceDirectory v-show="treeOpen && !searching" :section="section" :courses="matchingCourses" :projects="matchingRepos" @project="chooseProject" @course="chooseCourse" />
+            <pre class="wk-sidebar-art" aria-hidden="true" v-text="sidebarArt"></pre>
             <span class="wk-sidebar-caption">~/{{ section }}</span>
           </aside></div>
           <button class="wk-drawer-toggle wk-panel" :aria-expanded="sidebarOpen" :aria-label="sidebarOpen ? ui('收起侧栏', 'Close sidebar') : ui('展开侧栏', 'Open sidebar')" @click="toggleSidebar">{{ sidebarOpen ? '‹‹' : '››' }}</button>

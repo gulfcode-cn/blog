@@ -57,6 +57,25 @@
 .wk-tree-children { border-left: 1px solid var(--wk-line); margin-left: 16px; }
 .wk-tree-children button { font-size: 10px; width: 100%; }
 .wk-sidebar-caption { margin-top: auto; padding: 22px 10px 0; font: 10px ui-monospace, monospace; color: var(--wk-muted); }
+.wk-sidebar-art { display: none; }
+@media (min-width: 761px) {
+  .wk-sidebar-art {
+    display: block;
+    flex: none;
+    margin: auto auto 0;
+    padding-top: 18px;
+    font: 5.75px/1.13 "DejaVu Sans", "Segoe UI Symbol", "Apple Braille", monospace;
+    white-space: pre;
+    color: var(--wk-accent);
+    opacity: .82;
+    transition: color var(--wk-theme-timing), opacity var(--wk-theme-timing);
+  }
+  :root[data-theme="dark"] .wk-sidebar-art { color: var(--wk-brand); opacity: .76; }
+  .wk-sidebar-art + .wk-sidebar-caption { margin-top: 0; padding-top: 15px; }
+}
+@media (761px <= width <= 1050px) {
+  .wk-sidebar-art { font-size: 4.75px; }
+}
 .wk-content-surface { grid-column: 2; min-width: 0; border-radius: 17px; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--wk-muted) transparent; }
 .wk-inner-content { padding: 36px clamp(24px, 4vw, 66px); color: var(--wk-ink); --surface: var(--wk-card); --ink: var(--wk-ink); --muted: var(--wk-muted); --accent: var(--wk-accent); --accent-dark: var(--wk-accent); --soft: var(--wk-panel); --line: var(--wk-line); --focus: var(--wk-focus); }
 .wk-page-heading { display: flex; align-items: center; gap: 20px; }
