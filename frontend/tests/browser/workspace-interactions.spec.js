@@ -100,16 +100,18 @@ test('terminal preserves drafts, completes paths, handles errors and returns to 
 
 test('identity moves continuously, unfolds and keeps the same avatar across sections', async ({ page }) => {
   await page.goto('/')
-  await page.waitForTimeout(150)
-  const avatar = page.locator('.wk-shared-identity .wk-avatar-frame')
+  const avatar = page.locator('.wk-shared-identity.is-ready .wk-avatar-frame')
+  await expect(avatar).toBeVisible()
   await page.evaluate(() => { window.__identityImage = document.querySelector('.wk-shared-identity img') })
   const initial = await avatar.boundingBox()
-  await page.locator('[data-entry="project"]').click()
-  await page.waitForTimeout(90)
-  const middle = await avatar.boundingBox()
-  expect(middle.x).toBeLessThan(initial.x)
-  expect(middle.width).toBeLessThan(initial.width)
-  expect(middle.width).toBeGreaterThan(54)
+  await Promise.all([
+    page.waitForFunction(start => {
+      const avatar = document.querySelector('.wk-shared-identity.is-compact .wk-avatar-frame')
+      const box = avatar?.getBoundingClientRect()
+      return box && box.x < start.x && box.width < start.width && box.width > 54
+    }, initial),
+    page.locator('[data-entry="project"]').click(),
+  ])
   await expect.poll(async () => Math.round((await avatar.boundingBox()).width)).toBe(54)
   await expect.poll(() => page.locator('.wk-shared-identity').evaluate(el => el.getAnimations().length)).toBe(0)
   expect(await page.evaluate(() => window.__identityImage === document.querySelector('.wk-shared-identity img'))).toBe(true)
@@ -230,7 +232,10 @@ test('terminal has a borderless prompt and a caret that tracks editing and scrol
   await input.press('ArrowLeft')
   await expect.poll(async () => (await caret.boundingBox()).x).toBeLessThan(end.x - 3)
   await input.press('Home')
-  await expect.poll(async () => (await caret.boundingBox()).x).toBeCloseTo((await input.boundingBox()).x, 0)
+  await expect.poll(() => input.evaluate(el => {
+    const cursor = el.closest('.wk-command-line').querySelector('.wk-command-caret')
+    return cursor.getBoundingClientRect().x - el.getBoundingClientRect().x
+  })).toBeCloseTo(0, 0)
   await input.fill('x'.repeat(180))
   await input.press('End')
   await expect.poll(async () => input.evaluate(el => el.scrollLeft)).toBeGreaterThan(0)
