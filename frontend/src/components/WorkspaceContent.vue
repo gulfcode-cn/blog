@@ -18,18 +18,25 @@ const { state, isDemo, loadEditions, loadProjects } = useBlog()
 const { t, locale } = useLanguage()
 const route = useRoute()
 const detail = computed(() => state.editions.find(course => String(course.id) === route.query.course))
+function openProject(repo, event) {
+  if (route.params.section === 'project') emit('readme', repo, event)
+}
 watch(() => props.section, section => { if (section === 'learning') loadEditions() }, { immediate: true })
 </script>
 <template>
-  <div class="wk-inner-content">
-    <div class="wk-page-heading"><div><span class="wk-page-path">~/{{ section }}</span><h2>{{ section }}</h2></div><span v-if="isDemo && section === 'learning'" class="wk-sample">{{ t('demoShort') }}</span></div>
-    <template v-if="section === 'project'">
+  <div class="wk-inner-content" :class="{ 'wk-project-content': section === 'project' }">
+    <div class="wk-page-heading">
+      <div><span class="wk-page-path">~/{{ section }}</span><h2>{{ section }}</h2></div>
+      <span v-if="section === 'project'" class="wk-project-motif" aria-hidden="true"><i></i><i></i></span>
+      <span v-if="isDemo && section === 'learning'" class="wk-sample">{{ t('demoShort') }}</span>
+    </div>
+    <div v-if="section === 'project'" class="wk-project-scene">
       <ContentState v-if="state.projectsState !== 'ready'" :state="state.projectsState === 'idle' ? 'loading' : state.projectsState" :error="state.projectsError" @retry="loadProjects" />
-      <ProjectTimeline v-else-if="projects.length" ref="timeline" :projects="projects" @ripple="contributions?.ripple($event)" @readme="(repo, event) => emit('readme', repo, event)" />
+      <ProjectTimeline v-else-if="projects.length" ref="timeline" :projects="projects" @ripple="contributions?.ripple($event)" @readme="openProject" />
       <ContentState v-else :title="query ? t('searchEmpty') : t('noProjects')" :note="query ? t('searchEmptyHint') : t('noProjectsNote')" icon="folder" />
       <WorkspaceContributions ref="contributions" />
-      <p v-if="projects.length" class="wk-project-hint">{{ locale === 'zh' ? '拖动水面 · 滚轮缩放 · 选择节点阅读' : 'Drag the water · Scroll to zoom · Select a node to read' }}</p>
-    </template>
+      <p v-if="projects.length" class="wk-project-hint">{{ locale === 'zh' ? '拖动水面 · 滚轮缩放 · 方向键选择 · Enter 打开' : 'Drag to pan · Scroll to zoom · Arrows to select · Enter to open' }}</p>
+    </div>
     <template v-else-if="section === 'learning'">
       <ContentState v-if="state.editionsState !== 'ready'" :state="state.editionsState === 'idle' ? 'loading' : state.editionsState" :error="state.editionsError" @retry="loadEditions(true)" />
       <div v-else-if="route.query.course" class="wk-course-detail"><RouterLink class="wk-action" to="/learning">← {{ t('learning') }}</RouterLink><ContentState :title="detail ? `${detail.course_name} · ${t('contentSoon')}` : t('pageMissing')" :note="locale === 'zh' ? '返回学习页可查看课程清单。' : 'Return to learning to see the course checklist.'" /></div>

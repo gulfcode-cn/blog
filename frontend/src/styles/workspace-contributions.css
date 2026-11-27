@@ -1,6 +1,6 @@
-.wk-contributions { position: relative; isolation: isolate; margin: -20px 0 0 86px; padding: 16px 20px 18px; min-width: 0; border-radius: 16px; background-color: var(--wk-teal-cloud); transition: var(--wk-colors); }
-.wk-contribution-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; }
-.wk-contribution-heading h3 { font: 12px ui-monospace, monospace; font-weight: 400; color: var(--wk-ink); margin: 0; }
+.wk-contributions { position: relative; isolation: isolate; margin: 0 0 0 86px; padding: 17px 14px 10px; min-width: 0; border-top: 1px solid var(--project-edge); border-radius: 0 0 15px 15px; transition: var(--wk-colors); }
+.wk-contribution-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 15px; }
+.wk-contribution-heading h3 { font: 600 13px ui-monospace, monospace; color: var(--wk-ink); margin: 0; }
 .wk-contribution-heading h3 span { color: var(--wk-muted); font-size: 10px; }
 .wk-contribution-state { font-size: 10px; color: var(--wk-muted); }
 .wk-contribution-scroll { overflow-x: auto; padding: 4px; margin: -4px; scrollbar-width: thin; scrollbar-color: var(--wk-line) transparent; }
@@ -26,9 +26,9 @@
 .wk-contribution-empty a { display: inline-flex; align-items: center; gap: 8px; color: var(--wk-accent); text-decoration: underline; text-underline-offset: 4px; }
 .wk-contribution-refraction { position: absolute; z-index: 1; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none; }
 .wk-contribution-glint { position: absolute; top: 0; width: 720px; height: 360px; border-radius: 50%; opacity: 0; background: radial-gradient(ellipse at center, transparent 38%, var(--wk-brand) 47%, transparent 58%); filter: blur(8px); }
-.wk-project-hint { margin: 18px 0 0 86px; text-align: center; color: var(--wk-muted); font-size: 10px; }
+.wk-project-hint { margin: 8px 0 0 86px; text-align: center; color: var(--wk-muted); font-size: 11px; }
 @media (max-width: 760px) {
-  .wk-contributions { margin: -10px 0 0; padding: 16px 12px; }
+  .wk-contributions { margin-left: 0; padding-inline: 8px; }
   .wk-project-hint { margin-left: 0; line-height: 1.8; }
 }
 @media (prefers-reduced-motion: reduce) { .wk-contributions * { transition-duration: .01ms; } }
