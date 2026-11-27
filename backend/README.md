@@ -123,6 +123,49 @@ sqlite3 -readonly data/blog.db 'PRAGMA quick_check; PRAGMA foreign_key_check;'
 
 执行方式必须在首个错误处停止：独立 CLI 用 `-bail`，出错后退出连接会回滚尚未提交的事务；Go 中执行则应检查错误并显式回滚。脚本故意不用 `IF NOT EXISTS` 掩盖不符合前提的结构，重复执行会报错。不要删除数据库后重建，也不要把整份 `schema.sql` 当作迁移。
 
+## GitHub 仓库表迁移（006）
+
+2026-11-26 23:28（北京时间），工作库 `backend/data/blog.db` 已执行 [迁移 006](migrations/006_add_repositories.sql)。2026-11-27 只读复核时，`repository` 表有 0 行。首次管理员同步会填充仓库数据。
+
+以下是本次执行记录，命令都在 WSL 的 `~/blog_project/backend` 目录运行。006 对同一个库只执行一次。
+
+```sh
+# 1. 迁移前查看表名、库完整性和外键。原有 6 张表，没有 repository。
+sqlite3 -readonly -bail data/blog.db '.tables' 'PRAGMA integrity_check;' 'PRAGMA foreign_key_check;'
+
+# 2. 用 SQLite 自带的 .backup 创建快照并检查备份。
+set -e
+umask 077
+backup_path=$(mktemp data/blog.before-006-20261126-XXXXXXXX.db)
+sqlite3 -readonly -bail data/blog.db ".timeout 5000" ".backup '$backup_path'"
+test -s "$backup_path"
+stat -c '%n %a %s' "$backup_path"
+sqlite3 -readonly -bail "$backup_path" 'PRAGMA integrity_check;' 'PRAGMA foreign_key_check;'
+
+# 3. .read 执行文件内的 SQL；mode=rw 要求工作库已存在。
+sqlite3 -bail 'file:data/blog.db?mode=rw' '.timeout 5000' '.read migrations/006_add_repositories.sql'
+
+# 4. 查看新表定义和行数，再检查整个工作库。
+sqlite3 -readonly -bail data/blog.db '.tables' '.schema repository' 'SELECT count(*) FROM repository;' 'PRAGMA integrity_check;' 'PRAGMA foreign_key_check;'
+```
+
+备份文件为 `data/blog.before-006-20261126-4wS24Cu8.db`，权限 `0600`。`integrity_check` 返回 `ok`，`foreign_key_check` 返回 0 行。还将工作库的新表定义与内存中执行 `schema.sql` 得到的定义逐字比较，两者一致。
+
+原有六张表逐表比对了建表语句和数据摘要。`.sha3sum` 让 SQLite 对表数据计算校验值，整个检查只输出表名和比对结果。
+
+```sh
+set -e
+backup_path='data/blog.before-006-20261126-4wS24Cu8.db'
+for table_name in admin_sessions contribution_calendar course_editions course_groups day learning_items; do
+  before=$(sqlite3 -readonly -bail "$backup_path" ".schema $table_name" ".sha3sum $table_name")
+  after=$(sqlite3 -readonly -bail data/blog.db ".schema $table_name" ".sha3sum $table_name")
+  test "$before" = "$after"
+  echo "$table_name OK"
+done
+```
+
+迁移完成时六项均为 `OK`。之后正常的业务写入会改变相应表的数据摘要。
+
 ## 读取接口
 
 - `GET /api/course-editions`：200 JSON 数组，无课程时为 `[]`。
