@@ -180,6 +180,33 @@ func (app *application) readContributions(login string) (contributionCalendarMet
 	return calendar, days, nil
 }
 
+func (app *application) readAllGitHubRepositories(login string) ([]adminRepository, error) {
+	repos := make([]adminRepository, 0)
+	rows, err := app.db.Query(`
+		SELECT id, name, html_url, created_at, description, language, selected
+		FROM repository
+		WHERE login = ?
+	`, login)
+	if err != nil {
+		return nil, fmt.Errorf("query GitHub repositories: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var repo adminRepository
+		var createdAt int64
+		if err := rows.Scan(&repo.ID, &repo.Name, &repo.HTMLURL, &createdAt, &repo.Description, &repo.Language, &repo.Selected); err != nil {
+			return nil, fmt.Errorf("scan GitHub repository: %w", err)
+		}
+		repo.CreatedAt = time.Unix(createdAt, 0)
+		repos = append(repos, repo)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate GitHub repositories: %w", err)
+	}
+	return repos, nil
+}
+
+// readGitHubRepositories 只返回该账号已勾选、可向访客展示的仓库。
 func (app *application) readGitHubRepositories(login string) ([]repository, error) {
 	repos := make([]repository, 0)
 	rows, err := app.db.Query(`

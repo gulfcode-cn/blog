@@ -73,6 +73,63 @@ func TestPublicRepositories(t *testing.T) {
 	}
 }
 
+func TestAdminRepositoryList(t *testing.T) {
+	app := testApplication(t)
+	const path = "/api/admin/github/repositories"
+	getResponse(t, app, path, http.StatusUnauthorized)
+	token, err := app.createAdminSession()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := app.routes()
+	get := func(status int) string {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodGet, path, nil)
+		r.AddCookie(&http.Cookie{Name: "admin_session", Value: token})
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != status || w.Header().Get("Content-Type") != "application/json" {
+			t.Fatalf("admin repository list: status=%d type=%q body=%s", w.Code, w.Header().Get("Content-Type"), w.Body)
+		}
+		return w.Body.String()
+	}
+	if body := get(http.StatusOK); body != "[]" {
+		t.Fatalf("empty list: %s", body)
+	}
+	_, err = app.db.Exec(`
+		INSERT INTO repository (id, login, name, html_url, created_at, selected) VALUES
+			(1, 'gulfcode-cn', 'blog', 'https://example.org/blog', 123, 1),
+			(2, 'gulfcode-cn', 'draft', 'https://example.org/draft', 123, 0),
+			(3, 'other', 'other', 'https://example.org/other', 123, 1)
+	`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var repos []struct {
+		ID       int64  `json:"id"`
+		Name     string `json:"name"`
+		Selected *bool  `json:"selected"`
+	}
+	body := get(http.StatusOK)
+	if err := json.Unmarshal([]byte(body), &repos); err != nil || len(repos) != 2 {
+		t.Fatalf("admin list: %q, err=%v", body, err)
+	}
+	want := map[int64]string{1: "blog", 2: "draft"}
+	for _, repo := range repos {
+		name, ok := want[repo.ID]
+		if !ok || repo.Name != name || repo.Selected == nil || *repo.Selected != (repo.ID == 1) {
+			t.Fatalf("unexpected repository in %s", body)
+		}
+		delete(want, repo.ID)
+	}
+	if _, err := app.db.Exec("DROP TABLE repository"); err != nil {
+		t.Fatal(err)
+	}
+	if body := get(http.StatusInternalServerError); body != `{"error":"internal_error"}` {
+		t.Fatalf("database error: %s", body)
+	}
+}
+
 func TestRepositorySelectionRoute(t *testing.T) {
 	app := testApplication(t)
 	_, err := app.db.Exec(`INSERT INTO repository (id, login, name, html_url, created_at) VALUES

@@ -26,6 +26,7 @@ func (app *application) routes() *http.ServeMux {
 	mux.HandleFunc("PATCH /api/learning-items/{id}/status", app.requireAdmin(app.handleUpdateCourseItemStatus))
 	mux.HandleFunc("POST /api/admin/logout", app.handleAdminLogout)
 	mux.HandleFunc("GET /api/admin/session", app.handleRequestAdminStatus)
+	mux.HandleFunc("GET /api/admin/github/repositories", app.requireAdmin(app.handleAdminGetRepos))
 	mux.HandleFunc("POST /api/course-imports", app.requireAdmin(app.handleStoreImportCourse))
 	mux.HandleFunc("GET /api/github/contributions", app.handleGitHubContributions)
 	mux.HandleFunc("GET /api/github/repositories/gulfcode-cn", app.handleGitHubRepositories)
@@ -271,4 +272,14 @@ func (app *application) handleSelectRepository(w http.ResponseWriter, r *http.Re
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"selected_status_changed": true})
+}
+
+func (app *application) handleAdminGetRepos(w http.ResponseWriter, r *http.Request) {
+	repos, err := app.readAllGitHubRepositories("gulfcode-cn")
+	if err != nil {
+		log.Printf("read admin GitHub repositories: %v", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal_error"})
+		return
+	}
+	writeJSON(w, http.StatusOK, repos)
 }

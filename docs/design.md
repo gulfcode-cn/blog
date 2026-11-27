@@ -178,13 +178,17 @@ course_edition_id 建立外键，删除版本时先拒绝存在学习项的删�
 
 访客可直接读取 SQLite 中 `gulfcode-cn` 已勾选的公开仓库。成功返回 200 和 JSON 数组，字段为 `id`、`name`、`html_url`、`created_at`、`description` 和 `language`。没有选中项时返回 `[]`。数据库读取失败时返回 500 和 `{"error":"internal_error"}`，具体原因写入服务端日志。仓库同步由独立操作触发。
 
+### GET /api/admin/github/repositories
+
+仓库管理页凭管理员会话读取 SQLite 中 `gulfcode-cn` 的全部已同步仓库。每个对象沿用访客接口的六个字段，并在同一层增加布尔字段 `selected`，供前端设置复选框。即使全部未勾选，也会列出每个候选仓库。尚无仓库时返回 200 和 `[]`。会话缺失或无效时返回 401，数据库读取失败时返回 500 和 `{"error":"internal_error"}`。
+
 ### POST /api/github/repositories/gulfcode-cn/sync
 
 管理员用现有会话 Cookie 发起同步，无需请求正文。后端读完 GitHub 返回的所有页，再将完整列表写入 SQLite。事务提交后返回 200 和 `{"synced":true}`。无有效会话时返回 401；抓取或保存失败时返回 500 和 `{"error":"internal_error"}`，保留上次成功的数据。同一进程内多个仓库同步请求依次执行。
 
 ### PATCH /api/github/repositories/select/{id}
 
-管理员用会话 Cookie 切换一个仓库的展示状态，无需请求正文。每次成功请求将 `gulfcode-cn` 对应仓库的 `selected` 翻转一次，返回 200 和 `{"selected_status_changed":true}`。该布尔值表示切换成功。两次成功请求会回到原状态；响应丢失时，可先读取访客列表核对当前状态。
+管理员用会话 Cookie 切换一个仓库的展示状态，无需请求正文。每次成功请求将 `gulfcode-cn` 对应仓库的 `selected` 翻转一次，返回 200 和 `{"selected_status_changed":true}`。该布尔值表示切换成功。两次成功请求会回到原状态。响应丢失时，管理页可重新读取管理员仓库列表，用 `selected` 核对实际勾选状态。
 
 未登录返回 401。ID 必须是正的 64 位整数，否则返回 400 和 `invalid_repository_id`。该账号下找不到仓库时返回 404 和 `repository_not_found`。数据库故障返回 500 和 `internal_error`。
 

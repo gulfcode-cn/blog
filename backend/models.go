@@ -101,3 +101,8 @@ type repository struct {
 	Description *string   `json:"description"`
 	Language    *string   `json:"language"`
 }
+
+type adminRepository struct {
+	repository
+	Selected bool `json:"selected"`
+}
