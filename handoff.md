@@ -4,6 +4,8 @@
 
 ## Sol 6.2 从这里开始
 
+**2026-11-28 ECS 私有预演。** 站主确认前端效果，选用 SSH 别名 `server`，域名与备案就绪前先走 SSH 隧道。已在 WSL 用打包的 Linux x86-64 Go 程序、API 模式前端、隔离 SQLite 和 Caddy 完成 Chromium、访客接口及回环端口检查。预演数据沿用已验收的三个 GitHub 项目、CS168 清单和贡献快照，管理员凭据将在目标目录单独生成。WSL 和 Windows 均与 SSH 端口建立 TCP 连接，但握手阶段超时。待确认 Workbench 登录与 ECS 架构后再上传，服务器尚未改动。[私有预演说明](deploy/README.md)
+
 **2026-11-28 本地真实接口验收。** `5175` 是美术样例。`5173` 以 `VITE_DATA_SOURCE=api` 代理到 Go 的 `8080`，读取 `backend/data/blog.db`。四个公开 GET 均返回 200，并通过 Chromium 核对界面。工作库有 47 条非零贡献日记录，覆盖至 2026-11-24。仓库表为空，Project 显示空状态。Learning 正常读出 CS168 Spring 2025 的三条旧开发样例，均无稳定 key。工作库只做了公开读取，启动时跳过贡献后台同步。
 
 另在临时 SQLite 通过现有管理接口导入 [CS168 清单](docs/courses/cs168-spring-2025.json)，验证新增和重复导入结果。从 GitHub 实际同步了五个公开仓库，在临时库勾选此前美术预览使用的三个仓库。`5176` 的 API 预览与本地 API 构建产物均通过 Chromium 检查，涵盖节点、README 链接、27 节课与 3 个项目的显示和热力图的日期提示。所有导入项为初始状态，仅用于验收。`go test ./...`、`go vet ./...`、`npm test` 和 `VITE_DATA_SOURCE=api npm run build` 均通过。等待站主查看，并确定发布时的课程与仓库内容。

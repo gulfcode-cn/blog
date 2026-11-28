@@ -1,0 +1,27 @@
+{
+	admin off
+}
+
+http://127.0.0.1:{$BLOG_REHEARSAL_PORT:18081} {
+	bind 127.0.0.1
+	encode gzip
+
+	@publicRead {
+		method GET HEAD
+		path_regexp publicAPI ^/api/(course-editions(/[0-9]+/items)?|github/(contributions|repositories/gulfcode-cn))$
+	}
+	handle @publicRead {
+		reverse_proxy {$BLOG_REHEARSAL_API:127.0.0.1:8080}
+	}
+
+	@private path /api /api/* /studio /studio/*
+	handle @private {
+		respond 404
+	}
+
+	handle {
+		root * {$BLOG_REHEARSAL_SITE:site}
+		try_files {path} /index.html
+		file_server
+	}
+}
