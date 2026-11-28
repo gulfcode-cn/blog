@@ -37,10 +37,12 @@ const highlighted = computed(() => inputMethod.value === 'keyboard' ? focusedEnt
 const paths = ref([]), marker = ref({ x: 0, width: 0 }), identity = ref({ x: 0, y: 0, width: 280, height: 280 })
 const orderedPaths = computed(() => [...paths.value].sort((a, b) => Number(a.name === highlighted.value) - Number(b.name === highlighted.value)))
 const identityReady = ref(false), sidebarOpen = ref(true), treeOpen = ref(true)
+const sidebarLabel = computed(() => sidebarOpen.value ? ui('收起侧栏', 'Close sidebar') : ui('展开侧栏', 'Open sidebar'))
 const queries = reactive({ project: '', learning: '', blog: '', friend: '' })
 const query = computed({ get: () => queries[section.value] || '', set: value => { queries[section.value] = value } })
 const now = ref(new Date()), copied = ref('')
 let clockTimer, observer, resizeFrame, lastPointer, z = 50
+let drawerFeedback = []
 const returnFocus = new Map()
 const windows = reactive({ mail: null, about: null, readme: null, terminal: null })
 const bioRevealed = ref(false)
@@ -146,7 +148,29 @@ async function navigate(name) {
   const result = await router.push(pathFor(name))
   return !isNavigationFailure(result) || section.value === name
 }
-async function toggleSidebar() { sidebarOpen.value = !sidebarOpen.value; await nextTick(); shell.value.querySelector('.wk-drawer-toggle')?.focus() }
+function toggleSidebar(event) {
+  const button = event.currentTarget
+  sidebarOpen.value = !sidebarOpen.value
+  button.focus({ preventScroll: true })
+  drawerFeedback.forEach(animation => animation.cancel())
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+
+  const panel = shell.value.querySelector(sidebarOpen.value ? '.wk-sidebar' : '.wk-content-surface')
+  const corner = sidebarOpen.value ? 'borderTopRightRadius' : 'borderTopLeftRadius'
+  const easing = 'cubic-bezier(.22, 1, .36, 1)'
+  drawerFeedback = [
+    button.animate([
+      { translate: '0 0', scale: .94 },
+      { translate: '0 -6px', scale: 1.04, boxShadow: '0 0 0 4px var(--wk-focus-halo)', offset: .36 },
+      { translate: '0 0', scale: 1 },
+    ], { duration: 340, easing }),
+    panel.animate([
+      { [corner]: '17px' },
+      { [corner]: '23px', offset: .42 },
+      { [corner]: '17px' },
+    ], { duration: 340, easing }),
+  ]
+}
 function treeKeyboard(event) {
   if (!event.target.closest('.wk-tree-root') || !['h', 'l'].includes(event.key)) return
   inputMethod.value = 'keyboard'
@@ -234,7 +258,7 @@ onMounted(async () => {
   window.addEventListener('resize', scheduleMeasure); document.addEventListener('keydown', keyboard)
   clockTimer = setInterval(() => { now.value = new Date() }, 1000)
 })
-onBeforeUnmount(() => { clearInterval(clockTimer); cancelAnimationFrame(resizeFrame); observer?.disconnect(); window.removeEventListener('resize', scheduleMeasure); document.removeEventListener('keydown', keyboard) })
+onBeforeUnmount(() => { drawerFeedback.forEach(animation => animation.cancel()); clearInterval(clockTimer); cancelAnimationFrame(resizeFrame); observer?.disconnect(); window.removeEventListener('resize', scheduleMeasure); document.removeEventListener('keydown', keyboard) })
 </script>
 
 <template>
@@ -259,8 +283,9 @@ onBeforeUnmount(() => { clearInterval(clockTimer); cancelAnimationFrame(resizeFr
           </div>
           <a class="wk-bilibili wk-panel" :href="site.bilibiliUrl" target="_blank" rel="noopener noreferrer" aria-label="Bilibili · gulfcode" referrerpolicy="no-referrer"><AppIcon name="bilibili" :size="23" /></a>
         </div></Transition>
-        <Transition name="wk-scene"><div v-show="!isHome" class="wk-inner-layout" :class="{ 'drawer-open': sidebarOpen }" :inert="isHome">
-          <div class="wk-sidebar-slot"><aside class="wk-sidebar wk-panel" :inert="!sidebarOpen" :aria-hidden="!sidebarOpen" @keydown="treeKeyboard">
+        <Transition name="wk-scene"><div v-show="!isHome" class="wk-inner-layout" :class="{ 'drawer-open': sidebarOpen }" :data-section="section" :inert="isHome">
+          <button type="button" class="wk-drawer-toggle" aria-controls="wk-sidebar" :aria-expanded="sidebarOpen" :aria-label="sidebarLabel" :title="sidebarLabel" @click="toggleSidebar"><AppIcon name="doubleChevron" :size="17" /></button>
+          <div class="wk-sidebar-slot"><aside id="wk-sidebar" class="wk-sidebar wk-panel" :inert="!sidebarOpen" :aria-hidden="!sidebarOpen" @keydown="treeKeyboard">
             <label class="wk-search"><AppIcon name="search" :size="17" /><input v-model="query" :placeholder="ui('搜索当前栏目内容', 'Search this section')" :aria-label="`${ui('搜索', 'Search')} ${section}`" type="search" @keydown.enter="searchEnter" /><button v-if="query" type="button" class="wk-search-clear" :aria-label="ui('清空搜索', 'Clear search')" @click="clearSearch"><AppIcon name="close" :size="14" /></button></label>
             <button v-show="!searching" class="wk-tree-root" :aria-expanded="treeOpen" @click="treeOpen = !treeOpen"><AppIcon name="chevron" :size="14" :class="{ folded: !treeOpen }" />home/{{ section }}</button>
             <WorkspaceSearchResults v-if="searching" :results="searchResults" :loading="searchLoading" :incomplete="searchIncomplete" @select="selectSearchResult" @retry="retrySearch" />
@@ -268,7 +293,6 @@ onBeforeUnmount(() => { clearInterval(clockTimer); cancelAnimationFrame(resizeFr
             <pre class="wk-sidebar-art" aria-hidden="true" v-text="sidebarArt"></pre>
             <span class="wk-sidebar-caption">~/{{ section }}</span>
           </aside></div>
-          <button class="wk-drawer-toggle wk-panel" :aria-expanded="sidebarOpen" :aria-label="sidebarOpen ? ui('收起侧栏', 'Close sidebar') : ui('展开侧栏', 'Open sidebar')" @click="toggleSidebar">{{ sidebarOpen ? '‹‹' : '››' }}</button>
           <div class="wk-content-surface wk-panel"><Transition name="wk-page" mode="out-in"><WorkspaceContent :key="section" ref="content" :section="section" :query="query" :projects="matchingRepos" :courses="matchingCourses" :search-loading="searchLoading" :search-incomplete="searchIncomplete" @readme="showReadme" /></Transition></div>
         </div></Transition>
       </main>
