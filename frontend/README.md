@@ -37,7 +37,7 @@ npm run preview
 - Project 水面下方新增最近一年贡献图，独立于时间轴拖动/缩放，节点点击带来短暂水下光圈；格子位置固定。hover / 点击 / 键盘可查询日期和次数，方向键或 hjkl 移动，Home / End 到首尾，小屏局部横向滚动。
 - 贡献图在 mock 模式显示明确标注的样例。API 模式读取 Go 保存的贡献快照，显示截至 UTC 今天的最近 12 个月、贡献总数和上次同步时间。斜纹格表示尚未同步的日期。
 - 首页四个主入口为 Project / Blog / Learning / Friend，下方 Mail / About me 打开窗口。首页头像打开 About，内页头像回首页；轨道支持连续加减速、暂停与点击坠入。About 固定资料头，仅详细介绍滚动，隐藏词揭开后会话内保持显示。
-- Mail 显示 `hi@gulfcode.com`，可复制或通过 `mailto:` 调起邮件应用；未验证邮箱收信。Bilibili 地址在 `src/config/site.js` 配置为 `https://space.bilibili.com/418181563`。
+- Mail 和 About 显示 `hi@gulfcodecn.com`。Mail 支持复制地址，两个窗口均可通过 `mailto:` 调起邮件应用。站主已配置该地址的邮件转发。Bilibili 地址在 `src/config/site.js` 配置为 `https://space.bilibili.com/418181563`。
 - Normal/Command 叠卡切换，装饰终端支持 `cd`、`exit`、Tab 补全，成功导航后退出 Command。`hjkl` 空间选中、Enter 激活，输入时保留正常打字；Esc 返回上一页，无站内历史时回首页，首页无历史不跳走。终端无圆角输入框，使用跟随编辑位置的闪烁块状光标；Tab 直接填入完整候选，多匹配时连续 Tab 轮换，Shift+Tab 离开输入。
 
 - `/preview`、`/preview/:section`：自动跳到对应的新地址，并保留查询参数。`/courses/:id` 跳到 `/learning?course=id`。未知页面仍显示 404。

@@ -2,7 +2,7 @@
 export const site = {
   name: 'gulfcode',
   githubUsername: 'gulfcode-cn',
-  email: 'hi@gulfcode.com', // Provisional address supplied by the owner; delivery is not verified.
+  email: 'hi@gulfcodecn.com',
   bilibiliUrl: 'https://space.bilibili.com/418181563',
   avatarUrl: '/avatar.png', // Local copy of the public GitHub avatar; replace with your own file.
   bio: {

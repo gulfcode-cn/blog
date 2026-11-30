@@ -522,9 +522,9 @@ Project 页面水面时间轴下方展示配置账号的贡献日历（按 2026-
 
 > - **AC-10.6** Page, mode, drawer, and theme transitions remain continuous and responsive to repeated input, respecting reduced motion. Provide staged previews and obtain aesthetic feedback before further visual stages; passing tests is not visual acceptance.
 
-- **AC-10.7** Mail 在当前页面打开联系窗口，邮箱暂定 `hi@gulfcode.com`，提供邮件应用入口与复制地址。Mail、README、终端窗口均可拖动、关闭、最小化到底栏并恢复；键盘提供等价移动操作。README 保留阅读位置；终端最小化保留输入与 Command 状态，关闭则恢复 Normal。不引入真实桌面系统逻辑。
+- **AC-10.7** Mail 在当前页面打开联系窗口，联系邮箱为 `hi@gulfcodecn.com`，提供邮件应用入口与复制地址。Mail、README、终端窗口均可拖动、关闭、最小化到底栏并恢复；键盘提供等价移动操作。README 保留阅读位置；终端最小化保留输入与 Command 状态，关闭则恢复 Normal。不引入真实桌面系统逻辑。
 
-> - **AC-10.7** Mail opens an in-page contact window with provisional `hi@gulfcode.com`, a mail-app link, and address copying. Mail, README, and terminal windows support dragging, closing, minimizing to the bottom bar, and restoration, with keyboard movement. README retains scroll; minimizing the terminal retains its input and Command state, while closing returns to Normal. No real desktop-system logic is introduced.
+> - **AC-10.7** Mail opens an in-page contact window with `hi@gulfcodecn.com`, a mail-app link, and address copying. Mail, README, and terminal windows support dragging, closing, minimizing to the bottom bar, and restoration, with keyboard movement. README retains scroll; minimizing the terminal retains its input and Command state, while closing returns to Normal. No real desktop-system logic is introduced.
 
 - **AC-10.8** 首页 Project、Blog、Learning、Friend 悬停或键盘选中时，从头像起的完整对应箭头路径发光，保持克制。中央玻璃区底部使用 Bilibili 图标，链接本人主页 `https://space.bilibili.com/418181563`，替换 personal space 字样。
 

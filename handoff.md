@@ -125,7 +125,7 @@ Learning 反馈补修了课程卡片、学习清单、状态标签及课程详�
 - 保存：StudioProgress.save → useBlog.saveItemStatus → api.updateItemStatus → 现有 Go PATCH；仅验证成功响应后改共享状态。管理页首次挂载强制重新读取，草稿只在组件内存，退出后锁定但不丢弃同页草稿。样式在 styles/studio.css。
 - mock 管理原型仍独立；API 模式的仓库管理页可同步及勾选仓库，课程导入界面仍待接入。课程总体百分比和总体状态仍不计算。
 - 公开视觉初版已有主题缓动、身份迁移/轨道、目录与搜索、键盘、窗口、项目时间轴和贡献图交互。Project 时间轴在 API 模式展示 SQLite 中已选仓库，mock 模式沿用本地仓库快照。贡献图在 mock 模式显示样例，在 API 模式读取 Go 保存的日历。Blog/Friend 内容及课程详情仍有占位。
-- 名称 gulfcode，GitHub gulfcode-cn，Bilibili 418181563，Mail 暂定 hi@gulfcode.com。启动与操作见 [frontend/README.md](frontend/README.md)，视觉规则见 [交互设计](docs/frontend-interaction-design.md)。
+- 名称 gulfcode，GitHub gulfcode-cn，Bilibili 418181563。2026-11-30 站主确认使用已配置邮件转发的 `hi@gulfcodecn.com`。启动与操作见 [frontend/README.md](frontend/README.md)，视觉规则见 [交互设计](docs/frontend-interaction-design.md)。
 
 ## 5. 验证证据
 
