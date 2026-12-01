@@ -1,8 +1,10 @@
 # 项目交接：Sol 6.2 接手前端美术打磨
 
-> 更新于 2026-11-28（Asia/Shanghai）。接续时先读 AGENTS.md，再核对实际仓库。
+> 更新于 2026-12-01（Asia/Shanghai）。接续时先读 AGENTS.md，再核对实际仓库。
 
 ## Sol 6.2 从这里开始
+
+**2026-12-01 ECS 发布组合与 Go 服务隔离已验收。** ECS 的 `current` 指向 `releases/0.1.0`，后端链接解析到 `builds/backend/d85c289/gulfcode`。站主完成 sudo 确认后，[加固配置](deploy/gulfcode.service.d/20-hardening.conf)已生效，远端文件与仓库校验和一致。`systemd-analyze security gulfcode.service` 从 `9.2 UNSAFE` 降到 `5.8 MEDIUM`。核对了实际进程的权限上限与默认文件权限，以及服务视角下 `/opt/gulfcode` 只读、`/var/lib/gulfcode/data` 可读写。以服务账号在同一挂载空间内用独立临时 SQLite 库验证了写入与读回。经 Caddy 的 `/project`、`/learning` 和课程 JSON 接口均返回 200。
 
 **2026-11-28 ECS 私有预演已运行。** 站主确认前端效果，选用 SSH 别名 `server`，域名与备案就绪前先走 SSH 隧道。站主调整 SSH 防火墙来源并解锁本机密钥后，已连接 Fedora 44 x86-64 ECS。预演包和便携 Caddy 经 `scp` 上传到独立目录 `~/gulfcode-rehearsal.eEFJ0Z`，两份校验和均匹配。Go 和 Caddy 以当前账户启动，分别监听服务器 `127.0.0.1:8080` 和 `127.0.0.1:18081`，日志及 PID 文件在该目录中。复连后确认仍运行，预演目录权限为 0700，库文件和独立管理员密码摘要为 0600。
 
