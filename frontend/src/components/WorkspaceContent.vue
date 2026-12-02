@@ -7,15 +7,32 @@ import { useBlog } from '../composables/useBlog.js'
 import { useLanguage } from '../composables/useLanguage.js'
 import CourseCard from './CourseCard.vue'
 import ContentState from './ContentState.vue'
+import AppIcon from './AppIcon.vue'
+import journal from '../assets/journal.svg'
+import islands from '../assets/empty-friend.svg'
 
 const props = defineProps({ section: String, query: String, projects: Array, courses: Array, searchLoading: Boolean, searchIncomplete: Boolean })
 const contributions = ref(null)
 const timeline = ref(null), cards = new Map()
 async function chooseCourse(id, kind, itemId, focus) { await nextTick(); await cards.get(id)?.reveal(kind, itemId, focus) }
 defineExpose({ chooseCourse, chooseProject: id => timeline.value?.focusProject(id) })
-const emit = defineEmits(['readme'])
-const { state, isDemo, loadEditions, loadProjects } = useBlog()
+const emit = defineEmits(['readme', 'mail'])
+const { state, loadEditions, loadProjects } = useBlog()
 const { t, locale } = useLanguage()
+const ui = (zh, en) => locale.value === 'zh' ? zh : en
+const inventory = computed(() => {
+  if (props.section === 'blog') return ui('0 篇文章', '0 posts')
+  if (props.section === 'friend') return ui('0 个站点', '0 sites')
+  if (props.section === 'project' && state.projectsState === 'ready') {
+    const n = props.projects.length
+    return ui(`${n} 个仓库`, `${n} ${n === 1 ? 'repository' : 'repositories'}`)
+  }
+  if (props.section === 'learning' && state.editionsState === 'ready' && !props.searchLoading && !props.searchIncomplete) {
+    const n = props.courses.length
+    return ui(`${n} 门课程`, `${n} ${n === 1 ? 'course' : 'courses'}`)
+  }
+  return ''
+})
 const route = useRoute()
 const detail = computed(() => state.editions.find(course => String(course.id) === route.query.course))
 function openProject(repo, event) {
@@ -24,27 +41,37 @@ function openProject(repo, event) {
 watch(() => props.section, section => { if (section === 'learning') loadEditions() }, { immediate: true })
 </script>
 <template>
-  <div class="wk-inner-content" :class="{ 'wk-project-content': section === 'project', 'wk-learning-content': section === 'learning' }">
+  <div class="wk-inner-content" :class="`wk-${section}-content`">
     <div class="wk-page-heading">
       <div><span class="wk-page-path">~/{{ section }}</span><h2>{{ section }}</h2></div>
-      <span v-if="isDemo && section === 'learning'" class="wk-sample">{{ t('demoShort') }}</span>
+      <span v-if="inventory" class="wk-count">{{ inventory }}</span>
     </div>
     <div v-if="section === 'project'" class="wk-project-scene">
       <ContentState v-if="state.projectsState !== 'ready'" :state="state.projectsState === 'idle' ? 'loading' : state.projectsState" :error="state.projectsError" @retry="loadProjects" />
       <ProjectTimeline v-else-if="projects.length" ref="timeline" :projects="projects" @ripple="contributions?.ripple($event)" @readme="openProject" />
       <ContentState v-else :title="query ? t('searchEmpty') : t('noProjects')" :note="query ? t('searchEmptyHint') : t('noProjectsNote')" icon="folder" />
       <WorkspaceContributions ref="contributions" />
-      <p v-if="projects.length" class="wk-project-hint">{{ locale === 'zh' ? '拖动水面 · 滚轮缩放 · 方向键选择 · Enter 打开' : 'Drag to pan · Scroll to zoom · Arrows to select · Enter to open' }}</p>
     </div>
     <template v-else-if="section === 'learning'">
       <ContentState v-if="state.editionsState !== 'ready'" :state="state.editionsState === 'idle' ? 'loading' : state.editionsState" :error="state.editionsError" @retry="loadEditions(true)" />
       <div v-else-if="route.query.course" class="wk-course-detail"><RouterLink class="wk-action" to="/learning">← {{ t('learning') }}</RouterLink><ContentState :title="detail ? `${detail.course_name} · ${t('contentSoon')}` : t('pageMissing')" :note="locale === 'zh' ? '返回学习页可查看课程清单。' : 'Return to learning to see the course checklist.'" /></div>
-      <div v-else-if="courses.length" class="wk-learning-list"><CourseCard v-for="(course, index) in courses" :key="course.id" :ref="el => el ? cards.set(course.id, el) : cards.delete(course.id)" :course="course" :index="index" :detail-to="`/learning?course=${course.id}`" /></div>
+      <div v-else-if="courses.length" class="wk-learning-list"><CourseCard v-for="course in courses" :key="course.id" :ref="el => el ? cards.set(course.id, el) : cards.delete(course.id)" :course="course" :detail-to="`/learning?course=${course.id}`" /></div>
       <ContentState v-else-if="searchLoading" state="loading" />
       <ContentState v-else-if="searchIncomplete" :title="t('loadError')" />
       <ContentState v-else :title="query ? t('searchEmpty') : t('noCourses')" :note="query ? t('searchEmptyHint') : t('noCoursesNote')" />
     </template>
-    <ContentState v-else-if="section === 'blog'" :title="locale === 'zh' ? '还没有公开文章' : 'No published posts yet'" :note="query ? t('searchEmpty') : ''" icon="file" />
-    <ContentState v-else :title="locale === 'zh' ? '友情站待添加' : 'Friends will appear here'" :note="query ? t('searchEmpty') : ''" icon="external" />
+    <section v-else-if="section === 'blog' || section === 'friend'" class="wk-empty-feature">
+      <div class="wk-empty-plate" aria-hidden="true"><img :src="section === 'blog' ? journal : islands" alt="" /></div>
+      <div v-if="section === 'blog'" class="wk-empty-copy">
+        <h3>{{ ui('暂无已发布文章', 'No published posts yet.') }}</h3>
+        <p>{{ ui('可以先看看这个工作台背后的项目。', 'In the meantime, explore the code behind this workspace.') }}</p>
+        <RouterLink class="wk-inline-link" to="/project">{{ ui('浏览项目', 'Explore projects') }} <AppIcon name="arrow" :size="16" /></RouterLink>
+      </div>
+      <div v-else class="wk-empty-copy">
+        <h3>{{ ui('暂无友链', 'No friend links yet.') }}</h3>
+        <p>{{ ui('欢迎通过邮箱联系我。', 'You can reach me directly by email.') }}</p>
+        <button class="wk-inline-link" aria-haspopup="dialog" @click="emit('mail', $event)">{{ ui('打开 Mail', 'Open Mail') }} <AppIcon name="arrow" :size="16" /></button>
+      </div>
+    </section>
   </div>
 </template>

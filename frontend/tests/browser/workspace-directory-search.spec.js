@@ -159,3 +159,37 @@ test('mobile sidebar selection opens the README and returns focus to the drawer 
   await page.locator('[data-window="readme"]').getByRole('button', { name: /^关闭/ }).click()
   await expect(page.getByRole('button', { name: '展开侧栏', exact: true })).toBeFocused()
 })
+
+test('searching and retrying a batch read at most three checklists at once', async ({ page }) => {
+  const courses = Array.from({ length: 7 }, (_, i) => ({
+    id: i + 1, course_name: 'Course ' + (i + 1), edition_label: '2026', source_url: 'https://example.org/course',
+  }))
+  await page.route('**/api/course-editions', route => route.fulfill({ json: courses }))
+  let held = [], completed = 0, peak = 0, succeeds = false
+  await page.route('**/api/course-editions/*/items', async route => {
+    await new Promise(resolve => { held.push(resolve); peak = Math.max(peak, held.length) })
+    await route.fulfill(succeeds ? { json: [] } : { status: 500, json: { error: 'internal_error' } })
+    completed++
+  })
+  async function release(count) {
+    await expect.poll(() => held.length).toBe(count)
+    const batch = held
+    held = []
+    batch.forEach(resolve => resolve())
+  }
+  await page.goto(apiOrigin + '/learning')
+  const input = page.getByRole('searchbox'), results = page.locator('.wk-search-results')
+  await input.fill('first query')
+  await expect.poll(() => held.length).toBe(3)
+  await input.fill('latest query')
+  for (const count of [3, 3, 1]) await release(count)
+  await expect.poll(() => completed).toBe(7)
+  await expect(results.getByRole('alert')).toBeVisible()
+  succeeds = true
+  await results.getByRole('button', { name: '重试' }).click()
+  for (const count of [3, 3, 1]) await release(count)
+  await expect(results.getByRole('alert')).toHaveCount(0)
+  await expect(results).toContainText('没有匹配的内容')
+  expect(completed).toBe(14)
+  expect(peak).toBe(3)
+})

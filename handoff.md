@@ -1,8 +1,14 @@
 # 项目交接：Sol 6.2 接手前端美术打磨
 
-> 更新于 2026-12-01（Asia/Shanghai）。接续时先读 AGENTS.md，再核对实际仓库。
+> 更新于 2026-12-03（Asia/Shanghai）。接续时先读 AGENTS.md，再核对实际仓库。
 
 ## Sol 6.2 从这里开始
+
+**访客页面 v2.1 已实现，待站主先看首页头像。** 本地分支 `feat/workspace-v2` 沿用原像素头像和逐字展开的姓名。先对照[桌面首页](docs/references/workspace-v2-desktop-home.png)、[手机首页](docs/references/workspace-v2-mobile-home.png)和[Command](docs/references/workspace-v2-desktop-command.png)。在 `frontend/` 运行 `VITE_DATA_SOURCE=mock npm run dev -- --port 5175` 可亲手试轨道停转、Mail 和 About。栏目改动与深浅色规范见[访客设计记录](docs/frontend-interaction-design.md#v21-访客页面)。
+
+API 构建在本机通过原 Go 服务读取工作库。浏览器核对了课程、学习项、公开仓库与贡献快照四个 GET，均返回 200。库中 CS168 有三条开发学习项，公开仓库列表为空，贡献图使用已保存的快照。预览里的三个仓库来自 mock 模式。ECS 仍使用先前的发布组合。
+
+前端单测和 API 模式生产构建通过，完整 Chromium 回归 74 项通过。用例覆盖手机点击圆点透明区域、键盘与鼠标各自聚焦、减少动态效果、浮窗回焦，以及 Project 和 Learning 深浅切换的中间帧。
 
 **2026-12-01 ECS 发布组合与 Go 服务隔离已验收。** ECS 的 `current` 指向 `releases/0.1.0`，后端链接解析到 `builds/backend/d85c289/gulfcode`。站主完成 sudo 确认后，[加固配置](deploy/gulfcode.service.d/20-hardening.conf)已生效，远端文件与仓库校验和一致。`systemd-analyze security gulfcode.service` 从 `9.2 UNSAFE` 降到 `5.8 MEDIUM`。核对了实际进程的权限上限与默认文件权限，以及服务视角下 `/opt/gulfcode` 只读、`/var/lib/gulfcode/data` 可读写。以服务账号在同一挂载空间内用独立临时 SQLite 库验证了写入与读回。经 Caddy 的 `/project`、`/learning` 和课程 JSON 接口均返回 200。
 

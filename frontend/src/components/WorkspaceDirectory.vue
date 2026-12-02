@@ -3,16 +3,21 @@ import OutdatedBadge from './OutdatedBadge.vue'
 import { reactive } from 'vue'
 import { useBlog } from '../composables/useBlog.js'
 import { useLanguage } from '../composables/useLanguage.js'
-import { LEARNING_KINDS } from '../lib/learning-kinds.js'
+import { listedKinds } from '../lib/learning-kinds.js'
 import AppIcon from './AppIcon.vue'
-const props = defineProps({ section: String, projects: Array, courses: Array })
+const props = defineProps({ section: String, projects: Array, courses: Array, activeProject: Number })
 const emit = defineEmits(['project', 'course'])
 const { state, loadItems } = useBlog()
 const { t, locale } = useLanguage()
 const expanded = reactive({}), folders = reactive({})
 const folderKey = (id, kind) => `${id}-${kind}`
 const items = (id, kind) => (state.itemLists[id] || []).filter(item => item.kind === kind)
-const groups = id => LEARNING_KINDS.filter(kind => !['lab', 'homework'].includes(kind) || items(id, kind).length)
+const groups = id => listedKinds(state.itemLists[id] || [])
+function reveal(id, kind) {
+  expanded[id] = true
+  if (kind) folders[folderKey(id, kind)] = true
+}
+defineExpose({ reveal })
 async function toggleCourse(course, reveal = true) {
   expanded[course.id] = !expanded[course.id]
   if (expanded[course.id]) {
@@ -30,7 +35,7 @@ function keys(event, opened, toggle, childrenId) {
   event.stopPropagation(); event.preventDefault()
   if ((event.key === 'h' && opened) || (event.key === 'l' && !opened)) toggle()
   else if (event.key === 'l') document.getElementById(childrenId)?.querySelector('button')?.focus()
-  else event.currentTarget.closest('.wk-tree-children')?.previousElementSibling?.focus()
+  else (event.currentTarget.closest('.wk-tree-children')?.previousElementSibling || event.currentTarget.closest('aside')?.querySelector('.wk-tree-root'))?.focus()
 }
 function leafKeys(event) {
   if (event.key !== 'h' || event.altKey || event.ctrlKey || event.metaKey) return
@@ -59,7 +64,7 @@ function leafKeys(event) {
       </div>
       <p v-if="!courses.length" class="wk-directory-empty">{{ t(state.editionsState === 'loading' ? 'loading' : 'noCourses') }}</p>
     </template>
-    <template v-else-if="section === 'project'"><button v-for="repo in projects" :key="repo.id" :data-directory-project="repo.id" aria-haspopup="dialog" @click="emit('project', repo.id, $event)"><AppIcon name="file" :size="14" />{{ repo.name }}</button><p v-if="!projects.length" class="wk-directory-empty">{{ t(state.projectsState === 'ready' ? 'noProjects' : state.projectsState === 'error' ? 'loadError' : 'loading') }}</p></template>
+    <template v-else-if="section === 'project'"><button v-for="repo in projects" :key="repo.id" :data-directory-project="repo.id" :aria-current="repo.id === activeProject ? 'true' : undefined" aria-haspopup="dialog" @click="emit('project', repo.id, $event)"><AppIcon name="file" :size="14" />{{ repo.name }}</button><p v-if="!projects.length" class="wk-directory-empty">{{ t(state.projectsState === 'ready' ? 'noProjects' : state.projectsState === 'error' ? 'loadError' : 'loading') }}</p></template>
     <p v-else class="wk-directory-empty">{{ locale === 'zh' ? (section === 'blog' ? '暂无文章目录' : '暂无友情站') : (section === 'blog' ? 'No posts yet' : 'No friends yet') }}</p>
   </nav>
 </template>

@@ -53,25 +53,25 @@ test('workspace themes interpolate without geometry changes and reverse to the l
     function sample() {
       const value = getComputedStyle(el).backgroundColor
       values.push(value)
-      if (value === 'rgb(16, 26, 29)' || performance.now() - started > 1500) resolve(values)
+      if (value === 'rgb(12, 25, 27)' || performance.now() - started > 1500) resolve(values)
       else requestAnimationFrame(sample)
     }
     sample()
   }))
-  expect(samples.some(value => value !== start && value !== 'rgb(16, 26, 29)')).toBe(true)
-  await expect.poll(bodyColor).toBe('rgb(16, 26, 29)')
+  expect(samples.some(value => value !== start && value !== 'rgb(12, 25, 27)')).toBe(true)
+  await expect.poll(bodyColor).toBe('rgb(12, 25, 27)')
   // Differently colored descendants must finish with the surface, not restart
   // their transitions on each animated color inherited from a parent.
   await page.waitForTimeout(80)
-  expect(await page.locator('.wk-clock').evaluate(el => getComputedStyle(el).color)).toBe('rgb(225, 213, 252)')
-  expect(await page.locator('.wk-welcome p').evaluate(el => getComputedStyle(el).color)).toBe('rgb(224, 238, 235)')
+  expect(await page.locator('.wk-clock').evaluate(el => getComputedStyle(el).color)).toBe('rgb(199, 181, 228)')
+  expect(await page.locator('.wk-welcome p').evaluate(el => getComputedStyle(el).color)).toBe('rgb(237, 244, 233)')
   expect(await page.locator('.wk-identity').boundingBox()).toEqual(identity)
   await expect(page.locator('html')).not.toHaveClass(/theme-reveal/)
   // An interrupted light transition followed by dark must never replay the old choice.
   await page.locator('.wk-theme').click()
   await page.waitForTimeout(60)
   await page.locator('.wk-theme').click()
-  await expect.poll(bodyColor).toBe('rgb(16, 26, 29)')
+  await expect.poll(bodyColor).toBe('rgb(12, 25, 27)')
   expect(await page.evaluate(() => localStorage.getItem('gulfcode-theme'))).toBe('dark')
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
@@ -87,7 +87,7 @@ test('workspace theme restores before Vue and works without storage or motion', 
   await page.goto('/')
   await expect(page.locator('html')).toHaveAttribute('data-workspace', '')
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-  expect(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)).toBe('rgb(16, 26, 29)')
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)).toBe('rgb(12, 25, 27)')
   await page.unroute('**/src/main.js*')
   await page.addInitScript(() => {
     Object.defineProperty(window, 'localStorage', { get() { throw new Error('Storage disabled') } })
@@ -103,6 +103,24 @@ test('workspace theme restores before Vue and works without storage or motion', 
   await expect(page.locator('.workspace-home')).toHaveAttribute('data-input', 'mouse')
   await page.locator('.wk-theme').click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  const contourOpacity = () => page.locator('.wk-stage').evaluate(el => getComputedStyle(el, '::before').opacity)
+  await expect.poll(contourOpacity).toBe('0')
+  await page.locator('.wk-theme').click()
+  await expect.poll(contourOpacity).toBe('1')
+})
+
+test('the Blog empty state leads to Project and Friend returns focus after Mail closes', async ({ page }) => {
+  await page.goto('/blog')
+  await page.getByRole('link', { name: '浏览项目' }).click()
+  await expect(page).toHaveURL('/project')
+  await page.locator('.wk-section-nav [data-section=friend]').click()
+  const contact = page.getByRole('button', { name: '打开 Mail' })
+  await contact.press('Enter')
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.locator('.wk-mail-address')).toHaveAttribute('href', 'mailto:hi@gulfcodecn.com')
+  await dialog.getByRole('button', { name: '关闭 contact' }).press('Enter')
+  await expect(contact).toBeFocused()
+  await expect(page).toHaveURL('/friend')
 })
 
 async function expectSynchronizedTheme(page, targets) {
@@ -114,6 +132,11 @@ async function expectSynchronizedTheme(page, targets) {
       property,
       pseudo,
     }))
+    // Complete selection/hover feedback before measuring a separate theme change.
+    for (const { target } of regions) {
+      for (const track of target.getAnimations()) if (track instanceof CSSTransition) track.finish()
+    }
+    await new Promise(requestAnimationFrame)
     const colors = () => regions.map(({ element, pseudo, property }) => getComputedStyle(element, pseudo).getPropertyValue(property))
     const before = colors()
     document.querySelector('.wk-theme').click()
@@ -140,13 +163,14 @@ async function expectSynchronizedTheme(page, targets) {
     const staticRegions = regions.flatMap(({ name }, index) => middle[index] === before[index] || middle[index] === after[index]
       ? [{ name, before: before[index], middle: middle[index], after: after[index] }]
       : [])
-    return { missing, durations, curves, staticRegions, startOffset: Math.max(...starts) - Math.min(...starts) }
+    return { missing, durations, curves, staticRegions, startOffset: Math.max(...starts) - Math.min(...starts),
+      starts: Object.fromEntries(regions.map((region, i) => [region.name + ' ' + region.property, starts[i]])) }
   }, targets)
   expect(result.missing).toEqual([])
   expect(result.durations).toEqual([420])
   expect(result.curves).toHaveLength(1)
   expect(result.staticRegions).toEqual([])
-  expect(result.startOffset).toBeLessThan(17)
+  expect(result.startOffset, JSON.stringify(result.starts)).toBeLessThan(17)
 }
 
 test('Project sidebar, glass, timeline, text and heatmap share one theme transition', async ({ page }) => {
@@ -158,8 +182,8 @@ test('Project sidebar, glass, timeline, text and heatmap share one theme transit
     ['.wk-sidebar', 'background-color'],
     ['.wk-content-surface', 'background-color'],
     ['.wk-project-scene', 'background-color'],
-    ['.wk-project-scene', 'background-color', '::before'],
-    ['.wk-page-heading h2', 'color', null, '.wk-project-content'],
+    ['.wk-water-fill', 'fill'],
+    ['.wk-page-heading h2', 'color'],
     ['.wk-section-nav [aria-current="page"]', 'color'],
     ['.wk-water-line', 'stroke'],
     ['.wk-node-dot', 'background-color'],
@@ -181,7 +205,7 @@ test('Learning cards, expanded checklist and details match the sidebar theme tra
   await expectSynchronizedTheme(page, [
     ['.wk-sidebar', 'background-color'],
     ['.wk-content-surface', 'background-color'],
-    ['.wk-page-heading h2', 'color', null, '.wk-learning-content'],
+    ['.wk-page-heading h2', 'color'],
     ['.wk-sample', 'border-top-color'],
     ['.course-card', 'background-color'],
     ['.course-meta', 'color'],

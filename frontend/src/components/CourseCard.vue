@@ -1,24 +1,27 @@
 <script setup>
 import OutdatedBadge from './OutdatedBadge.vue'
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useBlog } from '../composables/useBlog.js'
 import { useLanguage } from '../composables/useLanguage.js'
 import { safeExternalUrl } from '../lib/urls.js'
-import { LEARNING_KINDS } from '../lib/learning-kinds.js'
+import { listedKinds } from '../lib/learning-kinds.js'
+import globe from '../assets/course-network.svg'
 import AppIcon from './AppIcon.vue'
 import StatusBadge from './StatusBadge.vue'
 import ContentState from './ContentState.vue'
-const props = defineProps({ course: { type: Object, required: true }, index: { type: Number, default: 0 }, detailTo: String })
-const { state, loadItems } = useBlog()
-const { t } = useLanguage()
+const props = defineProps({ course: { type: Object, required: true }, detailTo: String })
+const { state, isDemo, loadItems } = useBlog()
+const { t, locale } = useLanguage()
 const expanded = ref(false)
 const article = ref(null), selectedItem = ref(null)
-const kinds = LEARNING_KINDS
-const visibleKinds = computed(() => kinds.filter(kind =>
-  (kind === 'lab' || (props.detailTo && kind === 'homework')) ? items.value.some(item => item.kind === kind) : true))
 const items = computed(() => state.itemLists[props.course.id] || [])
 const source = computed(() => safeExternalUrl(props.course.source_url))
+const isCS168 = computed(() => /\bcs\s?168\b/i.test(props.course.course_name) || (source.value && /(^|\.)cs168\.io$/.test(new URL(source.value).hostname)))
+const visibleKinds = computed(() => state.itemLists[props.course.id] ? listedKinds(items.value) : isCS168.value ? ['lecture', 'project'] : [])
+const icons = { lecture: 'book', lab: 'code', homework: 'file', project: 'folder' }
+let highlightTimer
+onBeforeUnmount(() => clearTimeout(highlightTimer))
 async function toggle() {
   expanded.value = !expanded.value
   if (expanded.value) await loadItems(props.course.id)
@@ -27,6 +30,8 @@ async function reveal(kind, itemId, focus = true) {
   expanded.value = true
   await loadItems(props.course.id); await nextTick()
   selectedItem.value = itemId ?? null
+  clearTimeout(highlightTimer)
+  if (itemId != null) highlightTimer = setTimeout(() => { selectedItem.value = null }, 2000)
   const target = itemId != null ? article.value?.querySelector(`[data-item-id="${itemId}"]`) : kind ? article.value?.querySelector(`[data-kind="${kind}"]`) : article.value
   target?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
   if (focus) target?.focus({ preventScroll: true })
@@ -36,23 +41,16 @@ defineExpose({ reveal })
 
 <template>
   <article ref="article" tabindex="-1" class="course-card" :class="{ expanded }">
-    <div class="course-main">
+    <div class="course-main" :class="{ 'has-plate': isCS168 }">
       <div class="course-summary">
-        <div class="course-meta"><span>{{ course.edition_label }}</span></div>
-        <h3><RouterLink :to="detailTo || `/learning?course=${course.id}`">{{ course.course_name }}<AppIcon name="arrow" :size="18" /></RouterLink></h3>
-        <div class="course-kinds"><span v-for="kind in visibleKinds" :key="kind">{{ t(kind) }}</span></div>
+        <div class="course-meta"><span>{{ course.edition_label }}</span><span v-if="isDemo" class="wk-sample">{{ t('demoShort') }}</span></div>
+        <h3><RouterLink :to="detailTo">{{ course.course_name }}</RouterLink></h3>
+        <div class="course-kinds"><span v-for="kind in visibleKinds" :key="kind"><AppIcon :name="icons[kind]" :size="15" />{{ t(kind) }}</span></div>
       </div>
-      <div class="course-aside">
-        <svg class="course-network" viewBox="0 0 280 140" fill="none" aria-hidden="true" focusable="false">
-          <path class="network-wire" d="M44 70h80m32 0h80M140 54V23m0 63v31M60 24l66 38M60 116l66-38m30-16 66-38m-66 54 66 38" />
-          <rect class="network-hub" x="119" y="49" width="42" height="42" rx="13" />
-          <path class="network-core" d="M132 70h16m-8-8v16" />
-          <g class="network-node"><circle cx="36" cy="70" r="9" /><circle cx="244" cy="70" r="9" /><circle cx="140" cy="15" r="7" /><circle cx="140" cy="125" r="7" /><circle cx="53" cy="20" r="7" /><circle cx="53" cy="120" r="7" /><circle cx="229" cy="20" r="7" /><circle cx="229" cy="120" r="7" /></g>
-        </svg>
-        <div class="course-progress"><span>{{ t('overall') }}</span><strong>—</strong></div>
-      </div>
+      <img v-if="isCS168" class="course-plate" :src="globe" alt="" />
     </div>
     <div class="course-toolbar">
+      <div class="course-progress"><span>{{ t('overall') }}</span><strong aria-hidden="true">—</strong><span class="visually-hidden">{{ locale === 'zh' ? '待定' : 'Pending' }}</span></div>
       <a v-if="source" :href="source" target="_blank" rel="noopener noreferrer" class="text-link">{{ t('source') }}<AppIcon name="external" :size="14" /></a>
       <button class="checklist-toggle" :aria-expanded="expanded" :aria-controls="`checklist-${course.id}`" @click="toggle">{{ t(expanded ? 'collapse' : 'expand') }}<AppIcon name="chevron" :size="17" /></button>
     </div>

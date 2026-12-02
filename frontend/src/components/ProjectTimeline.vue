@@ -7,16 +7,18 @@ const props = defineProps({ projects: Array })
 const emit = defineEmits(['readme', 'ripple'])
 const { locale } = useLanguage()
 const ui = (zh, en) => locale.value === 'zh' ? zh : en
+const controlsHint = computed(() => ui('拖动水面 · 滚轮缩放 · 方向键选择 · Enter 打开', 'Drag to pan · Scroll to zoom · Arrows to select · Enter to open'))
 const viewport = ref(null), width = ref(600), zoom = ref(1), pan = ref(0), vertical = ref(0)
 const phase = ref(0), reduced = ref(false), dragging = ref(false), pulses = ref([])
-const surfaceHeight = 280
-const nodeGap = 200
+const surfaceHeight = 166
+const waterline = 76
+const nodeGap = 205
 let observer, frame, media, drag, bounce, moved = false
 const origin = computed(() => props.projects.length === 1
   ? Math.min(220, width.value * .46)
-  : Math.min(138, width.value * .39))
+  : Math.min(232, width.value * .46))
 const pointX = index => origin.value + index * nodeGap * zoom.value + pan.value
-const waveY = x => 150 + Math.min(1, x / 90) * (vertical.value + (reduced.value ? 0 : Math.sin(x / 105 + phase.value) * 3 + Math.sin(x / 61 - phase.value * .7) * 1.5) + pulses.value.reduce((sum, pulse) => {
+const waveY = x => waterline + Math.max(0, Math.min(1, (x - 48) / 90)) * (vertical.value + Math.sin(x / 105 + phase.value) * 3 + Math.sin(x / 61 - phase.value * .7) * 1.5 + pulses.value.reduce((sum, pulse) => {
   const age = phase.value - pulse.time
   return sum + Math.sin(age * 14 - Math.abs(x - pulse.x) / 40) * 9 * Math.exp(-age * 2.8) * Math.exp(-Math.abs(x - pulse.x) / 180)
 }, 0))
@@ -28,7 +30,7 @@ const water = computed(() => {
 function clampPan() {
   const length = origin.value + 100 + Math.max(0, props.projects.length - 1) * nodeGap * zoom.value
   pan.value = Math.min(120, Math.max(Math.min(-160, width.value - length), pan.value))
-  vertical.value = Math.min(42, Math.max(-42, vertical.value))
+  vertical.value = Math.min(20, Math.max(-20, vertical.value))
 }
 function changeZoom(value, anchor = width.value / 2) {
   const next = Math.min(2.5, Math.max(.55, value)), ratio = next / zoom.value
@@ -129,21 +131,23 @@ defineExpose({
 </script>
 
 <template>
-  <section class="wk-project-canvas" :aria-label="ui('项目时间轴', 'Project timeline')">
+  <section class="wk-project-canvas" aria-describedby="timeline-controls-hint" :aria-label="ui('项目时间轴', 'Project timeline')">
+    <p id="timeline-controls-hint" class="visually-hidden">{{ controlsHint }}</p>
     <div class="wk-timeline-tools">
-      <span>{{ ui('仓库创建日期', 'Repository created') }}</span>
+      <header><h3>{{ ui('仓库时间轴', 'Repository timeline') }}</h3><span>{{ ui('按创建日期', 'By creation date') }}</span></header>
       <div><button :aria-label="ui('缩小时间轴', 'Zoom out timeline')" :disabled="zoom <= .55" @click="changeZoom(zoom / 1.2)">−</button><output :aria-label="ui('时间轴缩放', 'Timeline zoom')">{{ Math.round(zoom * 100) }}%</output><button :aria-label="ui('放大时间轴', 'Zoom in timeline')" :disabled="zoom >= 2.5" @click="changeZoom(zoom * 1.2)">+</button><button @click="reset">{{ ui('复位', 'Reset') }}</button></div>
     </div>
-    <div class="wk-timeline">
-      <a class="wk-timeline-profile" :href="`https://github.com/${site.githubUsername}`" target="_blank" rel="noopener noreferrer" :aria-label="ui('GitHub 主页', 'GitHub profile')"><img :src="site.avatarUrl" alt="GitHub avatar" /><span>{{ site.githubUsername }}</span></a>
-      <div ref="viewport" class="wk-timeline-viewport" :class="{ dragging }" :style="{ height: `${surfaceHeight}px`, '--water-offset': `${vertical}px` }" @wheel="wheel" @pointerdown="start" @pointermove="move" @pointerup="end" @pointercancel="end" @lostpointercapture="end">
+    <div class="wk-timeline" :style="{ '--waterline': `${waterline}px` }">
+      <a class="wk-timeline-profile" :href="`https://github.com/${site.githubUsername}`" target="_blank" rel="noopener noreferrer" :aria-label="ui('GitHub 主页', 'GitHub profile')"><img :src="site.avatarUrl" alt="" /></a>
+      <div ref="viewport" class="wk-timeline-viewport" :title="controlsHint" :class="{ dragging }" :style="{ height: `${surfaceHeight}px`, '--water-offset': `${vertical}px` }" @wheel="wheel" @pointerdown="start" @pointermove="move" @pointerup="end" @pointercancel="end" @lostpointercapture="end">
         <svg class="wk-timeline-water" :viewBox="`0 0 ${width} ${surfaceHeight}`" preserveAspectRatio="none" aria-hidden="true">
           <path class="wk-water-fill" :d="`${water} L${width + 16},${surfaceHeight} L0,${surfaceHeight} Z`" />
-          <path class="wk-water-line" :d="water" />
+          <path id="wk-water-surface" class="wk-water-line" :d="water" />
+          <g class="wk-water-contours"><use v-for="n in 11" :key="n" href="#wk-water-surface" :transform="`translate(0 ${n * 8 - waterline * n * .12}) scale(1 ${1 + n * .12})`" /></g>
         </svg>
-        <button v-for="(repo, index) in projects" :key="repo.id" class="wk-timeline-node" :class="{ 'caption-below': index % 2 === 0 }" :data-project-id="repo.id" :style="{ left: `${pointX(index)}px`, top: `${150 + vertical}px` }" aria-haspopup="dialog" @click="press(repo, index, $event)" @keydown="nodeKeys(index, $event)">
+        <button v-for="(repo, index) in projects" :key="repo.id" class="wk-timeline-node" :class="{ 'caption-below': index % 2 === 0 }" :data-project-id="repo.id" :style="{ left: `${pointX(index)}px`, top: `${waterline + vertical}px` }" :title="repo.name" aria-haspopup="dialog" @click="press(repo, index, $event)" @keydown="nodeKeys(index, $event)">
           <span class="wk-node-caption"><strong>{{ repo.name }}</strong><time :datetime="repo.date">{{ repo.date }}</time></span>
-          <span class="wk-node-float" :style="{ transform: `translateY(${waveY(pointX(index)) - 150 - vertical}px)` }"><span class="wk-node-spring"><span class="wk-node-dot" aria-hidden="true"></span></span></span>
+          <span class="wk-node-float" :style="{ transform: `translateY(${waveY(pointX(index)) - waterline - vertical}px)` }"><span class="wk-node-spring"><span class="wk-node-dot" aria-hidden="true"></span></span></span>
         </button>
       </div>
     </div>

@@ -12,7 +12,7 @@ watchEffect(() => {
   if (!route.matched.length) return
   document.documentElement.toggleAttribute('data-workspace', !!route.meta.workspace)
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', route.meta.workspace
-    ? (theme.value === 'dark' ? '#101a1d' : '#eaf0ef')
+    ? (theme.value === 'dark' ? '#0c191b' : '#eaf0e7')
     : (theme.value === 'dark' ? '#101114' : '#f5f5f7'))
   const section = route.meta.workspace ? (route.params.section || 'home') : route.path.startsWith('/studio') ? t('studio') : t('siteTitle')
   document.title = `${site.name} · ${section}`

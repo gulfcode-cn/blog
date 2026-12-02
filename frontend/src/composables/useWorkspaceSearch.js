@@ -50,21 +50,30 @@ export function useWorkspaceSearch(section, query) {
   }
   const loading = computed(() => hasSourceState('idle', 'loading'))
   const incomplete = computed(() => hasSourceState('error'))
-  watch([section, () => tokens.value.join(' '), () => state.editions.map(course => course.id).join(',')], async (_, __, onCleanup) => {
-    if (section.value !== 'learning' || !searching.value) return
-    let active = true
-    onCleanup(() => { active = false })
-    await loadEditions()
-    if (!active) return
-    const queue = [...state.editions]
-    await Promise.all(Array.from({ length: Math.min(3, queue.length) }, async () => {
-      while (active && queue.length) await loadItems(queue.shift().id)
-    }))
+  // Queries filter the same cached lists. Queue retries behind current reads to keep the three-request limit.
+  let reads = Promise.resolve()
+  function readChecklists(retryErrors = false) {
+    const needed = () => section.value === 'learning' && searching.value
+    reads = reads.then(async () => {
+      if (!needed()) return
+      await loadEditions(retryErrors && state.editionsState === 'error')
+      const queue = state.editions.filter(course => {
+        const status = state.itemStates[course.id] || 'idle'
+        return status === 'idle' || (retryErrors && status === 'error')
+      })
+      async function readNext() {
+        while (needed() && queue.length) await loadItems(queue.shift().id)
+      }
+      await Promise.all(Array.from({ length: Math.min(3, queue.length) }, readNext))
+    })
+    return reads
+  }
+  watch([section, searching, () => state.editions.map(course => course.id).join(',')], () => {
+    if (section.value === 'learning' && searching.value) readChecklists()
   }, { immediate: true })
-  async function retry() {
+  function retry() {
     if (section.value === 'project') return loadProjects()
-    if (state.editionsState === 'error') await loadEditions(true)
-    await Promise.all(state.editions.filter(course => state.itemStates[course.id] === 'error').map(course => loadItems(course.id, true)))
+    return readChecklists(true)
   }
   return { projects, courses, results, searching, loading, incomplete, retry }
 }

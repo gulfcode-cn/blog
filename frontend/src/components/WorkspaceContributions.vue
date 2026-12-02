@@ -66,7 +66,8 @@ async function positionTip() {
   tipReady.value = true
 }
 function showTip(index, event) {
-  if (event.type.startsWith('pointer') && event.pointerType === 'touch') return
+  if (event.type.startsWith('pointer') && (event.pointerType === 'touch' ||
+    (!event.movementX && !event.movementY && tip.value?.mode === 'focus' && surface.value.closest('[data-input="keyboard"]')))) return
   inspect(index)
   const mode = event.type === 'focus' || event.pointerType === 'touch' || (event.type === 'click' && event.detail === 0) ? 'focus' : 'pointer'
   tip.value = { index, mode, x: event.clientX || 0, y: event.clientY || 0 }
@@ -111,18 +112,21 @@ defineExpose({ ripple })
 <template>
   <section ref="surface" class="wk-contributions" :aria-label="ui('GitHub 贡献图', 'GitHub contributions')" :data-source="source">
     <header class="wk-contribution-heading">
-      <h3>contributions<span> / {{ site.githubUsername }}</span></h3>
-      <span v-if="isDemo" class="wk-contribution-state">{{ ui('视觉样例 · 非账户数据', 'Visual sample · not account data') }}</span>
+      <h3>{{ ui('贡献日历', 'Contributions') }}<span>{{ site.githubUsername }}</span></h3>
+      <span v-if="isDemo" class="wk-contribution-state wk-contribution-state-sample">{{ ui('视觉样例 · 非账户数据', 'Visual sample · not account data') }}</span>
       <span v-else-if="calendar" class="wk-contribution-state">
         {{ ui('上次同步', 'Last synced') }} <time :datetime="calendar.syncedAt">{{ syncedAt }}</time>
       </span>
     </header>
     <template v-if="days.length">
-      <div class="wk-contribution-scroll" :aria-label="ui('最近一年贡献，可横向滚动', 'Last year, horizontally scrollable')">
-        <div class="wk-contribution-months" :style="{ '--weeks': columns }" aria-hidden="true"><span v-for="month in months" :key="month.column" :style="{ gridColumn: `${month.column} / span 3` }">{{ month.label }}</span></div>
-        <div class="wk-contribution-grid" :style="{ '--weeks': columns }" role="group" :aria-label="ui('逐日贡献，方向键或 hjkl 移动，Home / End 到首尾', 'Daily contributions. Arrows or hjkl to move, Home / End for first / last day')">
-          <span v-for="n in range.offset" :key="`pad-${n}`" aria-hidden="true"></span>
-          <button v-for="(day, index) in days" :key="day.date" class="wk-contribution-day" :data-date="day.date" :data-level="day.level" :tabindex="active === index ? 0 : -1" :aria-label="description(day)" :aria-describedby="tip?.index === index ? 'contribution-tooltip' : inspected?.date === day.date ? 'contribution-detail' : undefined" @pointerenter="showTip(index, $event)" @pointermove="showTip(index, $event)" @pointerleave="leaveTip" @focus="showTip(index, $event)" @blur="hideTip" @click="showTip(index, $event)" @keydown="keys(index, $event)"></button>
+      <div class="wk-contribution-chart">
+        <div class="wk-weekdays" aria-hidden="true"><span>{{ ui('一', 'Mon') }}</span><span>{{ ui('三', 'Wed') }}</span><span>{{ ui('五', 'Fri') }}</span></div>
+        <div class="wk-contribution-scroll" :aria-label="ui('最近一年贡献，可横向滚动', 'Last year, horizontally scrollable')">
+          <div class="wk-contribution-months" :style="{ '--weeks': columns }" aria-hidden="true"><span v-for="month in months" :key="month.column" :style="{ gridColumn: `${month.column} / span 3` }">{{ month.label }}</span></div>
+          <div class="wk-contribution-grid" :style="{ '--weeks': columns }" role="group" :aria-label="ui('逐日贡献，方向键或 hjkl 移动，Home / End 到首尾', 'Daily contributions. Arrows or hjkl to move, Home / End for first / last day')">
+            <span v-for="n in range.offset" :key="`pad-${n}`" aria-hidden="true"></span>
+            <button v-for="(day, index) in days" :key="day.date" class="wk-contribution-day" :data-date="day.date" :data-level="day.level" :tabindex="active === index ? 0 : -1" :aria-label="description(day)" :aria-describedby="tip?.index === index ? 'contribution-tooltip' : inspected?.date === day.date ? 'contribution-detail' : undefined" @pointerenter="showTip(index, $event)" @pointermove="showTip(index, $event)" @pointerleave="leaveTip" @focus="showTip(index, $event)" @blur="hideTip" @click="showTip(index, $event)" @keydown="keys(index, $event)"></button>
+          </div>
         </div>
       </div>
       <div class="wk-contribution-info">

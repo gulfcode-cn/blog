@@ -24,8 +24,10 @@ function clamp() {
 function resize() {
   vw.value = innerWidth; vh.value = innerHeight
   if (!initialized) {
-    x.value = (vw.value - width.value) / 2 + (props.id === 'mail' ? -90 : 0)
-    y.value = Math.max(76, (vh.value - height.value) / 2 - 20)
+    const area = props.id === 'readme' && vw.value > 760 ? document.querySelector('.wk-content-surface')?.getBoundingClientRect() : null
+    const center = area ? area.left + area.width / 2 : vw.value / 2
+    x.value = center - width.value / 2 + (props.id === 'mail' ? -90 : 0)
+    y.value = (vh.value - height.value) / 2 + 6
     initialized = true
   }
   clamp()
@@ -54,6 +56,7 @@ watch(() => props.shown, async shown => {
   if (shown) { await nextTick(); (panel.value?.querySelector('[data-window-focus]') || panel.value?.querySelector('button, a, input'))?.focus({ preventScroll: true }) }
 }, { immediate: true })
 onMounted(() => { resize(); window.addEventListener('resize', resize) })
+watch([width, height], clamp)
 onBeforeUnmount(() => window.removeEventListener('resize', resize))
 </script>
 <template>

@@ -76,10 +76,6 @@ async function toggleTheme(event) {
 
 watch(theme, (value) => {
   document.documentElement.dataset.theme = value
-  const workspace = document.documentElement.hasAttribute('data-workspace')
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', workspace
-    ? (value === 'dark' ? '#101a1d' : '#eaf0ef')
-    : (value === 'dark' ? '#101114' : '#f5f5f7'))
   try { localStorage.setItem('gulfcode-theme', value) } catch { /* Toggling still works when storage is unavailable. */ }
 }, { immediate: true, flush: 'sync' })
 
