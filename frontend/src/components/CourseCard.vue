@@ -6,7 +6,7 @@ import { useBlog } from '../composables/useBlog.js'
 import { useLanguage } from '../composables/useLanguage.js'
 import { safeExternalUrl } from '../lib/urls.js'
 import { listedKinds } from '../lib/learning-kinds.js'
-import globe from '../assets/course-network.svg'
+import CourseGlobe from './CourseGlobe.vue'
 import AppIcon from './AppIcon.vue'
 import StatusBadge from './StatusBadge.vue'
 import ContentState from './ContentState.vue'
@@ -47,7 +47,7 @@ defineExpose({ reveal })
         <h3><RouterLink :to="detailTo">{{ course.course_name }}</RouterLink></h3>
         <div class="course-kinds"><span v-for="kind in visibleKinds" :key="kind"><AppIcon :name="icons[kind]" :size="15" />{{ t(kind) }}</span></div>
       </div>
-      <img v-if="isCS168" class="course-plate" :src="globe" alt="" />
+      <CourseGlobe v-if="isCS168" />
     </div>
     <div class="course-toolbar">
       <div class="course-progress"><span>{{ t('overall') }}</span><strong aria-hidden="true">—</strong><span class="visually-hidden">{{ locale === 'zh' ? '待定' : 'Pending' }}</span></div>

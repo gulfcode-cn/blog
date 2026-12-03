@@ -4,6 +4,7 @@ import { RouterLink, isNavigationFailure, useRoute, useRouter } from 'vue-router
 import AppIcon from '../components/AppIcon.vue'
 import WorkspaceAbout from '../components/WorkspaceAbout.vue'
 import WorkspaceIdentity from '../components/WorkspaceIdentity.vue'
+import WorkspaceDepth from '../components/WorkspaceDepth.vue'
 import WorkspaceWindow from '../components/WorkspaceWindow.vue'
 import WorkspaceContent from '../components/WorkspaceContent.vue'
 import WorkspaceDirectory from '../components/WorkspaceDirectory.vue'
@@ -295,6 +296,7 @@ onBeforeUnmount(() => { drawerFeedback.forEach(animation => animation.cancel());
       </header>
       <main id="workspace-content" class="wk-work-area" tabindex="-1">
         <Transition name="wk-scene"><div v-show="isHome" class="wk-stage wk-home-layout" @scroll="scheduleMeasure" :inert="!isHome" aria-labelledby="workspace-name">
+          <WorkspaceDepth :active="isHome" />
           <svg class="wk-compass" viewBox="0 0 20 44" aria-hidden="true" focusable="false"><text x="10" y="10" text-anchor="middle">N</text><path d="M10 16 17 36 10 30 3 36Z" fill="none" stroke="currentColor"/><path d="m10 16 7 20-7-6Z" fill="currentColor"/></svg>
           <div ref="composition" class="wk-composition">
             <div ref="homeAnchor" class="wk-identity" aria-hidden="true"></div>

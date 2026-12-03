@@ -266,9 +266,11 @@ test('terminal has a borderless prompt and a caret that tracks editing and scrol
   await input.fill('x'.repeat(180))
   await input.press('End')
   await expect.poll(async () => input.evaluate(el => el.scrollLeft)).toBeGreaterThan(0)
-  const box = await input.boundingBox(), cursor = await caret.boundingBox()
-  expect(cursor.x).toBeGreaterThanOrEqual(box.x)
-  expect(cursor.x + cursor.width).toBeLessThanOrEqual(box.x + box.width + 1)
+  await expect.poll(() => input.evaluate(el => {
+    const box = el.getBoundingClientRect()
+    const cursor = el.parentElement.querySelector('.wk-command-caret').getBoundingClientRect()
+    return cursor.left >= box.left && cursor.right <= box.right + 1
+  })).toBe(true)
   await input.press('Control+a')
   await expect(page.locator('.wk-command-line')).not.toHaveClass(/has-cursor/)
   await input.fill('cd pro')

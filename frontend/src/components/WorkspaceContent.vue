@@ -8,8 +8,8 @@ import { useLanguage } from '../composables/useLanguage.js'
 import CourseCard from './CourseCard.vue'
 import ContentState from './ContentState.vue'
 import AppIcon from './AppIcon.vue'
-import journal from '../assets/journal.svg'
-import islands from '../assets/empty-friend.svg'
+import WorkspaceJournal from './WorkspaceJournal.vue'
+import WorkspaceIslands from './WorkspaceIslands.vue'
 
 const props = defineProps({ section: String, query: String, projects: Array, courses: Array, searchLoading: Boolean, searchIncomplete: Boolean })
 const contributions = ref(null)
@@ -61,7 +61,10 @@ watch(() => props.section, section => { if (section === 'learning') loadEditions
       <ContentState v-else :title="query ? t('searchEmpty') : t('noCourses')" :note="query ? t('searchEmptyHint') : t('noCoursesNote')" />
     </template>
     <section v-else-if="section === 'blog' || section === 'friend'" class="wk-empty-feature">
-      <div class="wk-empty-plate" aria-hidden="true"><img :src="section === 'blog' ? journal : islands" alt="" /></div>
+      <div class="wk-empty-plate">
+        <WorkspaceJournal v-if="section === 'blog'" />
+        <WorkspaceIslands v-else />
+      </div>
       <div v-if="section === 'blog'" class="wk-empty-copy">
         <h3>{{ ui('暂无已发布文章', 'No published posts yet.') }}</h3>
         <p>{{ ui('可以先看看这个工作台背后的项目。', 'In the meantime, explore the code behind this workspace.') }}</p>
