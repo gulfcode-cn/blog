@@ -6,7 +6,7 @@
 
 **ECS 私有入口已验收 `0.2.0`。** `current` 指向 `releases/0.2.0`，前端为 `f85c8d6`，Go 仍为 `d85c289`，上一版 `0.1.0` 保留。Caddy 返回正确版本标识，四个访客 API 和五个页面通过 HTTP 验收。通过 SSH 隧道实测新版四个插画交互、30 条真实学习项和 3 个仓库。Go 监听回环 `8080`，Caddy 私有入口监听回环 `18082`，该入口的 `/studio`、`/api/admin/session` 均返回 404。两项 systemd 服务均运行且已启用开机启动。公网 DNS、证书和实际重启验收待完成。
 
-**阶段 1 权限盘点已读到目录层级。** `/var/lib/gulfcode` 为 `root:root 0755`，其下 `data/` 和 `backups/` 均为 `gulfcode:gulfcode 0700`。Go 以 `gulfcode:gulfcode` 运行，`UMask=0077`，沙箱只放行 `data/` 写入。ECS 已安装 `sqlite3`。目录内文件的权限与实际日志模式待站主通过 sudo 核对。下一步由站主用只读连接创建并检查一份 SQLite 在线备份，然后在独立副本做恢复演练。[首发与运维待办](deploy/README.md#公网首发与运维待办)
+**阶段 1 已完成手动在线备份练习（站主反馈）。** 实测 `/var/lib/gulfcode` 为 `root:root 0755`，其下 `data/` 和 `backups/` 均为 `gulfcode:gulfcode 0700`。Go 以 `gulfcode:gulfcode` 运行，`UMask=0077`，沙箱只放行 `data/` 写入。站主报告生产库日志模式为 `delete`，快照检查返回 `ok`。子目录预期 `0700`，数据库与密码摘要等普通文件预期 `0600`，内层权限尚未独立复核。现阶段建议沿用 `DELETE`，有读写锁竞争再在副本评估 WAL，并核对 Go 驱动和运维 CLI 各自的 SQLite 版本。下一步使用这份快照做独立副本恢复。[首发与运维待办](deploy/README.md#公网首发与运维待办)
 
 ## Sol 6.2 从这里开始
 

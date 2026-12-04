@@ -15,7 +15,7 @@
 ### P1 · 稳定性、安全与运维保障
 
 - [ ] **自动备份（阶段 2）。** 先跑通一次手动备份与副本恢复，再由站主编写 Shell，使用独立 `systemd` oneshot 服务和 timer。手动触发同一 service。考虑将 `OnCalendar` 与 `Persistent=true` 配合，补跑停机错过的任务。服务账号只获得必需的读写路径，Go 的写入范围继续限制在 `data/`。[systemd.timer](https://www.freedesktop.org/software/systemd/man/latest/systemd.timer.html)
-- [ ] **备份保留与异地复制（阶段 2）。** 初案每周一份、滚动保留 30 天。先在备份目录生成临时快照，校验成功后在同一文件系统改名发布，再清理过期的自动备份。手动和迁移前快照分开保留，最后一份已验证副本保留至可替换。优先量一下「最多接受丢多少学习进度」，再确定频率。记录成功备份的时间与大小、失败状态、可用磁盘及异地副本的新鲜度；用一次实际取回验证异地副本。[NIST RPO](https://csrc.nist.gov/glossary/term/recovery_point_objective) · [NIST RTO](https://csrc.nist.gov/glossary/term/recovery_time_objective)
+- [ ] **备份保留与异地复制（阶段 2）。** 初案每周一份、滚动保留 30 天。目录名建议带类型、UTC 秒级时间和防碰撞后缀，如 `manual-2026-12-04-06-23-45Z.a1b2c3`。先在备份目录生成临时快照，校验成功后在同一文件系统改名发布，再清理过期的自动备份。手动和迁移前快照分开保留，最后一份已验证副本保留至可替换。优先量一下「最多接受丢多少学习进度」，再确定频率。记录成功备份的时间与大小、失败状态、可用磁盘及异地副本的新鲜度；用一次实际取回验证异地副本。[NIST RPO](https://csrc.nist.gov/glossary/term/recovery_point_objective) · [NIST RTO](https://csrc.nist.gov/glossary/term/recovery_time_objective)
 - [ ] **日常运维（阶段 3 和 4）。** 验证轮转与磁盘使用上限，补备份失败提醒和定期恢复练习。按实际风险复审 systemd 加固。清理旧版本时，先列出当前、回滚、保留和测试中的 release，再从这些目录的链接找出仍被引用的 build。先只打印候选，核对后手动清理。
 
 ### P2 · 上线后的工程化
