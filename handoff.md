@@ -1,6 +1,12 @@
 # 项目交接：Sol 6.2 接手前端美术打磨
 
-> 更新于 2026-12-03（Asia/Shanghai）。接续时先读 AGENTS.md，再核对实际仓库。
+> 更新于 2026-12-04（Asia/Shanghai）。接续时先读 AGENTS.md，再核对实际仓库。
+
+## 公网首发与运维练习
+
+**ECS 私有入口已验收 `0.2.0`。** `current` 指向 `releases/0.2.0`，前端为 `f85c8d6`，Go 仍为 `d85c289`，上一版 `0.1.0` 保留。Caddy 返回正确版本标识，四个访客 API 和五个页面通过 HTTP 验收。通过 SSH 隧道实测新版四个插画交互、30 条真实学习项和 3 个仓库。Go 监听回环 `8080`，Caddy 私有入口监听回环 `18082`，该入口的 `/studio`、`/api/admin/session` 均返回 404。两项 systemd 服务均运行且已启用开机启动。公网 DNS、证书和实际重启验收待完成。
+
+**阶段 1 权限盘点已读到目录层级。** `/var/lib/gulfcode` 为 `root:root 0755`，其下 `data/` 和 `backups/` 均为 `gulfcode:gulfcode 0700`。Go 以 `gulfcode:gulfcode` 运行，`UMask=0077`，沙箱只放行 `data/` 写入。ECS 已安装 `sqlite3`。目录内文件的权限与实际日志模式待站主通过 sudo 核对。下一步由站主用只读连接创建并检查一份 SQLite 在线备份，然后在独立副本做恢复演练。[首发与运维待办](deploy/README.md#公网首发与运维待办)
 
 ## Sol 6.2 从这里开始
 
@@ -10,7 +16,7 @@
 
 **访客页面 v2.1 已实现，待站主先看首页头像。** 本地分支 `feat/workspace-v2` 沿用原像素头像和逐字展开的姓名。先对照[桌面首页](docs/references/workspace-v2-desktop-home.png)、[手机首页](docs/references/workspace-v2-mobile-home.png)和[Command](docs/references/workspace-v2-desktop-command.png)。在 `frontend/` 运行 `VITE_DATA_SOURCE=mock npm run dev -- --port 5175` 可亲手试轨道停转、Mail 和 About。栏目改动与深浅色规范见[访客设计记录](docs/frontend-interaction-design.md#v21-访客页面)。
 
-API 构建在本机通过原 Go 服务读取工作库。浏览器核对了课程、学习项、公开仓库与贡献快照四个 GET，均返回 200。库中 CS168 有三条开发学习项，公开仓库列表为空，贡献图使用已保存的快照。预览里的三个仓库来自 mock 模式。ECS 仍使用先前的发布组合。
+v2.1 的 API 构建在本机通过原 Go 服务读取工作库。浏览器核对了课程、学习项、公开仓库与贡献快照四个 GET，均返回 200。库中 CS168 有三条开发学习项，公开仓库列表为空，贡献图使用已保存的快照。预览里的三个仓库来自 mock 模式。
 
 前端单测和 API 模式生产构建通过，完整 Chromium 回归 74 项通过。用例覆盖手机点击圆点透明区域、键盘与鼠标各自聚焦、减少动态效果、浮窗回焦，以及 Project 和 Learning 深浅切换的中间帧。
 
