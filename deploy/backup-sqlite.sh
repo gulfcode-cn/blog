@@ -14,10 +14,17 @@ if [[ ! -d "$2" ]]; then
 fi
 umask 077
 
+cleanup() {
+  if [[ -d "$tempdir" ]] && ! rm -r -- "$tempdir"; then
+    printf 'Could not remove temporary backup directory: %s\n' "$tempdir" >&2
+  fi
+}
+
 if ! tempdir=$(mktemp -d -- "$2/.backup.XXXXXX"); then
   printf 'Could not create backup directory\n' >&2
   exit 1
 fi
+trap cleanup EXIT
 backup_file="$tempdir/data.db"
 # Escape only the argument inside the SQLite dot command.
 backup_arg=${backup_file//\\/\\\\}
