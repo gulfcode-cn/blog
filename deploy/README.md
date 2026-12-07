@@ -7,7 +7,7 @@
 ### P0 · 公网首发前验收
 
 - [ ] **数据可恢复（阶段 1 和 3）。** 以 `gulfcode` 身份在线备份 `blog.db`，验证完整性和外键。在独立副本试恢复，核对课程、学习项和仓库选择并记录恢复耗时。首发前留一份已验证的备份到 ECS 以外的受控位置。确认私有配置如何恢复，管理员密码可重设，也可单独保留加密的摘要文件。恢复旧库时按流程使旧管理员会话失效。备份目录在发布树之外。[SQLite Online Backup](https://www.sqlite.org/backup.html)
-- [ ] **确认域名、地域与备案（阶段 4）。** 现在就核对，可与备份练习并行。按实例地域确认要求。域名就绪后检查实际使用的 DNS 记录，只有 IPv6 已配置且可达时才添加 AAAA。由 Caddy 启用 HTTPS，实测证书、HTTP 跳转和站点直达路由。[阿里云建站说明](https://help.aliyun.com/zh/ecs/user-guide/build-a-website/) · [Caddy Automatic HTTPS](https://caddyserver.com/docs/automatic-https)
+- [ ] **域名、ICP备案展示与 HTTPS（阶段 4）。** 站主已反馈域名和ICP备案就绪。首发前确认实际访问的主机名及其 DNS 记录，只有 IPv6 已配置且可达时才添加 AAAA。在首页底部中央展示网站备案号并链接工信部备案管理系统。由 Caddy 启用 HTTPS，实测证书、HTTP 跳转和站点直达路由。[工信部备案管理办法第十三条](https://wap.miit.gov.cn/zcfg/xxtxl/art/2024/art_7e48434c08c24131b4b7eecfca5b2b6c.html) · [Caddy Automatic HTTPS](https://caddyserver.com/docs/automatic-https)
 - [ ] **网络和管理边界（阶段 4）。** 对照阿里云安全组、主机防火墙和实际监听端口。公网入口只暴露 Caddy 的 HTTP/HTTPS，SSH 保留管理来源限制，Go 继续监听 `127.0.0.1:8080`。复用私有预演已有的访客 GET/HEAD 白名单，公网验证 `/studio`、管理 API 及 `/api/admin/` 之外的写入路由也被拒绝。管理界面如需启用，使用独立回环入口经 SSH 隧道访问，验证登录、退出、会话失效与匿名写入拒绝。凭据、令牌和会话值不进入访问日志或发布构建。现有 Cookie 的 `Secure` 为 `false`，按回环 HTTP 通道验收，若管理入口改为 HTTPS 则同步更新登录和清除 Cookie 的属性。
 - [ ] **发布、回滚与重启（阶段 3 和 4）。** 记录当前与上一发布组合，演练原子切换 `current`，复查标识、页面和接口。若后端二进制变化，需重启 Go 并验收。如新版本含迁移，先备份并核对新旧程序支持的数据库结构，应用回滚时单独判断是否需要恢复数据及损失哪些新写入。首发前安排一次受控重启，确认 Go、Caddy、数据与管理员访问都可恢复。
 - [ ] **公网验收（阶段 4）。** 在外部网络检查 DNS、HTTPS、访客页面、真实接口、管理隔离和错误响应。保留可用的 SSH 管理通道、查看 systemd 日志和检查可用磁盘的方式。复用[需求成功标准](../docs/requirements-v0.5.md#13-成功标准success-criteria)的访客试用要求，记录结果及实际验收环境。
@@ -23,6 +23,8 @@
 - [ ] **发布标准化（阶段 5）。** 固定构建与校验和、发布清单、发布前检查和发布后探测，再把反复做过的步骤写成脚本。先保留人工确认与回滚，之后再评估 CI/CD、监控和故障提醒。
 
 练习顺序采用「权限盘点和手动在线备份 → 独立副本恢复 → 最小发布与回滚演练 → 公网验收」。域名和备案可提前处理。自动备份、定时清理、异地同步自动化和 CI/CD 可以沿此顺序继续迭代。
+
+面向中国内地开通网站后，记下实际开通日期，并在 30 日内办理公安联网备案。审核通过后按要求在网页底部展示公安备案信息。[阿里云公安联网备案说明](https://help.aliyun.com/zh/icp-filing/basic-icp-service/the-public-security-network-for-record-and-cancellation)
 
 ## ECS 私有预演记录
 
