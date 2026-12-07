@@ -14,7 +14,7 @@
 
 **每周备份 timer 已通过 WSL 静态校验，ECS 下次触发时间已核对（站主反馈）。** 站主选定 `Asia/Shanghai` 每周日 04:00，`deploy/gulfcode-backup.timer` 通过同名 service 触发备份，并用 `Persistent=true` 补触发错过的计划。已用 `systemd-analyze calendar` 核对三个连续触发时间，并以临时的同名 oneshot service 通过 `systemd-analyze verify`。ECS 的 `NEXT` 与计划一致，首次自动触发和保留规则待验收。
 
-**首发域名和ICP备案已就绪（站主反馈）。** 待核对正式站点主机名和 DNS，补首页网站备案号及工信部链接，再配置公网 Caddy 和HTTPS。上线前仍需按清单确认 ECS 外副本和受控重启。[首发与运维待办](deploy/README.md#公网首发与运维待办)
+**首发域名已就绪，ICP备案仍在工信部审核（站主反馈）。** 等待审核期间先在工作电脑的 WSL 家目录保存并校验一份 ECS 外数据库快照，再安排受控重启。公网首发仍待核对正式站点主机名与 DNS、展示首页网站备案号并验收公网 Caddy 和 HTTPS。[首发与运维待办](deploy/README.md#公网首发与运维待办)
 
 ## Sol 6.2 从这里开始
 
