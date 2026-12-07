@@ -4,7 +4,7 @@
 
 ## 公网首发与运维练习
 
-**ECS 私有入口已验收 `0.2.0`。** `current` 指向 `releases/0.2.0`，前端为 `f85c8d6`，Go 仍为 `d85c289`，上一版 `0.1.0` 保留。Caddy 返回正确版本标识，四个访客 API 和五个页面通过 HTTP 验收。通过 SSH 隧道实测新版四个插画交互、30 条真实学习项和 3 个仓库。Go 监听回环 `8080`，Caddy 私有入口监听回环 `18082`，该入口的 `/studio`、`/api/admin/session` 均返回 404。两项 systemd 服务均运行且已启用开机启动。公网 DNS、证书和实际重启验收待完成。
+**ECS 私有入口已验收 `0.2.0`。** `current` 指向 `releases/0.2.0`，前端为 `f85c8d6`，Go 仍为 `d85c289`，上一版 `0.1.0` 保留。Caddy 返回正确版本标识，四个访客 API 和五个页面通过 HTTP 验收。通过 SSH 隧道实测新版四个插画交互、30 条真实学习项和 3 个仓库。Go 监听回环 `8080`，Caddy 私有入口监听回环 `18082`，该入口的 `/studio`、`/api/admin/session` 均返回 404。两项 systemd 服务均运行且已启用开机启动。公网 DNS 和证书待验收。
 
 **手动备份、独立副本恢复和 ECS 外副本已验收（站主反馈）。** 实测 `/var/lib/gulfcode` 为 `root:root 0755`，其下 `data/` 和 `backups/` 均为 `gulfcode:gulfcode 0700`。Go 以 `gulfcode:gulfcode` 运行，`UMask=0077`，沙箱只放行 `data/` 写入。目录内普通文件的权限由站主核对。生产库沿用 `DELETE`，出现读写锁竞争后再用副本评估 WAL，并核对 Go 驱动和运维 CLI 的 SQLite 版本。独立副本的 `.restore` 命令耗时约 0.013 秒，完整性检查通过，站主随后确认恢复完成。站主另将一份正式快照下载到工作电脑的 WSL 家目录，确认 SHA-256、数据库完整性和外键检查均通过。[首发与运维待办](deploy/README.md#公网首发与运维待办)
 
@@ -14,7 +14,9 @@
 
 **每周备份 timer 已通过 WSL 静态校验，ECS 下次触发时间已核对（站主反馈）。** 站主选定 `Asia/Shanghai` 每周日 04:00，`deploy/gulfcode-backup.timer` 通过同名 service 触发备份，并用 `Persistent=true` 补触发错过的计划。已用 `systemd-analyze calendar` 核对三个连续触发时间，并以临时的同名 oneshot service 通过 `systemd-analyze verify`。ECS 的 `NEXT` 与计划一致，首次自动触发和保留规则待验收。
 
-**首发域名已就绪，ICP备案仍在工信部审核（站主反馈）。** 私有环境下一步是受控重启，验收 SSH、Go、Caddy、私有站点数据和备份定时器的恢复。公网首发仍待核对正式站点主机名与 DNS、展示首页网站备案号并验收公网 Caddy 和 HTTPS。[首发与运维待办](deploy/README.md#公网首发与运维待办)
+**ECS 受控重启验收已通过（站主反馈）。** 重启后 SSH 可重新登录，Go、Caddy 和备份 timer 自动恢复。下次备份时间符合计划，私有 Caddy 入口返回原有课程数据。首次按计划触发的备份待核对日志。
+
+**首发域名已就绪，ICP备案仍在工信部审核（站主反馈）。** 公网首发仍待核对正式站点主机名与 DNS、展示首页网站备案号并验收公网 Caddy 和 HTTPS。[首发与运维待办](deploy/README.md#公网首发与运维待办)
 
 ## Sol 6.2 从这里开始
 
