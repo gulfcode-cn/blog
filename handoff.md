@@ -1,6 +1,6 @@
 # 项目交接：Sol 6.2 接手前端美术打磨
 
-> 更新于 2026-12-06（Asia/Shanghai）。接续时先读 AGENTS.md，再核对实际仓库。
+> 更新于 2026-12-07（Asia/Shanghai）。接续时先读 AGENTS.md，再核对实际仓库。
 
 ## 公网首发与运维练习
 
@@ -10,7 +10,9 @@
 
 **阶段 2 单次备份及退出清理已通过 WSL 临时库验证。** `deploy/backup-sqlite.sh` 接收源库和备份根目录，只读生成临时快照，验证后才改名为带 UTC 时间和随机后缀的正式归档。站主已亲自跑通正常备份，并用无效 SQLite 文件复现清理前的临时目录残留。脚本现通过 Bash 退出处理清理本次临时目录。实测复制、校验和归档出错时均清理临时目录，保留原退出码和旧备份。模拟清理失败时会额外记录错误。
 
-**ECS 正式库已通过 systemd 手动备份（站主操作，日志确认）。** `gulfcode-backup.service` 先用恢复副本演练，坏库测试由 systemd 记录 `status=1/FAILURE`。切到 `/var/lib/gulfcode/data/blog.db` 后，12 月 6 日 22:22 的日志确认脚本在 `/var/lib/gulfcode/backups/` 发布了正式快照，单次服务正常退出。下一步复核生效的写入范围，再编写每周 timer。保留规则待实现。
+**ECS 正式库已通过 systemd 手动备份（站主操作，日志确认）。** `gulfcode-backup.service` 先用恢复副本演练，坏库测试由 systemd 记录 `status=1/FAILURE`。切到 `/var/lib/gulfcode/data/blog.db` 后，12 月 6 日 22:22 的日志确认脚本在 `/var/lib/gulfcode/backups/` 发布了正式快照，单次服务正常退出。站主确认已生效的配置为 `ProtectSystem=strict` 和 `ReadWritePaths=/var/lib/gulfcode/backups`，且 `NeedDaemonReload=no`。
+
+**每周备份 timer 已通过 WSL 静态校验。** 站主选定 `Asia/Shanghai` 每周日 04:00，`deploy/gulfcode-backup.timer` 通过同名 service 触发备份，并用 `Persistent=true` 补触发错过的计划。已用 `systemd-analyze calendar` 核对三个连续触发时间，并以临时的同名 oneshot service 通过 `systemd-analyze verify`。ECS 安装、启用、实际自动触发与保留规则待验收。
 
 ## Sol 6.2 从这里开始
 
