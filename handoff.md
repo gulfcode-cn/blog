@@ -4,7 +4,7 @@
 
 ## 公网首发与运维练习
 
-**ECS 私有入口已验收 `0.2.0`。** `current` 指向 `releases/0.2.0`，前端为 `f85c8d6`，Go 仍为 `d85c289`，上一版 `0.1.0` 保留。Caddy 返回正确版本标识，四个访客 API 和五个页面通过 HTTP 验收。通过 SSH 隧道实测新版四个插画交互、30 条真实学习项和 3 个仓库。Go 监听回环 `8080`，Caddy 私有入口监听回环 `18082`，该入口的 `/studio`、`/api/admin/session` 均返回 404。两项 systemd 服务均运行且已启用开机启动。公网 DNS 和证书待验收。
+**ECS 私有入口曾验收 `0.2.0`。** 该发布的前端为 `f85c8d6`，Go 为 `d85c289`，上一版 `0.1.0` 保留。Caddy 返回正确版本标识，四个访客 API 和五个页面通过 HTTP 验收。通过 SSH 隧道实测新版四个插画交互、30 条真实学习项和 3 个仓库。Go 监听回环 `8080`，Caddy 私有入口监听回环 `18082`，该入口的 `/studio`、`/api/admin/session` 均返回 404。两项 systemd 服务均运行且已启用开机启动。
 
 **手动备份、独立副本恢复和 ECS 外副本已验收（站主反馈）。** 实测 `/var/lib/gulfcode` 为 `root:root 0755`，其下 `data/` 和 `backups/` 均为 `gulfcode:gulfcode 0700`。Go 以 `gulfcode:gulfcode` 运行，`UMask=0077`，沙箱只放行 `data/` 写入。目录内普通文件的权限由站主核对。生产库沿用 `DELETE`，出现读写锁竞争后再用副本评估 WAL，并核对 Go 驱动和运维 CLI 的 SQLite 版本。独立副本的 `.restore` 命令耗时约 0.013 秒，完整性检查通过，站主随后确认恢复完成。站主另将一份正式快照下载到工作电脑的 WSL 家目录，确认 SHA-256、数据库完整性和外键检查均通过。[首发与运维待办](deploy/README.md#公网首发与运维待办)
 
@@ -16,7 +16,7 @@
 
 **ECS 受控重启验收已通过（站主反馈）。** 重启后 SSH 可重新登录，Go、Caddy 和备份 timer 自动恢复。下次备份时间符合计划，私有 Caddy 入口返回原有课程数据。首次按计划触发的备份待核对日志。
 
-**`gulfcode.cn` 的 ICP 和公安备案已通过（站主提供结果）。** 前端显示备案站名「代码海湾」和两个备案链接。API 模式构建、2 项单测和 80 项 Chromium 测试通过。公网 Caddy 片段为 `deploy/Caddyfile.public`，本地合并草稿通过静态校验，并用回环环境验证访客只读白名单、管理路由拒绝和 `www` 跳转。公开 DNS 已看到 `www` 指向 ECS，主域名的 A 记录仍待配置。接下来由站主切换静态发布、合并并校验 ECS 上的 Caddy 配置，随后验收公网 HTTPS、访客路由和管理隔离。[首发切换](deploy/README.md#gulfcodecn-首发切换)
+**`gulfcode.cn` 的 ICP 和公安备案已通过（站主提供结果）。** 前端显示备案站名「代码海湾」和两个备案链接。API 模式构建、2 项单测和 80 项 Chromium 测试通过。公网 Caddy 片段为 `deploy/Caddyfile.public`，本地合并草稿通过静态校验，并用回环环境验证访客只读白名单、管理路由拒绝和 `www` 跳转。站主已反馈 `current` 切到 `0.2.1`，使用前端 `32f9a41` 和 Go `d85c289`。公开 DNS 已复核两个域名的 A 记录都指向 ECS。下一步由站主备份并切换 ECS 上的 Caddy 配置，随后验收公网 HTTPS、访客路由和管理隔离。[首发切换](deploy/README.md#gulfcodecn-首发切换)
 
 ## Sol 6.2 从这里开始
 
