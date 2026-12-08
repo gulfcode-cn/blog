@@ -177,6 +177,8 @@ done
 
 ## 课程导入开发进度（2026-11-17）
 
+2026-12-08：现有接口已接入 `/studio/import` 的新课程流程。登录后可直接选文件、预览并确认保存。相同来源的网页更新仍待差异预览。[操作指南](../docs/course-import-guide.md#5-通过-ssh-隧道导入线上课程)
+
 管理员保护的 `POST /api/course-imports` 接收课程 JSON 正文，限制 1 MiB，依次解析结构、规范化文本、校验内容，然后在一个事务中新增或更新课程、分组和学习项。成功返回 `{"import":"created"}`、`{"import":"updated"}` 或 `{"import":"unchanged"}`。具体状态码和错误字段见 [设计文档](../docs/design.md#课程导入校验与新增接口2026-11-12)；输入格式仍以 [AI 规范](../docs/course-import-ai-spec.md) 为准，风格约定见 [代码风格](../docs/coding-style.md)。
 
 本阶段行为测试使用临时库。工作库结构已迁移，但旧 CS168 三条测试项仍无稳定 key，同课程重导入会被明确拒绝；应先另行确认旧测试项处理方式。前端 `/studio/import` 尚未连接此接口，不要向现有测试课程直接试导入或重跑 schema.sql。重复导入按 source_url 和课程内 key 合并，保留已有 ID/学习状态，新增项为未开始；输入 position 决定匹配项和新增项的顺序，缺失旧项保留。读取错误处理及旧 NULL key 拒绝提示已完成；缺失旧项保留原 position 并标记已过时，再出现时解除标记。旧测试项处理、预览确认和前端接入是后续任务。review_notes 只用于输入核对，目前不写入数据库。

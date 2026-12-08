@@ -40,16 +40,27 @@ export async function requestJson(path, { timeout = 10000, fetcher = fetch, meth
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeout)
   try {
+    const fileBody = body instanceof Blob
     const response = await fetcher(path, {
       method,
       credentials: 'same-origin',
       signal: controller.signal,
       headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      ...(body === undefined ? {} : { body: fileBody ? body : JSON.stringify(body) }),
     })
-    if (!response.ok) throw new ApiError(response.status === 404 ? 'not_found' : 'request_failed', response.status)
     const type = response.headers.get('content-type') || ''
-    if (!type.toLowerCase().includes('application/json')) throw new ApiError('invalid_response')
+    const isJson = type.toLowerCase().includes('application/json')
+    if (!response.ok) {
+      const error = new ApiError(response.status === 404 ? 'not_found' : 'request_failed', response.status)
+      if (fileBody && response.status === 400 && isJson) {
+        const validation = await response.json().catch(() => null)
+        if (validation?.error === 'invalid_course_import' && isText(validation.field) && isText(validation.message)) {
+          error.validation = { field: validation.field, message: validation.message }
+        }
+      }
+      throw error
+    }
+    if (!isJson) throw new ApiError('invalid_response')
     try {
       return await response.json()
     } catch (error) {
@@ -66,6 +77,13 @@ export async function requestJson(path, { timeout = 10000, fetcher = fetch, meth
 
 export const getEditions = async () => validateEditions(await requestJson('/api/course-editions'))
 export const getItems = async (id) => validateItems(await requestJson(`/api/course-editions/${id}/items`), id)
+
+export async function importCourseFile(file) {
+  // Preserve the document bytes so Go can reject duplicate fields and malformed UTF-8.
+  const result = await requestJson('/api/course-imports', { method: 'POST', body: file, timeout: 30000 })
+  if (!['created', 'updated', 'unchanged'].includes(result?.import)) throw new ApiError('invalid_response')
+  return result.import
+}
 
 const repositoryPath = `/api/github/repositories/${encodeURIComponent(site.githubUsername)}`
 

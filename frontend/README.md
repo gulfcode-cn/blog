@@ -2,7 +2,7 @@
 
 > 新工作台已成为 `/` 首页。旧公开首页与全站搜索侧栏已移除；`/preview` 旧链接自动跳转。管理页入口为 **http://127.0.0.1:5173/studio/progress**，目前首页不放入口，可收藏该地址。实际交互范围见 [视觉与交互设计](../docs/frontend-interaction-design.md)。
 
-Vue 3 前端。展示名为 `gulfcode`，GitHub 账号为 `gulfcode-cn`。前端核心目录在这里；Go 和 SQLite 位于 `backend/`。API 模式已接入贡献日历、公开项目时间轴、仓库同步与勾选、课程读取、管理员登录/退出和学习项状态保存。mock 模式保留独立的本地编辑与导入原型。
+Vue 3 前端。展示名为 `gulfcode`，GitHub 账号为 `gulfcode-cn`。前端核心目录在这里，Go 和 SQLite 位于 `backend/`。API 模式已接入贡献日历、公开项目时间轴、仓库同步与勾选、课程读取、管理员登录与退出、学习项状态保存和新课程导入。mock 模式保留独立的本地编辑与导入原型。
 
 ## 本地启动
 
@@ -43,7 +43,7 @@ npm run preview
 - `/preview`、`/preview/:section`：自动跳到对应的新地址，并保留查询参数。`/courses/:id` 跳到 `/learning?course=id`。未知页面仍显示 404。
 - `/studio/progress`：API 模式登录后选择课程、逐项保存状态到 Go；mock 模式仅撤销或应用到本次预览。
 - `/studio/projects`：API 模式登录后可同步 GitHub 公开仓库，勾选或取消会立即保存。mock 模式使用独立演示清单。
-- `/studio/import`：mock 模式支持 JSON 文件选择/拖放、示例下载、可编辑预览、重复版本差异、取消与确认。API 模式的课程导入界面待接入，该地址仍显示登录和进度管理界面。
+- `/studio/import`：API 模式下，登录、选择 v1 JSON、预览并确认新增课程，网页中的同版本更新待接入差异预览。mock 模式支持文件选择、拖放、示例下载、可编辑预览、重复版本差异、取消与确认。
 - 界面支持中文/英文切换；语言与主题偏好保存到 `localStorage`，业务数据不存入其中。
 - 导航栏太阳表示当前浅色，点击切到深色并变成月亮；点击月亮切回浅色。覆盖首页、课程占位页、管理原型及错误页。
 
@@ -144,6 +144,7 @@ mock 模式仍为原有演示管理页，不请求认证接口。管理员使用
 | `src/lib/contributions.js` → `src/components/WorkspaceContributions.vue` | 请求贡献快照、按覆盖范围补出逐日格子，显示在 Project 时间轴下方 |
 | `src/components/StudioAuth.vue` | 管理页登录卡片、状态查询、错误提示与退出 |
 | `src/components/StudioProgress.vue` | API 模式学习项草稿、逐项保存、撤销与错误提示 |
+| `src/components/StudioCourseImport.vue` | API 模式课程文件预览与确认新增 |
 | `src/composables/useLanguage.js` | 中英文界面文案 |
 | `src/composables/useTheme.js`、`index.html` | 主题切换、本地偏好及首屏恢复 |
 | `src/data/demo.js` | 明确标注的开发样例 |
@@ -151,15 +152,19 @@ mock 模式仍为原有演示管理页，不请求认证接口。管理员使用
 
 新增运行依赖只有 Vue 和 Vue Router；后者负责独立课程 URL 和页面导航。Vite 与 Vue 插件用于开发和构建，Playwright 只用于开发时的浏览器检查。没有引入 UI 组件库、业务状态库或后端框架。
 
-## 导入预览格式
+## 课程导入
 
-课程导入下一阶段的文档入口（2026-11-10）：
+启动 API 模式的前端并登录管理页，然后从任意目录选择 v1 JSON。预览显示课程信息、分类数量、分组、缺失链接和核查说明。需要调整时，在本机修改文件再选择。点击确认时，前端先向 Go 读取最新课程列表，已存在相同来源 URL 或列表读取失败时停止提交。新增文件通过 `POST /api/course-imports` 作为 JSON 正文提交，由 Go 校验并写入 SQLite。[打开 `/studio/import`](http://127.0.0.1:5173/studio/import)
+
+线上库继续通过已有 SSH 隧道访问，从本机以 API 模式运行 Vite。操作步骤与课程准备资料见下列文档。
 
 - [给 AI 的 JSON v1 输出规范](../docs/course-import-ai-spec.md)：字段、稳定 key、分组、来源与疑点说明，以及完整示例。
-- [给管理员的文件输入操作指南](../docs/course-import-guide.md)：如何提供资料、接收并检查文件、核对重复导入差异。
+- [给管理员的文件输入操作指南](../docs/course-import-guide.md)：准备 JSON、通过 SSH 隧道连接线上 Go，以及在网页确认导入。
 - [独立 v1 格式示例](../docs/examples/course-plan-v1.example.json)：虚构课程，可用于格式检查。
 
-**v1 目前只有规范，尚未接入正式 Go 导入。** 下面仍是旧 mock 原型格式；它会忽略/丢弃 v1 的 format_version 和 review_notes，不能作为 v1 校验器。API 模式 `/studio/import` 尚无真实导入界面。原有 [演示文件](public/examples/course-plan.json) 保持不变，不将它当作新版完整课程文件。
+### Mock 原型格式
+
+以下是旧原型的演示格式。API 模式的正式清单使用上面的 v1 规范。[演示 JSON](public/examples/course-plan.json)
 
 ```json
 {
@@ -270,4 +275,4 @@ FONTCONFIG_FILE=/tmp/blog-qa-fonts/fonts.conf PLAYWRIGHT_BROWSERS_PATH=/tmp/blog
 
 API 返回 `is_outdated: true` 的学习项在清单、目录、搜索结果和管理员列表标注“已过时 / Outdated”，标题弱化但不隐藏或禁用；原学习状态仍可查看和编辑。相同 key 再次导入后，服务端解除标记，重新读取清单即可更新显示。标签和学习进度互不替代，现有排序、类别计数及总体进度占位保持不变。
 
-默认 mock 数据未人为标记过时；在本地导入原型中移除旧项再确认，可演示标记，重新加入相同 key 可演示恢复。API 模式的导入管理页尚未接入后端；实际库迁移说明见 [后端 README](../backend/README.md)。本轮浏览器回归通过拦截 API 响应验证界面，后端导入/API/持久化另用临时 SQLite 测试，不混同为真实工作库联调。
+在 mock 导入原型中移除旧项再确认，可演示过时标记，重新加入相同 key 可演示恢复。API 模式的网页支持新增课程，重复导入的过时标记与恢复行为由 Go 负责。[数据库迁移说明](../backend/README.md)

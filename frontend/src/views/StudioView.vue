@@ -11,13 +11,13 @@ import ImportPreview from '../components/ImportPreview.vue'
 import StudioAuth from '../components/StudioAuth.vue'
 import StudioProgress from '../components/StudioProgress.vue'
 import StudioRepositories from '../components/StudioRepositories.vue'
+import StudioCourseImport from '../components/StudioCourseImport.vue'
 import { LEARNING_KINDS } from '../lib/learning-kinds.js'
 const route = useRoute()
 const { state, isDemo, loadEditions, loadItems, saveDemoStatuses, saveDemoSelection } = useBlog()
 const { t, locale } = useLanguage()
 const activeTab = computed(() => route.params.tab || 'progress')
 const tabs = [{ key: 'progress', label: 'editProgress', icon: 'book' }, { key: 'projects', label: 'selectProjects', icon: 'grid' }, { key: 'import', label: 'importPlan', icon: 'upload' }]
-const visibleTabs = isDemo ? tabs : tabs.filter(tab => tab.key !== 'import')
 const editionId = ref(null)
 const statuses = ref({})
 const selections = ref(state.repositories.filter((repo) => repo.selected).map((repo) => repo.id))
@@ -78,7 +78,7 @@ onUnmounted(() => window.removeEventListener('beforeunload', beforeUnload))
   <div class="studio-page"><RouterLink class="text-link back-link" to="/"><AppIcon name="back" :size="16" />{{ t('backHome') }}</RouterLink>
     <div class="studio-heading"><h1>{{ t('studioTitle') }}</h1><p>{{ t('studioIntro') }}</p></div>
     <div class="notice studio-notice"><AppIcon name="info" :size="19" /><p>{{ t(isDemo ? 'studioNotice' : 'apiStudioNotice') }}</p></div>
-    <nav class="studio-tabs" :aria-label="t('studioTitle')"><RouterLink v-for="tab in visibleTabs" :key="tab.key" :to="`/studio/${tab.key}`" :class="{ active: activeTab === tab.key }" :aria-current="activeTab === tab.key ? 'page' : undefined"><AppIcon :name="tab.icon" :size="18" />{{ t(tab.label) }}</RouterLink></nav>
+    <nav class="studio-tabs" :aria-label="t('studioTitle')"><RouterLink v-for="tab in tabs" :key="tab.key" :to="`/studio/${tab.key}`" :class="{ active: activeTab === tab.key }" :aria-current="activeTab === tab.key ? 'page' : undefined"><AppIcon :name="tab.icon" :size="18" />{{ t(tab.label) }}</RouterLink></nav>
     <template v-if="isDemo">
       <div v-if="applied" class="notice notice-success" role="status"><AppIcon name="check" :size="18" />{{ t('applied') }}</div>
       <section v-if="activeTab === 'progress'" class="studio-panel" aria-labelledby="progress-heading">
@@ -100,6 +100,9 @@ onUnmounted(() => window.removeEventListener('beforeunload', beforeUnload))
       <StudioAuth ref="authPanel" :blocked="apiSaving" @state="authState = $event" @busy="authBusy = $event" />
       <template v-if="activeTab === 'projects'">
         <StudioRepositories v-if="authState === 'authenticated'" :locked="authBusy" @saving="apiSaving = $event" @unauthorized="authPanel.checkSession()" />
+      </template>
+      <template v-else-if="activeTab === 'import'">
+        <StudioCourseImport v-if="editorOpened" :authenticated="authState === 'authenticated'" :locked="authBusy" @saving="apiSaving = $event" @unauthorized="authPanel.checkSession()" />
       </template>
       <StudioProgress v-else-if="editorOpened" :authenticated="authState === 'authenticated'" :locked="authBusy" @dirty="apiDirty = $event" @saving="apiSaving = $event" @unauthorized="authPanel.checkSession()" />
     </template>

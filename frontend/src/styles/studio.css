@@ -72,6 +72,13 @@ label > input, label > select { margin-top: 8px; }
 .full-width { grid-column: 1 / -1; }
 .import-summary { display: flex; flex-wrap: wrap; gap: 25px; margin: 26px 0 12px; font-size: 14px; color: var(--muted); }
 .import-summary strong { display: inline-block; margin-left: 5px; color: var(--ink); font-weight: 600; }
+.studio-course-import { overflow-wrap: anywhere; }
+.studio-course-import .import-success h3 { font-size: 25px; }
+.course-file-picker { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.course-file-preview { margin-top: 20px; padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.course-file-preview .import-summary { list-style: none; padding: 0; }
+.course-file-preview .text-link { display: inline; }
+.course-file-preview .form-actions { position: static; }
 .diff-summary { display: flex; flex-wrap: wrap; gap: 16px; font-size: 14px; margin-top: 6px; }
 .review-warning { display: flex; gap: 8px; align-items: center; color: var(--warning); font-size: 14px; margin: 18px 0; }
 .group-editor { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; background: var(--soft); padding: 20px; margin-top: 20px; }
