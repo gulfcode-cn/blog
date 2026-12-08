@@ -35,6 +35,40 @@
 
 公安备案链接和图标的展示按平台说明处理。前端使用 [平台提供的备案图标](https://beian.mps.gov.cn/img/logo01.dd7ff50e.png)，由本站构建一同提供。[阿里云公安联网备案说明](https://help.aliyun.com/zh/icp-filing/basic-icp-service/the-public-security-network-for-record-and-cancellation)
 
+### 重设博客管理员密码
+
+Go 启动时从 `/var/lib/gulfcode/data/admin-password.json` 读取 Argon2id 摘要。忘记密码时，用当前发布的 `init-password` 生成新摘要。这个命令依赖当前目录并拒绝覆盖已有文件，所以在同一数据目录下新建一个受限的临时目录，先生成成功再替换正式凭据。[后端命令说明](../backend/README.md#开发阶段密码初始化)
+
+在 **ECS 的 SSH 终端**执行 `sudo -u gulfcode bash`，然后在该 shell 中运行下面的命令。`read -s` 关闭密码输入回显，`printf` 通过管道把密码传给初始化程序。使用密码管理器生成并保存一个不含空白的新密码。
+
+```bash
+(
+  set -euo pipefail
+  umask 077
+  cd /var/lib/gulfcode/data
+  reset_dir=$(mktemp -d .password-reset.XXXXXX)
+  mkdir "$reset_dir/data"
+  cp -p -- admin-password.json "$reset_dir/previous.json"
+  cd "$reset_dir"
+
+  IFS= read -r -s -p '新管理员密码: ' new_password
+  printf '\n'
+  if [[ -z "$new_password" || "$new_password" == *[[:space:]]* ]]; then
+    printf '请输入非空且不含空白的密码。\n' >&2
+    exit 1
+  fi
+  printf '%s\n' "$new_password" | /opt/gulfcode/current/gulfcode init-password
+  unset new_password
+
+  mv -T -- data/admin-password.json ../admin-password.json
+  printf '旧凭据备份位于 %s/previous.json\n' "$PWD"
+)
+```
+
+看到 `init success!` 和备份路径后，执行 `exit` 回到普通 ECS 用户，再执行 `sudo systemctl restart gulfcode.service`。Go 会加载新摘要，重启期间 API 有短暂中断。`systemctl is-active gulfcode.service` 应返回 `active`。从本机通过 SSH 隧道打开管理页，用无痕窗口验证新密码，或通过导入指南中的登录请求验证。此流程只替换凭据文件，原有管理员会话会按原定时间过期。[私有管理入口](../docs/course-import-guide.md#5-通过-ssh-隧道导入线上课程)
+
+若 Go 重启失败，先查看 `sudo journalctl -u gulfcode.service -n 20 --no-pager`。需要恢复服务时，把 `backup_file` 设为上面打印的旧凭据备份路径，执行 `sudo -u gulfcode mv -T -- "$backup_file" /var/lib/gulfcode/data/admin-password.json`，再重启。确认新密码可用后，可以清理这次生成的临时目录。
+
 ## ECS 私有预演记录
 
 把本站作为静态文件、Go 程序和 SQLite 三部分部署。前端在 WSL 用 `VITE_DATA_SOURCE=api npm run build` 生成静态文件，Go 在 `backend/` 用 `CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o blog .` 构建 Linux 程序。ECS 的 `uname -m` 为 `aarch64` 时改用 `GOARCH=arm64`。
