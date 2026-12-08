@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useBlog } from '../composables/useBlog.js'
 import { useLanguage } from '../composables/useLanguage.js'
@@ -13,13 +13,16 @@ const emit = defineEmits(['saving', 'unauthorized'])
 const { t } = useLanguage()
 const { state, loadEditions, loadItems } = useBlog()
 const fileInput = ref(null)
+const previewHeading = ref(null)
+const errorNotice = ref(null)
 const preview = shallowRef(null)
 const reading = ref(false)
 const saving = ref(false)
 const result = ref('')
 const error = ref('')
 const validation = shallowRef(null)
-const disabled = computed(() => !props.authenticated || props.locked || reading.value || saving.value)
+const fileBusy = computed(() => reading.value || saving.value)
+const submitDisabled = computed(() => !props.authenticated || props.locked || fileBusy.value)
 const missingLinks = computed(() => preview.value?.plan.items.filter(item => !item.source_url.trim()).length || 0)
 const counts = computed(() => LEARNING_KINDS.map(kind => ({
   kind, count: preview.value?.plan.items.filter(item => item.kind.trim() === kind).length || 0,
@@ -49,15 +52,16 @@ async function chooseFile(event) {
   const input = event.target
   const file = input.files[0]
   input.value = ''
-  if (!file || disabled.value) return
+  // Closing the picker can give the window focus and start an auth check before change fires.
+  if (!file || fileBusy.value) return
   clearPreview()
-  if (file.size > MAX_DRAFT_BYTES) {
-    error.value = 'courseImportTooLarge'
-    return
-  }
 
   reading.value = true
   try {
+    if (file.size > MAX_DRAFT_BYTES) {
+      error.value = 'courseImportTooLarge'
+      return
+    }
     const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await file.arrayBuffer())
     const plan = JSON.parse(text)
     if (canPreview(plan)) preview.value = { file, plan }
@@ -66,6 +70,9 @@ async function chooseFile(event) {
     error.value = 'draft_json'
   } finally {
     reading.value = false
+    await nextTick()
+    const feedback = preview.value ? previewHeading.value : errorNotice.value
+    feedback?.focus()
   }
 }
 
@@ -83,7 +90,7 @@ function importError(cause) {
 }
 
 async function confirm() {
-  if (disabled.value || !preview.value || result.value) return
+  if (submitDisabled.value || !preview.value || result.value) return
   const { file, plan } = preview.value
   const source = plan.source_url.trim()
   error.value = ''
@@ -121,7 +128,7 @@ async function confirm() {
       <p>{{ t('courseImportIntro') }}</p>
     </div>
     <p v-if="!authenticated" class="notice notice-error" role="status">{{ t('adminEditorLocked') }}</p>
-    <div v-if="error" class="notice notice-error" role="alert">
+    <div v-if="error" ref="errorNotice" class="notice notice-error" role="alert" tabindex="-1">
       <div>
         <p>{{ t(error) }}</p>
         <p v-if="validation"><code>{{ validation.field }}</code> — {{ validation.message }}</p>
@@ -133,18 +140,18 @@ async function confirm() {
       <p>{{ preview.plan.course_name }} · {{ preview.plan.edition_label }}</p>
       <div class="hero-actions">
         <RouterLink class="button button-primary" to="/learning">{{ t('courseImportLearning') }}</RouterLink>
-        <button type="button" class="button button-secondary" :disabled="disabled" @click="clearPreview">{{ t('importAnother') }}</button>
+        <button type="button" class="button button-secondary" :disabled="fileBusy" @click="clearPreview">{{ t('importAnother') }}</button>
       </div>
     </div>
 
     <template v-else>
       <div class="course-file-picker">
-        <input ref="fileInput" class="visually-hidden" type="file" accept=".json,application/json" tabindex="-1" :disabled="disabled" :aria-label="t('chooseFile')" @change="chooseFile" />
-        <button type="button" class="button button-secondary" :disabled="disabled" aria-describedby="course-import-file-hint" @click="fileInput.click()">{{ t('chooseFile') }}</button>
+        <input ref="fileInput" class="visually-hidden" type="file" accept=".json,application/json" tabindex="-1" :disabled="fileBusy" aria-hidden="true" @change="chooseFile" />
+        <button type="button" class="button button-secondary" :disabled="!authenticated || fileBusy" aria-describedby="course-import-file-hint" @click="fileInput.click()">{{ t(reading ? 'loading' : 'chooseFile') }}</button>
         <p id="course-import-file-hint" class="small muted">{{ t('courseImportFileHint') }}</p>
       </div>
       <section v-if="preview" class="course-file-preview" aria-labelledby="course-file-title">
-        <h3 id="course-file-title">{{ preview.plan.course_name }}</h3>
+        <h3 id="course-file-title" ref="previewHeading" tabindex="-1">{{ preview.plan.course_name }}</h3>
         <p>{{ preview.plan.edition_label }}</p>
         <p class="small muted">{{ preview.file.name }}</p>
         <p><a class="text-link" :href="safeExternalUrl(preview.plan.source_url.trim())" target="_blank" rel="noopener noreferrer">{{ preview.plan.source_url.trim() }}</a></p>
@@ -162,7 +169,7 @@ async function confirm() {
         </div>
         <div class="form-actions">
           <button type="button" class="button button-secondary" :disabled="saving" @click="clearPreview">{{ t('cancelImport') }}</button>
-          <button type="button" class="button button-primary" :disabled="disabled" @click="confirm">{{ t(saving ? 'courseImportSending' : 'courseImportConfirm') }}</button>
+          <button type="button" class="button button-primary" :disabled="submitDisabled" @click="confirm">{{ t(saving ? 'courseImportSending' : 'courseImportConfirm') }}</button>
         </div>
       </section>
     </template>

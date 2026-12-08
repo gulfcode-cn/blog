@@ -82,6 +82,34 @@ test('authenticated course import previews without writing and uploads the origi
   await expect(card.locator('.item-list li').filter({ hasText: 'Lab 1' })).toContainText('未开始')
 })
 
+test('a file picked during the focus-triggered session check is previewed without unlocking writes', async ({ page }) => {
+  const { writes, confirm } = await startStudio(page)
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.locator('.course-file-picker button').click(),
+  ])
+  let finishCheck
+  const checkPending = new Promise(resolve => { finishCheck = resolve })
+  await page.route('**/api/admin/session', async route => {
+    await checkPending
+    await route.fulfill({ json: { authenticated: true } })
+  })
+
+  try {
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(page.locator('.studio-auth-status')).toHaveText('正在确认登录状态…')
+    await chooser.setFiles(file)
+    const title = page.getByRole('heading', { name: course.course_name, exact: true })
+    await expect(title).toBeVisible({ timeout: 3000 })
+    await expect(title).toBeFocused({ timeout: 3000 })
+    await expect(confirm).toBeDisabled()
+    expect(writes).toEqual([])
+  } finally {
+    finishCheck()
+  }
+  await expect(confirm).toBeEnabled()
+})
+
 test('an existing edition discovered on confirmation never sends an import request', async ({ page }) => {
   const { writes, input, confirm } = await startStudio(page, { exists: true })
   await input.setInputFiles(file)
