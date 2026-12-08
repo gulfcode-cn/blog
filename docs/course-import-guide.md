@@ -1,16 +1,17 @@
 # 课程文件输入与操作指南
 
-日期：2026-11-10。本文给管理员阅读，说明如何请 AI 整理、保存文件、检查内容，以及未来如何确认导入。字段定义统一以 [给 AI 的输出规范](course-import-ai-spec.md) 为准。
+更新于 2026-12-08。本文给管理员阅读，说明如何请 AI 整理、保存和核对文件，以及怎样通过现有 Go 接口导入课程。字段定义以 [给 AI 的输出规范](course-import-ai-spec.md) 为准。
 
 ## 1. 现在能做什么
 
-**现在可以准备和人工核对 v1 文件，但正式导入操作流程尚未接通。** 截至 2026-11-17，Go 的 v1 校验、新增/重导入、读取错误处理和过时标记已通过正式测试，工作库结构已完成 003/004。旧 CS168 三条测试项仍无稳定 key，需另行确认处理方式；预览确认和前端导入仍未完成。不要直接向旧测试课程试导入。
+**Go 已支持真实导入，浏览器选文件与差异预览仍待接入。** 在 ECS 上可通过 SSH 隧道使用管理员导入接口。学习进度和仓库管理仍可通过 API 模式的 Studio 操作。
 
 | 当前入口或材料 | 实际能力 |
 | --- | --- |
 | API 模式 `/studio/progress` | 登录、选择已有课程、保存已有学习项状态，已经接入 Go。 |
 | API 模式 `/studio/import` | 暂时仍显示同一认证/进度界面，没有真实导入按钮。 |
 | mock 模式 `/studio/import` | 旧文件预览演示，仅改内存，刷新即恢复；没有写入 SQLite。 |
+| `POST /api/course-imports` | 管理员会话验证后，校验 v1 文件正文并直接写入数据库。 |
 | 本文配套 v1 示例 | 检查 JSON 结构的虚构课程，不是真实课程材料。 |
 
 旧原型可能读得进新文件，但它会忽略/丢弃 format_version 和 review_notes，也没有完整执行 v1 规则。不能因为旧页面显示“成功”，就认为文件已经通过 v1 校验或写入数据库。
@@ -56,7 +57,7 @@ cd ~/blog_project
 python3 -m json.tool docs/examples/course-plan-v1.example.json > /dev/null
 ```
 
-上面检查的是仓库附带的示例。检查自己的文件时，将最后的文件路径换成实际路径；路径有空格时用双引号包住。成功时无输出；失败时会给出解析位置。这个命令只检查 JSON 语法，不验证字段规范、key 唯一性或课程内容是否真实；v1 正式校验器尚未实现。
+上面检查的是仓库附带的示例。检查自己的文件时，将最后的文件路径换成实际路径；路径有空格时用双引号包住。成功时无输出，失败时会给出解析位置。Go 在导入时还会校验字段、key 唯一性及分组引用。对照课程资料核实内容需要人工完成。
 
 ## 4. 上传前人工核对
 
@@ -70,7 +71,53 @@ python3 -m json.tool docs/examples/course-plan-v1.example.json > /dev/null
 
 如果需要修改标题或链接，可以先在文件里改；未来也可以在页面预览中改。不要靠改 key 来重置进度，也不要在文件里加入 status 或数据库 id。
 
-## 5. 正式导入接通后的操作流程
+## 5. 通过 SSH 隧道导入线上课程
+
+公网域名和现有访客预演入口会拦截 `/studio` 和管理员接口。可在 WSL 开一个仅本机可用的 SSH 隧道，连接 ECS 上的 Go 服务。将 `用户名@ECS地址` 换成实际地址。`-N` 只建立隧道，`-L` 将本机回环 `18083` 接到 ECS 回环 `8080`。如果 SSH 别名还配置了其他转发，直接使用 ECS 地址可以避开那些转发的端口冲突。
+
+```sh
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18083:127.0.0.1:8080 用户名@ECS地址
+```
+
+保持此终端打开。要查看真实管理页，在另一个 WSL 终端启动本地前端，然后打开 `http://127.0.0.1:5173/studio/progress`，用 ECS 的站点管理员密码登录。Vite 会把 `/api` 请求通过隧道转给线上 Go。
+
+```sh
+cd ~/blog_project/frontend
+VITE_DATA_SOURCE=api GO_API_TARGET=http://127.0.0.1:18083 npm run dev
+```
+
+要导入文件，先在 ECS 执行 `sudo systemctl start gulfcode-backup.service`，通过 `sudo journalctl -u gulfcode-backup.service -n 10 --no-pager` 确认这一次生成了快照。导入请求本身会写入生产库，所以先按第 4 节人工核对文件，并确认 `source_url` 对应你要新增的版本。相同 `source_url` 会更新现有课程或返回无变化。保留导入前的快照用于恢复。
+
+回到 **WSL 普通终端**，核对下面的文件路径后执行。密码输入不会回显。`curl -c` 把登录得到的 Cookie 保存到仅当前用户可读的临时文件，`-b` 发送该 Cookie，`--data-binary @文件` 读取文件内容作为 HTTP 正文。脚本退出时尝试注销并删除临时文件。
+
+```sh
+(
+  set -e
+  set -o pipefail
+  umask 077
+  course_json="$HOME/Downloads/your-course.json"
+  python3 -m json.tool "$course_json" >/dev/null
+
+  api='http://127.0.0.1:18083/api'
+  cookie_jar=$(mktemp)
+  cleanup() {
+    curl --noproxy '*' -fsS --max-time 5 -b "$cookie_jar" \
+      -X POST "$api/admin/logout" >/dev/null || true
+    rm -f -- "$cookie_jar"
+  }
+  trap cleanup EXIT
+
+  python3 -c 'import getpass, json; print(json.dumps({"password": getpass.getpass("ECS 管理员密码: ")}))' |
+    curl --noproxy '*' -sS --fail-with-body --max-time 15 -c "$cookie_jar" \
+      -H 'Content-Type: application/json' --data-binary @- "$api/admin/login"
+  curl --noproxy '*' -sS --fail-with-body --max-time 30 -b "$cookie_jar" \
+    -H 'Content-Type: application/json' --data-binary "@$course_json" "$api/course-imports"
+)
+```
+
+新增成功返回 `{"import":"created"}`，同一版本更新返回 `updated`，内容相同返回 `unchanged`。刷新公网 `/learning`，核对课程名称、条目数量和新项状态，再用 `Ctrl+C` 结束隧道。若响应超时，先刷新核对课程是否已经保存。
+
+### 后续的浏览器导入流程
 
 以下是**待实现的目标流程**，不是当前页面已有的操作说明。接通后会再次更新本节和前端 README。
 
