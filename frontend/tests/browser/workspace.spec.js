@@ -230,6 +230,23 @@ test('Learning cards, expanded checklist and details match the sidebar theme tra
   ])
 })
 
+test('the homepage shows the filed site name and both keyboard-accessible filing links', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  await expect(page).toHaveTitle('代码海湾')
+  const filings = page.locator('.wk-filings')
+  await expect(filings.getByText('代码海湾')).toBeVisible()
+  const icp = filings.getByRole('link', { name: '赣ICP备2026033795号-1' })
+  const publicSecurity = filings.getByRole('link', { name: '赣公网安备36092302020162号' })
+  await expect(icp).toHaveAttribute('href', 'https://beian.miit.gov.cn/')
+  await expect(publicSecurity).toHaveAttribute('href', 'https://beian.mps.gov.cn/#/query/webSearch?code=36092302020162')
+  await expect(publicSecurity).toBeInViewport()
+  await expect(publicSecurity.locator('img')).toHaveJSProperty('naturalWidth', 62)
+  await icp.focus()
+  await page.keyboard.press('Tab')
+  await expect(publicSecurity).toBeFocused()
+})
+
 test('workspace light and dark layouts fit narrow screens and avatar errors preserve the identity slot', async ({ page }, testInfo) => {
   await page.goto('/')
   for (const width of [320, 390, 768, 1440]) {

@@ -15,7 +15,7 @@ watchEffect(() => {
     ? (theme.value === 'dark' ? '#0c191b' : '#eaf0e7')
     : (theme.value === 'dark' ? '#101114' : '#f5f5f7'))
   const section = route.meta.workspace ? (route.params.section || 'home') : route.path.startsWith('/studio') ? t('studio') : t('siteTitle')
-  document.title = `${site.name} · ${section}`
+  document.title = route.meta.workspace && section === 'home' ? site.filing.siteName : `${site.name} · ${section}`
   document.querySelector('meta[name="description"]')?.setAttribute('content', site.bio[locale.value])
   document.querySelector('meta[property="og:description"]')?.setAttribute('content', site.bio[locale.value])
 })

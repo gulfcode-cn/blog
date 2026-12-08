@@ -94,7 +94,12 @@
 .wk-bilibili { display: grid; place-items: center; width: 50px; height: 44px; margin-top: 8px; border-radius: 17px; color: var(--wk-muted); background: transparent; }
 .wk-bilibili:hover { color: var(--wk-accent); border-color: var(--wk-accent); }
 
+.wk-footer { flex: none; }
 .wk-statusbar { flex: none; display: flex; align-items: center; gap: 16px; min-height: 68px; border-top: 1px solid var(--wk-line); transition: border-color var(--wk-theme-timing); }
+.wk-filings { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 14px; padding: 0 4px 8px; color: var(--wk-muted); font-size: 12px; line-height: 1.5; transition: color var(--wk-theme-timing); }
+.wk-filings a { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; text-decoration: underline; text-underline-offset: 2px; text-decoration-color: var(--wk-line); transition: color var(--wk-theme-timing); }
+.wk-filings a:hover { color: var(--wk-accent); }
+.wk-filings img { width: auto; height: 15px; }
 .wk-status-left, .wk-status-right { display: flex; align-items: center; gap: 16px; }
 .wk-status-right { margin-left: auto; gap: 10px; }
 .wk-mode, .wk-theme, .wk-clock { display: flex; align-items: center; justify-content: center; min-height: 36px; padding: 0 12px; border-radius: 6px; font: 11px var(--wk-mono); }

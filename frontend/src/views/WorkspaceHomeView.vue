@@ -16,6 +16,7 @@ import TerminalCommandLine from '../components/TerminalCommandLine.vue'
 import { site } from '../config/site.js'
 import { useLanguage } from '../composables/useLanguage.js'
 import { useTheme } from '../composables/useTheme.js'
+import filingBadge from '../assets/public-security-filing.png'
 import sidebarArtText from '../assets/sidebar-braille.txt?raw'
 import '../styles/workspace.css'
 import '../styles/workspace-interactions.css'
@@ -322,10 +323,19 @@ onBeforeUnmount(() => { drawerFeedback.forEach(animation => animation.cancel());
         </div></Transition>
       </main>
     </div>
-    <footer class="wk-statusbar" :aria-label="locale === 'zh' ? '状态与外观' : 'Status and appearance'">
-      <div class="wk-status-left"><button class="wk-mode wk-panel" :class="{ 'is-command': commandMode }" :aria-label="commandMode ? ui('退出 Command 模式', 'Exit Command mode') : ui('进入 Command 模式', 'Open Command mode')" :aria-pressed="commandMode" @click="modeToggle"><span class="wk-mode-base"><span class="wk-mode-dot"></span>Normal</span><span class="wk-mode-cover"><AppIcon name="terminal" :size="15" />Command</span></button><div class="wk-input-method"><AppIcon :name="inputMethod" :size="16" /><span>{{ inputMethod }}</span></div><span class="wk-back-hint"><kbd>Esc</kbd> {{ ui('返回', 'Back') }}</span></div>
-      <div class="wk-window-dock" :aria-label="ui('窗口', 'Windows')"><button v-for="[id, win] in activeWindows" :key="id" class="wk-dock-tab wk-panel" :data-dock="id" :aria-label="`${win.minimized ? ui('恢复', 'Restore') : ui('聚焦', 'Focus')} ${windowTitle(id)}`" @click="openWindow(id)"><AppIcon :name="id === 'about' ? 'about' : id === 'terminal' ? 'terminal' : id === 'mail' ? 'mail' : 'file'" :size="15" /><span>{{ id === 'readme' ? readme?.name : id }}</span><i :class="{ minimized: win.minimized }"></i></button></div>
-      <div class="wk-status-right"><button class="wk-theme wk-panel" :aria-label="t(theme === 'light' ? 'switchDark' : 'switchLight')" @click="toggleSoftTheme"><span class="wk-theme-icons" aria-hidden="true"><AppIcon class="wk-sun" name="sun" :size="22" /><AppIcon class="wk-moon" name="moon" :size="22" /></span></button><div class="wk-clock wk-panel" :title="ui('北京时间 · UTC+8', 'Beijing time · UTC+8')"><time :datetime="now.toISOString()">{{ clock }}</time><span>{{ date }}</span></div></div>
+    <footer class="wk-footer">
+      <div class="wk-statusbar" role="group" :aria-label="ui('状态与外观', 'Status and appearance')">
+        <div class="wk-status-left"><button class="wk-mode wk-panel" :class="{ 'is-command': commandMode }" :aria-label="commandMode ? ui('退出 Command 模式', 'Exit Command mode') : ui('进入 Command 模式', 'Open Command mode')" :aria-pressed="commandMode" @click="modeToggle"><span class="wk-mode-base"><span class="wk-mode-dot"></span>Normal</span><span class="wk-mode-cover"><AppIcon name="terminal" :size="15" />Command</span></button><div class="wk-input-method"><AppIcon :name="inputMethod" :size="16" /><span>{{ inputMethod }}</span></div><span class="wk-back-hint"><kbd>Esc</kbd> {{ ui('返回', 'Back') }}</span></div>
+        <div class="wk-window-dock" :aria-label="ui('窗口', 'Windows')"><button v-for="[id, win] in activeWindows" :key="id" class="wk-dock-tab wk-panel" :data-dock="id" :aria-label="`${win.minimized ? ui('恢复', 'Restore') : ui('聚焦', 'Focus')} ${windowTitle(id)}`" @click="openWindow(id)"><AppIcon :name="id === 'about' ? 'about' : id === 'terminal' ? 'terminal' : id === 'mail' ? 'mail' : 'file'" :size="15" /><span>{{ id === 'readme' ? readme?.name : id }}</span><i :class="{ minimized: win.minimized }"></i></button></div>
+        <div class="wk-status-right"><button class="wk-theme wk-panel" :aria-label="t(theme === 'light' ? 'switchDark' : 'switchLight')" @click="toggleSoftTheme"><span class="wk-theme-icons" aria-hidden="true"><AppIcon class="wk-sun" name="sun" :size="22" /><AppIcon class="wk-moon" name="moon" :size="22" /></span></button><div class="wk-clock wk-panel" :title="ui('北京时间 · UTC+8', 'Beijing time · UTC+8')"><time :datetime="now.toISOString()">{{ clock }}</time><span>{{ date }}</span></div></div>
+      </div>
+      <nav class="wk-filings" :aria-label="ui('网站备案', 'Website filings')">
+        <span lang="zh-CN">{{ site.filing.siteName }}</span>
+        <a lang="zh-CN" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">{{ site.filing.icp }}</a>
+        <a lang="zh-CN" :href="`https://beian.mps.gov.cn/#/query/webSearch?code=${site.filing.publicSecurityNumber}`" target="_blank" rel="noopener noreferrer">
+          <img :src="filingBadge" alt="" width="62" height="67" />赣公网安备{{ site.filing.publicSecurityNumber }}号
+        </a>
+      </nav>
     </footer>
     <template v-for="(win, id) in windows" :key="id"><WorkspaceWindow v-if="win" :id="id" :title="windowTitle(id)" :shown="!win.minimized && available(id)" :z="win.z" :dock="win.dock" :width="id === 'about' ? 760 : id === 'mail' ? 460 : 610" :height="id === 'about' ? 600 : id === 'mail' ? 430 : id === 'terminal' ? 186 : titleOnlyReadme ? 244 : 410" @activate="activateWindow(id)" @close="closeWindow(id)" @minimize="minimizeWindow(id)">
       <div v-if="id === 'mail'" class="wk-mail-content"><div class="wk-mail-art" aria-hidden="true"><AppIcon name="mail" :size="62" /></div><h2>say hello<span>.</span></h2><p>{{ locale === 'zh' ? '通过邮箱联系我。' : 'The best way to reach me is by email.' }}</p><a class="wk-mail-address" :href="`mailto:${site.email}`">{{ site.email }}</a><div class="wk-mail-actions"><a class="wk-action" :href="`mailto:${site.email}`">{{ locale === 'zh' ? '写邮件' : 'Write an email' }}<AppIcon name="arrow" :size="16" /></a><button class="wk-quiet-action" @click="copyEmail">{{ locale === 'zh' ? '复制地址' : 'Copy address' }}</button></div><p class="wk-inline-status" role="status">{{ copied }}</p></div>
