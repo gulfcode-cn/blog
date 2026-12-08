@@ -145,6 +145,9 @@
 .wk-learning-list .course-progress strong { font: 600 14px var(--wk-mono); }
 .wk-learning-list .checklist-toggle { border-radius: 6px; min-height: 40px; color: var(--wk-page); background-color: var(--wk-accent); }
 .wk-learning-list .text-link { color: var(--wk-ink); }
+.wk-learning-list .learning-item-link { text-decoration: underline; text-decoration-color: var(--wk-muted); text-underline-offset: 3px; }
+.wk-learning-list .learning-item-link:is(:hover, :focus-visible) { color: var(--wk-accent); }
+.wk-learning-list .learning-item-link svg { margin-inline-start: 4px; vertical-align: -2px; }
 .wk-blog-content .wk-page-heading, .wk-friend-content .wk-page-heading { padding-bottom: 20px; border-bottom: 1px solid var(--wk-line); }
 :is(.wk-blog-content, .wk-friend-content) .wk-page-heading h2 { font-size: 78px; }
 .wk-empty-feature { overflow: hidden; display: grid; grid-template-columns: 49% 1fr; border-radius: 12px; border: 1px solid var(--wk-line); background-color: var(--wk-panel); transition: var(--wk-colors); }

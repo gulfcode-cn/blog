@@ -64,6 +64,55 @@ test('courses without labs omit the optional column and directory folder', async
   await expect(page.locator('[data-kind="lab"], [data-folder="lab"]')).toHaveCount(0)
 })
 
+test('learning item links open their own resources while directory and search locate the checklist', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 960 })
+  const labUrl = 'https://example.org/resources/debugging?edition=8#setup'
+  const projectUrl = 'https://example.org/resources/project/'
+  const sourceUrls = ['', labUrl, 'javascript:alert(1)', projectUrl]
+  await mockCourse(page, sampleItems().map((item, index) => ({ ...item, source_url: sourceUrls[index] })))
+  await page.context().route('https://example.org/resources/**', route => route.fulfill({ body: 'Course resource' }))
+  await page.goto(`${origin}/learning`)
+
+  const sidebar = page.locator('.wk-sidebar')
+  const checklist = page.locator('.checklist')
+  const labRow = checklist.locator('[data-item-id="82"]')
+  await sidebar.getByRole('button', { name: /Lab layout sample/ }).click()
+  await sidebar.getByRole('button', { name: '实验', exact: true }).click()
+  await sidebar.getByRole('button', { name: 'Lab 1 · Debugging', exact: true }).click()
+  await expect(labRow).toHaveClass(/is-current-item/)
+  await expect(labRow.getByRole('link')).toBeFocused()
+  const search = page.getByRole('searchbox')
+  await search.fill('Example project')
+  await page.locator('.wk-search-results').getByRole('button', { name: /Example project/ }).click()
+  const projectRow = checklist.locator('[data-item-id="84"]')
+  await expect(projectRow).toHaveClass(/is-current-item/)
+  await expect(projectRow.getByRole('link')).toBeFocused()
+  await expect(page).toHaveURL(`${origin}/learning`)
+  expect(page.context().pages()).toHaveLength(1)
+  await search.fill('')
+
+  const lab = labRow.getByRole('link', { name: /Lab 1 · Debugging/ })
+  const project = projectRow.getByRole('link', { name: /Example project/ })
+  for (const [link, url] of [[lab, labUrl], [project, projectUrl]]) {
+    await expect(link).toHaveAttribute('href', url)
+    await expect(link).toHaveAttribute('target', '_blank')
+    await expect(link).toHaveAttribute('rel', /\bnoopener\b/)
+  }
+  for (const [id, title] of [[81, 'Example lecture'], [83, 'Example homework']]) {
+    const row = checklist.locator(`[data-item-id="${id}"]`)
+    await expect(row.getByText(title)).toBeVisible()
+    await expect(row.getByRole('link')).toHaveCount(0)
+  }
+
+  const [labPage] = await Promise.all([page.waitForEvent('popup'), lab.press('Enter')])
+  await expect(labPage).toHaveURL(labUrl)
+  expect(await labPage.evaluate(() => window.opener)).toBeNull()
+  await labPage.close()
+  const [projectPage] = await Promise.all([page.waitForEvent('popup'), project.click()])
+  await expect(projectPage).toHaveURL(projectUrl)
+  await expect(page).toHaveURL(`${origin}/learning`)
+})
+
 test('admin can save a lab status and the public checklist reads it back', async ({ page }) => {
   const items = sampleItems().filter(item => item.kind === 'lab')
   await mockCourse(page, items)

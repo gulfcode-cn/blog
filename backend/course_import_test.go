@@ -317,8 +317,14 @@ func TestCourseImportRouteAndPersistence(t *testing.T) {
 		}
 	}
 	public := getResponse(t, app, fmt.Sprintf("/api/course-editions/%d/items", id), 200)
-	if !strings.Contains(public.Body.String(), "Lecture 1") {
-		t.Fatal("public GET missed imported items")
+	var publicItems []CourseItem
+	if err := json.Unmarshal(public.Body.Bytes(), &publicItems); err != nil || len(publicItems) != len(course.Items) {
+		t.Fatalf("public GET missed imported items: %s, err=%v", public.Body.String(), err)
+	}
+	for i, item := range publicItems {
+		if item.Title != strings.TrimSpace(course.Items[i].Title) || item.SourceURL != course.Items[i].SourceURL {
+			t.Fatalf("public item %d has wrong title or resource URL: %+v", i, item)
+		}
 	}
 	beforeRepeat := importTableCounts(t, app)
 	if w := post(marshalCourseImport(t, course), true); w.Code != 200 || w.Body.String() != `{"import":"unchanged"}` {

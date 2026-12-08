@@ -82,7 +82,9 @@ blog_project/
 
 ### learning_items：一行代表该版本的一项学习任务
 
-2026-11-17：以下结构已写入空库 schema.sql，工作库也已完成 003/004：004 保留旧记录重建学习项表，补齐 Lab/key/链接/分组结构。读取 API 已返回 is_outdated；item_key/source_url/group_id 尚不在公开响应中。旧三条测试项仍为 NULL key，未自动配对或清理；迁移步骤与验证见 backend/README.md。
+2026-11-17，以下结构已写入空库 schema.sql，工作库也已完成 003/004。004 保留旧记录重建学习项表，补齐 Lab、学习项 key、资源链接和分组。旧三条测试项仍为 NULL key，未自动配对或清理。迁移步骤与验证见 [后端说明](../backend/README.md)。
+
+2026-12-08，清单读取接口返回 `is_outdated` 和 `source_url`。`item_key` 和 `group_id` 用于数据库内部关联。
 
 | 字段 | 含义与约束 |
 | --- | --- |
@@ -146,10 +148,13 @@ course_edition_id 建立外键，删除版本时先拒绝存在学习项的删�
     "title": "开发样例 Lecture 1",
     "status": "in_progress",
     "position": 0,
-    "is_outdated": false
+    "is_outdated": false,
+    "source_url": ""
   }
 ]
 ~~~
+
+`source_url` 来自该学习项保存的资源地址，默认是空字符串。Learning 清单把具有有效 HTTP(S) 地址的标题显示为外链，附外链图标并在新标签页打开。地址为空、无效或旧版响应省略字段时，标题保留普通文本。侧边目录和搜索结果继续在站内定位对应学习项。
 
 | 情况 | 状态码与响应 |
 | --- | --- |

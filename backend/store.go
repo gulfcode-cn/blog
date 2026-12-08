@@ -53,7 +53,7 @@ func (app *application) readCourseItems(courseEditionID int) ([]CourseItem, erro
 	}
 	// ? 是参数占位符：Go 值单独传入，不能把 Go 变量名直接写进 SQL。
 	rows, err := app.db.Query(`
-		SELECT id, course_edition_id, kind, title, status, position, is_outdated
+		SELECT id, course_edition_id, kind, title, source_url, status, position, is_outdated
 		FROM learning_items
 		WHERE course_edition_id = ?
 		ORDER BY position, id`, courseEditionID)
@@ -64,7 +64,7 @@ func (app *application) readCourseItems(courseEditionID int) ([]CourseItem, erro
 	items := make([]CourseItem, 0)
 	for rows.Next() {
 		var item CourseItem
-		if err := rows.Scan(&item.ID, &item.CourseEditionID, &item.Kind, &item.Title, &item.Status, &item.Position, &item.IsOutdated); err != nil {
+		if err := rows.Scan(&item.ID, &item.CourseEditionID, &item.Kind, &item.Title, &item.SourceURL, &item.Status, &item.Position, &item.IsOutdated); err != nil {
 			return nil, err
 		}
 		items = append(items, item)

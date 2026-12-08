@@ -260,9 +260,9 @@
 
 > - **AC-2.7** Each published course has a unique URL supporting direct access and reload. Unknown course URLs show a clear not-found page. Renaming a course does not automatically change its URL.
 
-- **AC-2.8** 本期不要求资源链接，也不展示伪装成可用链接的空入口；后续资源功能单独验收。
+- **AC-2.8** Learning 清单中，已有有效 HTTP(S) 资源地址的学习项标题可用鼠标或键盘在新标签页打开原资源。地址为空或无效时显示普通标题。侧边目录和搜索结果继续定位站内清单。
 
-> - **AC-2.8** Resource links are not required in this release, and inactive placeholders must not look like working links. Resource features will be accepted separately.
+> - **AC-2.8** In the Learning checklist, a title with a valid HTTP(S) resource URL opens the resource in a new tab by mouse or keyboard. Empty or invalid URLs leave the title as plain text. Directory and search results still navigate within the checklist.
 
 - **AC-2.9** 正式阶段校验名称、URL 唯一性和进度值，失败保留旧数据；验证 UI 更新后重启、重新部署仍保留。名称 1–100 码点仍为建议。
 

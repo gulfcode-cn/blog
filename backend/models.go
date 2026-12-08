@@ -18,6 +18,7 @@ type CourseItem struct {
 	CourseEditionID int    `json:"edition_id"`
 	Kind            string `json:"kind"`
 	Title           string `json:"title"`
+	SourceURL       string `json:"source_url"`
 	Status          string `json:"status"`
 	Position        int    `json:"position"`
 	IsOutdated      bool   `json:"is_outdated"`

@@ -15,7 +15,9 @@ const { state, isDemo, loadItems } = useBlog()
 const { t, locale } = useLanguage()
 const expanded = ref(false)
 const article = ref(null), selectedItem = ref(null)
-const items = computed(() => state.itemLists[props.course.id] || [])
+const items = computed(() => (state.itemLists[props.course.id] || []).map(item => ({
+  ...item, resourceUrl: safeExternalUrl(item.source_url),
+})))
 const source = computed(() => safeExternalUrl(props.course.source_url))
 const isCS168 = computed(() => /\bcs\s?168\b/i.test(props.course.course_name) || (source.value && /(^|\.)cs168\.io$/.test(new URL(source.value).hostname)))
 const visibleKinds = computed(() => state.itemLists[props.course.id] ? listedKinds(items.value) : isCS168.value ? ['lecture', 'project'] : [])
@@ -34,7 +36,11 @@ async function reveal(kind, itemId, focus = true) {
   if (itemId != null) highlightTimer = setTimeout(() => { selectedItem.value = null }, 2000)
   const target = itemId != null ? article.value?.querySelector(`[data-item-id="${itemId}"]`) : kind ? article.value?.querySelector(`[data-kind="${kind}"]`) : article.value
   target?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
-  if (focus) target?.focus({ preventScroll: true })
+  if (focus) {
+    const resourceLink = itemId != null ? target?.querySelector('.learning-item-link') : null
+    const focusTarget = resourceLink || target
+    focusTarget?.focus({ preventScroll: true })
+  }
 }
 defineExpose({ reveal })
 </script>
@@ -63,7 +69,12 @@ defineExpose({ reveal })
           <p v-if="!items.some(item => item.kind === kind)" class="muted small">{{ t('emptyKind') }}</p>
           <ul v-else class="item-list">
             <li v-for="item in items.filter(item => item.kind === kind)" :key="item.id" :data-item-id="item.id" :class="{ 'is-current-item': selectedItem === item.id, 'is-outdated': item.is_outdated }" tabindex="-1">
-              <div><small v-if="item._group" class="item-parent">{{ item._group }}</small><span class="learning-item-title">{{ item.title }}</span><OutdatedBadge v-if="item.is_outdated" /></div>
+              <div>
+                <small v-if="item._group" class="item-parent">{{ item._group }}</small>
+                <a v-if="item.resourceUrl" :href="item.resourceUrl" target="_blank" rel="noopener noreferrer" class="learning-item-title learning-item-link">{{ item.title }}<AppIcon name="external" :size="13" /></a>
+                <span v-else class="learning-item-title">{{ item.title }}</span>
+                <OutdatedBadge v-if="item.is_outdated" />
+              </div>
               <StatusBadge :status="item.status" />
             </li>
           </ul>
