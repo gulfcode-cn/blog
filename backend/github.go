@@ -173,28 +173,34 @@ func (app *application) saveContributionCalendar(login string, calendar Contribu
 	return nil
 }
 
-// syncContributionCalendar 首次从 initialFrom 开始，之后重查最后一个已覆盖日。
-func (app *application) syncContributionCalendar(token, login string, initialFrom time.Time) error {
-	from := initialFrom.UTC().Truncate(24 * time.Hour)
-	var coveredThrough string
-	err := app.db.QueryRow(`
-		SELECT covered_through FROM contribution_calendar WHERE login = ?
-	`, login).Scan(&coveredThrough)
-	if err == nil {
-		from, err = time.Parse(time.DateOnly, coveredThrough)
-		if err != nil {
-			return fmt.Errorf("parse last covered contribution date: %w", err)
-		}
-	} else if !errors.Is(err, sql.ErrNoRows) {
-		return fmt.Errorf("read last covered contribution date: %w", err)
+// syncContributionCalendar 按月读取指定范围，全部批次成功后在同一事务中保存。
+func (app *application) syncContributionCalendar(token, login string, from, to time.Time) error {
+	from = from.UTC().Truncate(24 * time.Hour)
+	to = to.UTC()
+	if from.After(to) {
+		return errors.New("contribution range starts after it ends")
 	}
-	to := time.Now().UTC()
-	return app.syncOverYear(from, to, login, token)
+
+	var calendar ContributionCalendar
+	for batchFrom := from; !batchFrom.After(to); {
+		nextBatch := batchFrom.AddDate(0, 1, 0)
+		// GitHub 包含查询端点。上一批截止到前一天的最后一秒。
+		batchTo := nextBatch.Add(-time.Second)
+		if to.Before(batchTo) {
+			batchTo = to
+		}
+		batch, err := fetchContributionCalendar(token, login, batchFrom, batchTo)
+		if err != nil {
+			return fmt.Errorf("fetch contribution batch %s through %s: %w", batchFrom.Format(time.DateOnly), batchTo.Format(time.DateOnly), err)
+		}
+		calendar.ContributionWeeks = append(calendar.ContributionWeeks, batch.ContributionWeeks...)
+		batchFrom = nextBatch
+	}
+	return app.saveContributionCalendar(login, calendar, from, to)
 }
 
-func (app *application) dailySyncCalendar(token, login string) error {
+func (app *application) dailySyncCalendar(token, login string, firstCommitDate time.Time) error {
 	var lastSyncedAt int64
-	firstCommitDate := time.Date(2025, 10, 17, 0, 0, 0, 0, time.UTC)
 	err := app.db.QueryRow(`
 		SELECT synced_at FROM contribution_calendar WHERE login = ?
 	`, login).Scan(&lastSyncedAt)
@@ -207,40 +213,19 @@ func (app *application) dailySyncCalendar(token, login string) error {
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return fmt.Errorf("read last contribution sync time: %w", err)
 	}
-	return app.syncContributionCalendar(token, login, firstCommitDate)
-}
-
-func (app *application) syncOverYear(from, to time.Time, login, token string) error {
-	if from.After(to) {
-		return errors.New("contribution range starts after it ends")
-	}
-	chunkEnd := from.AddDate(0, 1, 0)
-	for from.Before(to) {
-		if to.Before(chunkEnd) {
-			chunkEnd = to
-		}
-		calendar, err := fetchContributionCalendar(token, login, from, chunkEnd)
-		if err != nil {
-			return fmt.Errorf("fetch contribution batch: %w", err)
-		}
-		if err := app.saveContributionCalendar(login, calendar, from, chunkEnd); err != nil {
-			return fmt.Errorf("save contribution batch: %w", err)
-		}
-		from = chunkEnd
-		chunkEnd = from.AddDate(0, 1, 0)
-	}
-	return nil
+	return app.syncContributionCalendar(token, login, firstCommitDate, time.Now())
 }
 
 func (app *application) runCalendarSync(token, login string) error {
+	firstCommitDate := time.Date(2025, 10, 17, 0, 0, 0, 0, time.UTC)
 	maxAttempts := 5
 	count := 0
 	for {
 		var err error
 		if count == 0 {
-			err = app.dailySyncCalendar(token, login)
+			err = app.dailySyncCalendar(token, login, firstCommitDate)
 		} else {
-			err = app.syncContributionCalendar(token, login, time.Date(2025, 10, 17, 0, 0, 0, 0, time.UTC))
+			err = app.syncContributionCalendar(token, login, firstCommitDate, time.Now())
 		}
 		if err != nil {
 			count++

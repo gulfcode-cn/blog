@@ -186,100 +186,129 @@ func TestFetchContributionCalendar(t *testing.T) {
 
 func TestSyncContributionCalendar(t *testing.T) {
 	const login = "gulfcode-cn"
+	zone := time.FixedZone("UTC+8", 8*60*60)
+	from := time.Date(2025, 10, 18, 1, 0, 0, 0, zone)
+	to := time.Date(2025, 11, 20, 20, 0, 0, 0, zone)
+	requests := [][2]string{
+		{"2025-10-17T00:00:00Z", "2025-11-16T23:59:59Z"},
+		{"2025-11-17T00:00:00Z", "2025-11-20T12:00:00Z"},
+	}
 	original := http.DefaultTransport
 	t.Cleanup(func() { http.DefaultTransport = original })
-	today := time.Now().UTC().Truncate(24 * time.Hour)
-	initialDay := today.AddDate(0, 0, -14)
-	initialFrom := initialDay.Add(20 * time.Hour).In(time.FixedZone("UTC+8", 8*60*60))
-	lastDay := today.AddDate(0, 0, -7)
 	for _, tc := range []struct {
-		name, storedDate string
-		wantFrom         time.Time
-		wantError        string
+		name    string
+		stored  bool
+		offline bool
 	}{
-		{"initial UTC midnight", "", initialDay, ""},
-		{"resume after a week", lastDay.Format(time.DateOnly), lastDay, ""},
-		{"upstream failure", lastDay.Format(time.DateOnly), lastDay, "offline"},
-		{"invalid stored date", "invalid-date", time.Time{}, "parse last covered contribution date"},
-		{"database failure", "", time.Time{}, "read last covered contribution date"},
+		{name: "initial UTC coverage"},
+		{name: "update old contribution counts", stored: true},
+		{name: "failed last request preserves old snapshot", stored: true, offline: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := testApplication(t)
-			if tc.storedDate != "" {
-				_, err := app.db.Exec("INSERT INTO contribution_calendar (login, covered_from, covered_through, synced_at) VALUES (?, ?, ?, 1)", login, initialDay.Format(time.DateOnly), tc.storedDate)
+			if tc.stored {
+				_, err := app.db.Exec(`
+					INSERT INTO contribution_calendar VALUES (?, '2025-10-17', '2025-11-19', 1);
+					INSERT INTO day VALUES (?, '2025-10-18', 2, 'FIRST_QUARTILE');
+				`, login, login)
 				if err != nil {
 					t.Fatal(err)
 				}
 			}
-			var endDate string
-			if tc.name == "database failure" {
-				if err := app.db.Close(); err != nil {
-					t.Fatal(err)
-				}
-			}
+			calls := 0
 			http.DefaultTransport = githubTestTransport(func(r *http.Request) (*http.Response, error) {
-				defer r.Body.Close()
-				if tc.wantFrom.IsZero() {
-					t.Fatal("unexpected GitHub request")
+				start, end := readContributionRequest(t, r)
+				if calls >= len(requests) {
+					t.Fatalf("unexpected extra contribution request: %v to %v", start, end)
 				}
-				var payload struct {
-					Variables map[string]string `json:"variables"`
+				if got := [2]string{start.Format(time.RFC3339), end.Format(time.RFC3339)}; got != requests[calls] {
+					t.Fatalf("request %d: got %v, want %v", calls, got, requests[calls])
 				}
-				if err := json.UnmarshalRead(r.Body, &payload); err != nil {
-					t.Fatal(err)
-				}
-				if got := payload.Variables["from"]; got != tc.wantFrom.Format(time.RFC3339) {
-					t.Fatalf("request from=%s, want %s", got, tc.wantFrom)
-				}
-				to, err := time.Parse(time.RFC3339, payload.Variables["to"])
-				if err != nil {
-					t.Fatal(err)
-				}
-				endDate = to.Format(time.DateOnly)
-				if tc.wantError == "offline" {
+				calls++
+				if tc.offline && calls == len(requests) {
 					return nil, errors.New("offline")
 				}
-				return zeroContributionResponse(tc.wantFrom, to), nil
+				// GitHub removed the contribution on the 18th and added three on the 20th.
+				return contributionResponse(t, start, end, map[string]int{"2025-10-20": 3}), nil
 			})
-			err := app.syncContributionCalendar("test", login, initialFrom)
-			if tc.wantError == "" && err != nil {
+
+			err := app.syncContributionCalendar("test", login, from, to)
+			if calls != len(requests) {
+				t.Fatalf("made %d contribution requests, want %d", calls, len(requests))
+			}
+			if tc.offline {
+				if err == nil || !strings.Contains(err.Error(), "offline") {
+					t.Fatalf("expected failed fetch, got %v", err)
+				}
+			} else if err != nil {
 				t.Fatal(err)
 			}
-			if tc.wantError != "" && (err == nil || !strings.Contains(err.Error(), tc.wantError)) {
-				t.Fatalf("got err=%v, want %q", err, tc.wantError)
+			meta, days, err := app.readContributions(login)
+			if err != nil {
+				t.Fatal(err)
 			}
-			if tc.name == "database failure" {
+			if tc.offline {
+				want := ContributionDay{"2025-10-18", 2, "FIRST_QUARTILE"}
+				if meta.CoveredFrom != "2025-10-17" || meta.CoveredThrough != "2025-11-19" ||
+					meta.SyncedAt.Unix() != 1 || len(days) != 1 || days[0] != want {
+					t.Fatalf("failed sync changed the snapshot: %+v, %+v", meta, days)
+				}
 				return
 			}
-			var start, end string
-			var synced int64
-			if err := app.db.QueryRow("SELECT covered_from, covered_through, synced_at FROM contribution_calendar WHERE login = ?", login).Scan(&start, &end, &synced); err != nil {
-				t.Fatal(err)
-			}
-			if start != initialDay.Format(time.DateOnly) {
-				t.Fatalf("unexpected start %q", start)
-			}
-			if tc.wantError != "" {
-				if end != tc.storedDate || synced != 1 {
-					t.Fatal("failed sync changed the snapshot")
-				}
-			} else if end != endDate || synced == 1 {
-				t.Fatal("sync did not save the requested range")
+			want := ContributionDay{"2025-10-20", 3, "FIRST_QUARTILE"}
+			if meta.CoveredFrom != "2025-10-17" || meta.CoveredThrough != "2025-11-20" ||
+				meta.SyncedAt.Unix() == 1 || len(days) != 1 || days[0] != want {
+				t.Fatalf("unexpected refreshed snapshot: %+v, %+v", meta, days)
 			}
 		})
 	}
 }
 
-func zeroContributionResponse(from, to time.Time) *http.Response {
-	var days []string
-	for day := from; !day.After(to); day = day.AddDate(0, 0, 1) {
-		days = append(days, fmt.Sprintf(`{"date":%q,"contributionCount":0,"contributionLevel":"NONE"}`, day.Format(time.DateOnly)))
+func readContributionRequest(t *testing.T, r *http.Request) (time.Time, time.Time) {
+	t.Helper()
+	defer r.Body.Close()
+	var query struct {
+		Variables struct {
+			From time.Time `json:"from"`
+			To   time.Time `json:"to"`
+		} `json:"variables"`
 	}
-	body := `{"data":{"user":{"login":"gulfcode-cn","contributionsCollection":{"contributionCalendar":{"weeks":[{"contributionDays":[` + strings.Join(days, ",") + `]}]}}}}}`
-	return &http.Response{StatusCode: 200, Status: "200 OK", Body: io.NopCloser(strings.NewReader(body))}
+	if err := json.UnmarshalRead(r.Body, &query); err != nil {
+		t.Fatal(err)
+	}
+	return query.Variables.From, query.Variables.To
 }
 
-func TestCalendarSyncRetriesPartialBackfillThenResumesDaily(t *testing.T) {
+func contributionResponse(t *testing.T, from, to time.Time, counts map[string]int) *http.Response {
+	t.Helper()
+	var days []ContributionDay
+	total := 0
+	for date := from; !date.After(to); date = date.AddDate(0, 0, 1) {
+		key := date.Format(time.DateOnly)
+		count := counts[key]
+		level := "NONE"
+		if count > 0 {
+			level = "FIRST_QUARTILE"
+		}
+		total += count
+		days = append(days, ContributionDay{key, count, level})
+	}
+	calendar := ContributionCalendar{
+		TotalContributions: total,
+		ContributionWeeks:  []ContributionWeek{{ContributionDays: days}},
+	}
+	payload := jsonData{Data: Data{User: &User{
+		Login:                   "gulfcode-cn",
+		ContributionsCollection: ContributionsCollection{ContributionCalendar: calendar},
+	}}}
+	body, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &http.Response{StatusCode: http.StatusOK, Status: "200 OK", Body: io.NopCloser(strings.NewReader(string(body)))}
+}
+
+func TestCalendarSyncRetriesFullHistoryThenResumesDaily(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		start := time.Date(2025, 11, 20, 12, 0, 0, 0, time.UTC)
 		time.Sleep(time.Until(start))
@@ -290,21 +319,22 @@ func TestCalendarSyncRetriesPartialBackfillThenResumesDaily(t *testing.T) {
 			from, to string
 			offline  bool
 		}{
-			{0, "2025-10-17", "2025-11-17", false},
+			{0, "2025-10-17", "2025-11-16", false},
 			{0, "2025-11-17", "2025-11-20", true},
-			{retry, "2025-11-17", "2025-11-20", false},
-			{24 * time.Hour, "2025-11-20", "2025-11-21", true},
-			{retry, "2025-11-20", "2025-11-21", true},
-			{retry, "2025-11-20", "2025-11-21", true},
-			{retry, "2025-11-20", "2025-11-21", true},
-			{retry, "2025-11-20", "2025-11-21", true},
+			{retry, "2025-10-17", "2025-11-16", false},
+			{0, "2025-11-17", "2025-11-20", false},
+			{24 * time.Hour, "2025-10-17", "2025-11-16", true},
+			{retry, "2025-10-17", "2025-11-16", true},
+			{retry, "2025-10-17", "2025-11-16", true},
+			{retry, "2025-10-17", "2025-11-16", true},
+			{retry, "2025-10-17", "2025-11-16", true},
 		}
 		count := 0
 		previous := start
 		original := http.DefaultTransport
 		defer func() { http.DefaultTransport = original }()
 		http.DefaultTransport = githubTestTransport(func(r *http.Request) (*http.Response, error) {
-			defer r.Body.Close()
+			from, to := readContributionRequest(t, r)
 			if count >= len(requests) {
 				t.Fatal("unexpected extra sync request")
 			}
@@ -314,27 +344,24 @@ func TestCalendarSyncRetriesPartialBackfillThenResumesDaily(t *testing.T) {
 				t.Fatalf("request %d waited %v, want %v", count, wait, want.wait)
 			}
 			previous = time.Now()
-			var query struct {
-				Variables struct {
-					From time.Time `json:"from"`
-					To   time.Time `json:"to"`
-				} `json:"variables"`
-			}
-			if err := json.UnmarshalRead(r.Body, &query); err != nil {
-				t.Fatal(err)
-			}
-			from, to := query.Variables.From, query.Variables.To
 			if from.Format(time.DateOnly) != want.from || to.Format(time.DateOnly) != want.to {
 				t.Fatalf("request %d covered %v to %v, want %s to %s", count, from, to, want.from, want.to)
 			}
 			if want.offline {
 				return nil, errors.New("offline")
 			}
-			return zeroContributionResponse(from, to), nil
+			return contributionResponse(t, from, to, nil), nil
 		})
 		err := app.runCalendarSync("test", "gulfcode-cn")
 		if err == nil || count != len(requests) || !time.Now().Equal(previous) {
 			t.Fatalf("stopped after %d requests with delay %v and error %v", count, time.Since(previous), err)
+		}
+		meta, _, err := app.readContributions("gulfcode-cn")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if meta.CoveredThrough != "2025-11-20" || !meta.SyncedAt.Equal(start.Add(retry)) {
+			t.Fatalf("unexpected snapshot after retries: %+v", meta)
 		}
 	})
 }

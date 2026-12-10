@@ -179,6 +179,10 @@ course_edition_id 建立外键，删除版本时先拒绝存在学习项的删�
 
 这份响应中，21 日和 23 日均为 0，22 日有 3 次贡献，24 日尚未同步。首次同步前返回 200 和 `{"calendar":null,"days":[]}`，数据库读取失败返回 500 和 `{"error":"internal_error"}`。前端按日期匹配明细，最近 12 个月的显示窗口只影响绘图和合计。访客读接口不触发后台同步。
 
+后台任务成功后间隔 24 小时，从 `2025-10-17` 起重新查询 `gulfcode-cn` 的全部历史。`syncContributionCalendar` 接收起止时间，按月分批，请求使用 UTC。下一批从零点开始，上一批截止到前一天的最后一秒。
+
+所有响应收到后，用一个 SQLite 事务验证日期连续、覆盖正数记录、删除变为零的记录，并更新覆盖范围与 `synced_at`。任意一批读取或保存失败都保留原快照。重试间隔为 15 分钟，从历史起点重新查询，连续失败五次停止并记日志。`covered_through` 表示已保存范围的末日，日常调度按最后一次完整成功的 `synced_at` 计算。
+
 ### GET /api/github/repositories/gulfcode-cn
 
 访客可直接读取 SQLite 中 `gulfcode-cn` 已勾选的公开仓库。成功返回 200 和 JSON 数组，字段为 `id`、`name`、`html_url`、`created_at`、`description` 和 `language`。没有选中项时返回 `[]`。数据库读取失败时返回 500 和 `{"error":"internal_error"}`，具体原因写入服务端日志。仓库同步由独立操作触发。
