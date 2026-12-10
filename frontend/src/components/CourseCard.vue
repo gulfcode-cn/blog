@@ -11,13 +11,21 @@ import AppIcon from './AppIcon.vue'
 import StatusBadge from './StatusBadge.vue'
 import ContentState from './ContentState.vue'
 const props = defineProps({ course: { type: Object, required: true }, detailTo: String })
-const { state, isDemo, loadItems } = useBlog()
+const { state, isDemo, loadItems, courseProgress } = useBlog()
 const { t, locale } = useLanguage()
 const expanded = ref(false)
 const article = ref(null), selectedItem = ref(null)
 const items = computed(() => (state.itemLists[props.course.id] || []).map(item => ({
   ...item, resourceUrl: safeExternalUrl(item.source_url),
 })))
+const progress = computed(() => courseProgress(props.course))
+const progressText = computed(() => {
+  if (!progress.value) return t(progress.value === null ? 'progressEmpty' : 'progressPending')
+  const { percentage, status } = progress.value
+  // Only a fully completed course should appear as 100% after rounding.
+  const visiblePercentage = status === 'completed' ? percentage : Math.min(99.9, percentage)
+  return new Intl.NumberFormat(locale.value, { style: 'percent', maximumFractionDigits: 1 }).format(visiblePercentage / 100)
+})
 const source = computed(() => safeExternalUrl(props.course.source_url))
 const isCS168 = computed(() => /\bcs\s?168\b/i.test(props.course.course_name) || (source.value && /(^|\.)cs168\.io$/.test(new URL(source.value).hostname)))
 const visibleKinds = computed(() => state.itemLists[props.course.id] ? listedKinds(items.value) : isCS168.value ? ['lecture', 'project'] : [])
@@ -56,7 +64,14 @@ defineExpose({ reveal })
       <CourseGlobe v-if="isCS168" />
     </div>
     <div class="course-toolbar">
-      <div class="course-progress"><span>{{ t('overall') }}</span><strong aria-hidden="true">—</strong><span class="visually-hidden">{{ locale === 'zh' ? '待定' : 'Pending' }}</span></div>
+      <div class="course-progress">
+        <span>{{ t('overall') }}</span>
+        <template v-if="progress">
+          <strong>{{ progressText }}</strong>
+          <StatusBadge :status="progress.status" />
+        </template>
+        <span v-else>{{ progressText }}</span>
+      </div>
       <a v-if="source" :href="source" target="_blank" rel="noopener noreferrer" class="text-link">{{ t('source') }}<AppIcon name="external" :size="14" /></a>
       <button class="checklist-toggle" :aria-expanded="expanded" :aria-controls="`checklist-${course.id}`" @click="toggle">{{ t(expanded ? 'collapse' : 'expand') }}<AppIcon name="chevron" :size="17" /></button>
     </div>

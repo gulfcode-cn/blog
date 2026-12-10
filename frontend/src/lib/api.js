@@ -13,9 +13,20 @@ export class ApiError extends Error {
 const isId = (value) => Number.isSafeInteger(value) && value > 0
 const isText = (value) => typeof value === 'string' && value.trim().length > 0
 
+function isCourseProgress(progress) {
+  // Missing means an older API, while null means there are no current items.
+  if (progress == null) return true
+  const { percentage, status } = progress
+  if (!Number.isFinite(percentage) || percentage < 0 || percentage > 100) return false
+  if (percentage === 0) return status === 'not_started'
+  if (percentage === 100) return status === 'completed'
+  return status === 'in_progress'
+}
+
 export function validateEditions(value) {
   if (!Array.isArray(value) || !value.every((row) => row && isId(row.id)
-    && isText(row.course_name) && isText(row.edition_label) && isText(row.source_url))
+    && isText(row.course_name) && isText(row.edition_label) && isText(row.source_url)
+    && isCourseProgress(row.progress))
     || new Set(value.map((row) => row.id)).size !== value.length) {
     throw new ApiError('invalid_response')
   }

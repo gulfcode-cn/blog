@@ -33,12 +33,14 @@ async function loadProjects() {
   }
 }
 let editionsRequest
+let editionsStale = false
 const itemRequests = new Map()
 const pause = () => new Promise((resolve) => setTimeout(resolve, 180))
 
 async function loadEditions(force = false) {
-  if (editionsRequest) return editionsRequest
-  if (!force && state.editionsState === 'ready') return
+  if (editionsRequest) return editionsStale ? editionsRequest.then(() => loadEditions()) : editionsRequest
+  if (!force && !editionsStale && state.editionsState === 'ready') return
+  editionsStale = false
   state.editionsState = 'loading'
   state.editionsError = ''
   editionsRequest = (async () => {
@@ -77,6 +79,18 @@ async function loadItems(id, force = false) {
   return promise
 }
 
+function courseProgress(course) {
+  if (!isDemo) return course.progress
+  const current = (state.itemLists[course.id] ?? demoItems[course.id] ?? []).filter(item => !item.is_outdated)
+  if (!current.length) return null
+  const completed = current.filter(item => item.status === 'completed').length
+  const inProgress = current.filter(item => item.status === 'in_progress').length
+  return {
+    percentage: (completed + inProgress * 0.5) / current.length * 100,
+    status: completed === current.length ? 'completed' : completed || inProgress ? 'in_progress' : 'not_started',
+  }
+}
+
 function saveDemoStatuses(id, statuses) {
   if (!isDemo) return
   state.itemLists[id] = (state.itemLists[id] || []).map((item) => ({ ...item, status: statuses[item.id] || item.status }))
@@ -87,6 +101,7 @@ async function saveItemStatus(editionId, itemId, status) {
   const savedStatus = await updateItemStatus(itemId, status)
   // 收到后端成功响应后才更新共享数据，公开学习页会读到相同状态。
   state.itemLists[editionId] = (state.itemLists[editionId] || []).map(item => item.id === itemId ? { ...item, status: savedStatus } : item)
+  editionsStale = true
   return savedStatus
 }
 
@@ -112,7 +127,7 @@ function importDemoDraft(raw) {
 
 export function useBlog() {
   return {
-    state, isDemo, loadProjects, loadEditions, loadItems, saveDemoStatuses, saveItemStatus, saveDemoSelection, importDemoDraft,
+    state, isDemo, loadProjects, loadEditions, loadItems, courseProgress, saveDemoStatuses, saveItemStatus, saveDemoSelection, importDemoDraft,
     selectedRepositories: computed(() => state.repositories.filter((repo) => repo.selected)),
   }
 }

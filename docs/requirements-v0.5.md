@@ -218,9 +218,9 @@
 
 #### 需求描述（Description）
 
-首页总览展示课程名称、总体百分比和课程状态，统计课程回放/章节、Lab、HW 和 Project。学习项状态分值已确认：未开始=0、进行中=0.5、已完成=1；类别权重与章节分组仍待确认。后续未知课程必须能通过新增数据维护，不需要修改页面代码；课程版本模型见 Q4 的待审建议。
+首页总览展示课程名称、总体百分比和课程状态，统计课程回放/章节、Lab、HW 和 Project。学习项状态分值已确认：未开始=0、进行中=0.5、已完成=1。首版按当前学习项等权，分组和已过时项不计分。后续未知课程必须能通过新增数据维护，不需要修改页面代码；课程版本模型见 Q4 的待审建议。
 
-> Overviews show course name, percentage, and status across lectures/chapters, labs, HW, and projects. Scores are confirmed: not started=0, in progress=0.5, completed=1. Category weights/grouping remain open. Add future courses through data maintenance without page-code changes; see Q4 for the proposed edition model.
+> Overviews show course name, percentage, and status across lectures/chapters, labs, HW, and projects. Scores are confirmed: not started=0, in progress=0.5, completed=1. The first version weights current items equally and excludes groups and outdated items. Add future courses through data maintenance without page-code changes; see Q4 for the proposed edition model.
 
 课程详情仍为占位页，只展示名称、待补充提示和返回入口；章节状态列表放在首页展开区或其他位置，留待 UI 讨论，不据此自动扩展为完整课程详情。
 
@@ -236,9 +236,9 @@
 
 > - **AC-2.1** Show overall percentage/course status and distinguish lecture/chapter, lab, HW, and project items by name/state. Prototype editing for these states. Public list placement awaits UI confirmation.
 
-- **AC-2.2** 学习项状态为未开始/进行中/已完成，分值分别为 0/0.5/1；百分比为 0–100%。类别权重、缺失类别、空清单、舍入和课程总体状态规则待确认；30/30/40 未批准。
+- **AC-2.2** 学习项状态为未开始/进行中/已完成，分值分别为 0/0.5/1；百分比为 0–100%。首版无当前项时显示暂无，全部未开始为未开始，全部完成为已完成，其余为进行中。详细约定见 [课程列表接口](design.md#get-apicourse-editions)。
 
-> - **AC-2.2** Item states not started/in progress/completed score 0/0.5/1. Percentages range from 0–100%. Category weights, absent categories, empty plans, rounding, and overall course states remain open; 30/30/40 is unapproved.
+> - **AC-2.2** Item states not started/in progress/completed score 0/0.5/1. Percentages range from 0–100%. The first version shows no progress for an empty current plan, not started when all current items are unstarted, completed when all are complete, and in progress otherwise. See the course list API for the contract.
 
 - **AC-2.3** 点击课程可以导航到对应详情页，并支持键盘操作。
 
@@ -620,7 +620,7 @@ Project 页面水面时间轴下方展示配置账号的贡献日历（按 2026-
 
 > [Confirmed] Overall percentage/course status and chapter statuses across lectures, labs, HW, and projects, with scores 0/0.5/1. Future courses and different editions are new concerns. Edition grouping, category weights, and public placement remain proposals.
 
-#### 进度算法建议（未批准）（Progress Proposal, Unapproved）
+#### 早期分类加权方案（未采用）（Earlier Category Weighting Proposal）
 
 建议把课程学习、Lab、HW 和 Project 作为四类学习项：各项先按状态取得分值，再在类别内取平均，最后按类别权重合成总进度。章节若只是容器，不另与子项重复计分。Lab/HW/Project 可关联章节或独立列出，不要求强行一一配对。
 

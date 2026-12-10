@@ -214,9 +214,11 @@ test('Learning cards, expanded checklist and details match the sidebar theme tra
     ['.checklist', 'border-top-color'],
     ['.item-list li', 'border-bottom-color'],
     ['.item-list .is-current-item', 'background-color'],
-    ['.status-badge.completed', 'color'],
-    ['.status-badge.in_progress', 'color'],
-    ['.status-badge.not_started', 'color'],
+    ['.checklist .status-badge.completed', 'color'],
+    ['.checklist .status-badge.in_progress', 'color'],
+    ['.checklist .status-badge.not_started', 'color'],
+    ['.course-progress strong', 'color'],
+    ['.course-progress .status-badge', 'color'],
   ])
 
   await card.getByRole('link', { name: 'CS168' }).click()
