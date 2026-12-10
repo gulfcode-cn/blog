@@ -35,6 +35,18 @@
 
 公安备案链接和图标的展示按平台说明处理。前端使用 [平台提供的备案图标](https://beian.mps.gov.cn/img/logo01.dd7ff50e.png)，由本站构建一同提供。[阿里云公安联网备案说明](https://help.aliyun.com/zh/icp-filing/basic-icp-service/the-public-security-network-for-record-and-cancellation)
 
+### 从 WSL 构建、打包并上传
+
+在仓库根目录运行以下命令，把 `0.3.1` 换成这次的发布版本。脚本从当前 Git 提交取得前后端构建标识。若前后端目录有未提交的源码变更，先检查 `git status --short -- backend frontend`。旧用法里的两个 Git 哈希仍可传入，用来核对是否与当前提交相符。
+
+```bash
+bash deploy/release.sh 0.3.1
+```
+
+脚本用已安装的前端依赖构建 API 模式的 `dist/`，生成 `release-id.txt`，并编译 Linux amd64 Go 二进制。包内路径为 `frontend/<提交短哈希>-api/dist/` 和 `backend/<提交短哈希>/gulfcode`。压缩包和 `.sha256` 清单保留在本次的 WSL 暂存目录。
+
+看到 `Upload verified` 表示 SSH 别名 `server` 上的本次 `~/Downloads/gulfcode-release.…/` 已收到这两个文件，并通过 `sha256sum -c`。需要手动核对时，从脚本输出的目录进入 ECS 暂存目录，再执行 `sha256sum -c gulfcode-0.3.1-linux-amd64.tar.gz.sha256`。重新运行会创建新的暂存目录。安装到 `builds/`、组装发布目录以及切换 `current` 继续按发布演练人工执行。
+
 ### 重设博客管理员密码
 
 Go 启动时从 `/var/lib/gulfcode/data/admin-password.json` 读取 Argon2id 摘要。忘记密码时，用当前发布的 `init-password` 生成新摘要。这个命令依赖当前目录并拒绝覆盖已有文件，所以在同一数据目录下新建一个受限的临时目录，先生成成功再替换正式凭据。[后端命令说明](../backend/README.md#开发阶段密码初始化)
