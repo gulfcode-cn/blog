@@ -4,6 +4,8 @@ const projectUrl = `http://127.0.0.1:${process.env.PLAYWRIGHT_API_PORT || '5174'
 const snapshotPath = '/api/github/contributions'
 const reposPath = '/api/github/repositories/gulfcode-cn'
 test.beforeEach(async ({ page }) => {
+  // Keep the displayed period fixed while allowing Vue's event timestamps to advance.
+  await page.clock.install({ time: new Date('2026-11-24T10:00:00Z') })
   await page.route(`**${reposPath}`, route => route.fulfill({ json: [{
     id: 1, name: 'timeline', html_url: 'https://github.com/gulfcode-cn/timeline',
     created_at: '2026-01-01T00:00:00Z', description: null, language: null,
@@ -16,7 +18,9 @@ test('sample year exposes date and counts to hover, keyboard and touch; grid sta
   const graph = page.locator('.wk-contributions'), days = graph.locator('.wk-contribution-day')
   await expect(graph).toHaveAttribute('data-source', 'sample')
   await expect(graph).toContainText('视觉样例 · 非账户数据')
-  expect(await days.count()).toBeGreaterThanOrEqual(365)
+  await expect(days).toHaveCount(328)
+  await expect(days.first()).toHaveAttribute('data-date', '2026-01-01')
+  await expect(days.last()).toHaveAttribute('data-date', '2026-11-24')
   const day = days.nth(100)
   await day.hover()
   await expect(graph.locator('#contribution-detail')).toHaveText(await day.getAttribute('aria-label'))
@@ -55,10 +59,21 @@ test('narrow graph scrolls locally, follows keyboard selection and has no page o
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/project')
   const graph = page.locator('.wk-contributions'), days = graph.locator('.wk-contribution-day')
+  const scroll = graph.locator('.wk-contribution-scroll')
   await days.first().focus(); await page.keyboard.press('End')
   await expect(days.last()).toBeFocused()
-  expect(await graph.locator('.wk-contribution-scroll').evaluate(el => el.scrollLeft)).toBeGreaterThan(0)
+  expect(await scroll.evaluate(el => el.scrollLeft)).toBeGreaterThan(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+
+  const previousYear = graph.getByRole('button', { name: '2025', exact: true })
+  await previousYear.focus()
+  await page.keyboard.press('Enter')
+  await expect(previousYear).toBeFocused()
+  await expect(previousYear).toHaveAttribute('aria-pressed', 'true')
+  await expect(days.first()).toHaveAttribute('data-date', '2025-01-01')
+  await expect.poll(() => scroll.evaluate(el => el.scrollLeft)).toBe(0)
+  await page.keyboard.press('Tab')
+  await expect(graph.locator('.wk-contribution-day[tabindex="0"]')).toBeFocused()
   await page.keyboard.press('Home'); await expect(days.first()).toBeFocused()
   await page.locator('.wk-theme').click()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
@@ -77,24 +92,29 @@ test('an unsigned visitor reads only the local snapshot and can visit GitHub bef
   expect(requests.sort()).toEqual([snapshotPath, reposPath].sort().map(path => ['GET', new URL(path, projectUrl).href]))
 })
 
-test('a saved snapshot shows local totals, last sync and unknown days through the same interactive grid', async ({ page }) => {
-  // Pin the displayed year while allowing Vue's event timestamps to advance.
-  await page.clock.install({ time: new Date('2026-11-24T10:00:00Z') })
+test('a saved snapshot switches years with separate totals, coverage and one API read', async ({ page }) => {
   let reads = 0
   await page.route(`**${snapshotPath}`, route => {
     reads++
     return route.fulfill({ json: {
-      calendar: { coveredFrom: '2025-10-17', coveredThrough: '2026-11-23', syncedAt: '2026-11-24T01:30:00+08:00' },
+      calendar: { coveredFrom: '2024-02-28', coveredThrough: '2026-11-23', syncedAt: '2026-11-24T01:30:00+08:00' },
       days: [
         { date: '2026-11-22', contributionCount: 7, contributionLevel: 'FOURTH_QUARTILE' },
         { date: '2025-11-24', contributionCount: 20, contributionLevel: 'SECOND_QUARTILE' },
+        { date: '2024-02-29', contributionCount: 11, contributionLevel: 'THIRD_QUARTILE' },
       ],
     } })
   })
   await page.goto(projectUrl)
   const graph = page.locator('.wk-contributions')
+  const years = graph.getByRole('group', { name: '年份', exact: true })
+  const year = label => years.getByRole('button', { name: label, exact: true })
+  await expect(years.getByRole('button')).toHaveText(['2026', '2025', '2024'])
+  await expect(year('2026')).toHaveAttribute('aria-pressed', 'true')
   await expect(graph.locator('time')).toHaveText('2026-11-23 17:30 UTC')
-  await expect(graph.locator('.wk-contribution-summary')).toContainText('2025-11-25 — 2026-11-24 · 已同步日期合计 7')
+  await expect(graph.locator('.wk-contribution-summary')).toContainText('2026-01-01 — 2026-11-24 · 已同步日期合计 7')
+  await expect(graph.locator('[data-date="2025-11-24"]')).toHaveCount(0)
+  await expect(graph.locator('[data-date="2026-11-25"]')).toHaveCount(0)
   const day = graph.locator('[data-date="2026-11-22"]')
   await expect(day).toHaveAttribute('data-level', '4')
   await day.hover()
@@ -105,6 +125,24 @@ test('a saved snapshot shows local totals, last sync and unknown days through th
   await page.keyboard.press('End')
   await expect(graph.locator('[data-date="2026-11-24"]')).toBeFocused()
   await expect(page.getByRole('tooltip')).toContainText('尚未同步')
+
+  await year('2025').click()
+  await expect(year('2025')).toHaveAttribute('aria-pressed', 'true')
+  await expect(year('2026')).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.getByRole('tooltip')).toHaveCount(0)
+  await expect(graph.locator('#contribution-detail')).not.toContainText('2026-11-24')
+  await expect(graph.locator('.wk-contribution-summary')).toContainText('2025-01-01 — 2025-12-31 · 贡献总计 20')
+  const oldDay = graph.locator('[data-date="2025-11-24"]')
+  await oldDay.hover()
+  await expect(page.getByRole('tooltip')).toContainText('20 次贡献')
+
+  await year('2024').click()
+  await expect(graph.locator('.wk-contribution-day')).toHaveCount(366)
+  await expect(graph.locator('[data-date="2024-01-01"]')).toHaveAttribute('data-level', 'unknown')
+  await expect(graph.locator('[data-date="2024-02-29"]')).toHaveAttribute('data-level', '3')
+  await expect(graph.locator('.wk-contribution-summary')).toContainText('2024-01-01 — 2024-12-31 · 已同步日期合计 11')
+
+  await year('2026').click()
   await page.locator('.wk-theme').click()
   await page.locator('.wk-language').click()
   await expect(graph.locator('.wk-contribution-summary')).toContainText('Total for synced days 7')
@@ -112,7 +150,6 @@ test('a saved snapshot shows local totals, last sync and unknown days through th
 })
 
 test('failed and malformed reads can retry, and a synced all-zero year has a grid and a total', async ({ page }) => {
-  await page.clock.install({ time: new Date('2026-11-24T10:00:00Z') })
   const calendar = { coveredFrom: '2025-11-25', coveredThrough: '2026-11-24', syncedAt: '2026-11-24T00:00:00Z' }
   const responses = [
     { status: 500, json: { error: 'internal_error' } },
@@ -129,7 +166,10 @@ test('failed and malformed reads can retry, and a synced all-zero year has a gri
   await expect(graph.locator('.wk-contribution-day')).toHaveCount(0)
   await graph.getByRole('button', { name: '重试' }).click()
   await expect(graph.locator('.wk-contribution-summary')).toContainText('贡献总计 0')
-  await expect(graph.locator('.wk-contribution-day[data-level="0"]')).toHaveCount(365)
+  await expect(graph.locator('.wk-contribution-day[data-level="0"]')).toHaveCount(328)
+  await graph.getByRole('button', { name: '2025', exact: true }).click()
+  await expect(graph.locator('.wk-contribution-summary')).toContainText('已同步日期合计 0')
+  await expect(graph.locator('.wk-contribution-day[data-level="0"]')).toHaveCount(37)
 })
 
 test('hover tooltip follows the pointer, stays within the viewport and disappears on leave', async ({ page }) => {
@@ -166,19 +206,21 @@ test('hover tooltip follows the pointer, stays within the viewport and disappear
 })
 
 test.describe('touch contribution details', () => {
-  test.use({ hasTouch: true, viewport: { width: 320, height: 740 } })
-  test('tap shows an anchored tooltip without overflowing a narrow screen', async ({ page }) => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+  test('tap switches years and shows an anchored tooltip without overflowing a narrow screen', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.goto('/project')
+    await page.getByRole('button', { name: '2025', exact: true }).tap()
     const day = page.locator('.wk-contribution-day').last()
+    await expect(day).toHaveAttribute('data-date', '2025-12-31')
     await day.tap()
     const tip = page.getByRole('tooltip')
     await expect(tip).toBeVisible()
     await expect(tip).toContainText(await day.getAttribute('data-date'))
     const box = await tip.boundingBox()
     expect(box.x).toBeGreaterThanOrEqual(8)
-    expect(box.x + box.width).toBeLessThanOrEqual(312)
-    expect(box.y + box.height).toBeLessThanOrEqual(732)
+    expect(box.x + box.width).toBeLessThanOrEqual(382)
+    expect(box.y + box.height).toBeLessThanOrEqual(836)
     await page.locator('.wk-theme').tap()
     await expect(tip).toHaveCount(0)
   })

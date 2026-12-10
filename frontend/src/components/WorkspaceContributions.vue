@@ -3,23 +3,29 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import { site } from '../config/site.js'
 import { isDemo } from '../composables/useBlog.js'
 import { useLanguage } from '../composables/useLanguage.js'
-import { contributionYear, demoContributions, getContributionSnapshot } from '../lib/contributions.js'
+import { contributionYear, contributionYears, demoContributions, getContributionSnapshot, projectContributionSnapshot } from '../lib/contributions.js'
 import AppIcon from './AppIcon.vue'
 import '../styles/workspace-contributions.css'
 const { locale, t } = useLanguage()
 const ui = (zh, en) => locale.value === 'zh' ? zh : en
-const range = contributionYear(new Date().toISOString().slice(0, 10))
-const days = shallowRef(isDemo ? demoContributions(range.dates) : [])
-const calendar = ref(null)
+const today = new Date().toISOString().slice(0, 10)
+const thisYear = Number(today.slice(0, 4))
+const year = ref(thisYear)
+const snapshot = shallowRef(null)
+const calendar = computed(() => snapshot.value?.calendar ?? null)
+const years = computed(() => isDemo ? [thisYear, thisYear - 1] : contributionYears(calendar.value, today))
+const range = computed(() => contributionYear(year.value, today))
+const days = computed(() => {
+  if (isDemo) return demoContributions(range.value.dates)
+  return snapshot.value ? projectContributionSnapshot(snapshot.value, range.value.dates) : []
+})
 const source = ref(isDemo ? 'sample' : 'loading')
 const errorCode = ref('')
 async function loadSnapshot() {
   source.value = 'loading'
   try {
-    const snapshot = await getContributionSnapshot(site.githubUsername, range.dates)
-    calendar.value = snapshot.calendar
-    days.value = snapshot.days
-    source.value = snapshot.calendar ? 'snapshot' : 'empty'
+    snapshot.value = await getContributionSnapshot(site.githubUsername)
+    source.value = calendar.value ? 'snapshot' : 'empty'
   } catch (error) {
     errorCode.value = error.code || 'network_error'
     source.value = 'error'
@@ -30,13 +36,17 @@ const coveredDays = computed(() => days.value.filter(day => day.count !== null))
 const total = computed(() => coveredDays.value.reduce((sum, day) => sum + day.count, 0))
 const partial = computed(() => coveredDays.value.length < days.value.length)
 const syncedAt = computed(() => calendar.value && new Date(calendar.value.syncedAt).toISOString().slice(0, 16).replace('T', ' ') + ' UTC')
-const columns = Math.ceil((range.offset + range.dates.length) / 7)
-const active = ref(range.dates.length - 1), selected = ref(null), surface = ref(null), glint = ref(null)
-const months = computed(() => range.dates.flatMap((date, index) => {
-  if (date.slice(-2) !== '01') return []
-  const column = Math.floor((range.offset + index) / 7) + 1
-  return [{ column, label: new Intl.DateTimeFormat(locale.value === 'zh' ? 'zh-CN' : 'en', { month: 'short', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`)) }]
-}))
+const columns = computed(() => Math.ceil((range.value.offset + range.value.dates.length) / 7))
+const active = ref(range.value.dates.length - 1), selected = ref(null), surface = ref(null), glint = ref(null)
+const chartScroll = ref(null)
+const months = computed(() => {
+  const format = new Intl.DateTimeFormat(locale.value === 'zh' ? 'zh-CN' : 'en', { month: 'short', timeZone: 'UTC' })
+  return range.value.dates.flatMap((date, index) => {
+    if (date.slice(-2) !== '01') return []
+    const column = Math.floor((range.value.offset + index) / 7) + 1
+    return [{ column, label: format.format(new Date(`${date}T00:00:00Z`)) }]
+  })
+})
 function dayCount(day) {
   if (day.count === null) return ui('尚未同步', 'Not synced')
   const unit = ui('次贡献', day.count === 1 ? 'contribution' : 'contributions')
@@ -47,6 +57,15 @@ const inspected = computed(() => days.value[selected.value])
 function inspect(index) { selected.value = index; active.value = index }
 const tooltip = ref(null), tip = ref(null), tipPosition = ref({ x: 0, y: 0 }), tipReady = ref(false)
 function hideTip() { tip.value = null; tipReady.value = false }
+async function selectYear(value) {
+  if (value === year.value) return
+  hideTip()
+  selected.value = null
+  year.value = value
+  active.value = range.value.dates.length - 1
+  await nextTick()
+  if (chartScroll.value) chartScroll.value.scrollLeft = 0
+}
 async function positionTip() {
   await nextTick()
   if (!tip.value || !tooltip.value) return
@@ -118,31 +137,36 @@ defineExpose({ ripple })
         {{ ui('上次同步', 'Last synced') }} <time :datetime="calendar.syncedAt">{{ syncedAt }}</time>
       </span>
     </header>
-    <template v-if="days.length">
-      <div class="wk-contribution-chart">
-        <div class="wk-weekdays" aria-hidden="true"><span>{{ ui('一', 'Mon') }}</span><span>{{ ui('三', 'Wed') }}</span><span>{{ ui('五', 'Fri') }}</span></div>
-        <div class="wk-contribution-scroll" :aria-label="ui('最近一年贡献，可横向滚动', 'Last year, horizontally scrollable')">
-          <div class="wk-contribution-months" :style="{ '--weeks': columns }" aria-hidden="true"><span v-for="month in months" :key="month.column" :style="{ gridColumn: `${month.column} / span 3` }">{{ month.label }}</span></div>
-          <div class="wk-contribution-grid" :style="{ '--weeks': columns }" role="group" :aria-label="ui('逐日贡献，方向键或 hjkl 移动，Home / End 到首尾', 'Daily contributions. Arrows or hjkl to move, Home / End for first / last day')">
-            <span v-for="n in range.offset" :key="`pad-${n}`" aria-hidden="true"></span>
-            <button v-for="(day, index) in days" :key="day.date" class="wk-contribution-day" :data-date="day.date" :data-level="day.level" :tabindex="active === index ? 0 : -1" :aria-label="description(day)" :aria-describedby="tip?.index === index ? 'contribution-tooltip' : inspected?.date === day.date ? 'contribution-detail' : undefined" @pointerenter="showTip(index, $event)" @pointermove="showTip(index, $event)" @pointerleave="leaveTip" @focus="showTip(index, $event)" @blur="hideTip" @click="showTip(index, $event)" @keydown="keys(index, $event)"></button>
+    <div v-if="days.length" class="wk-contribution-body">
+      <div class="wk-contribution-years" role="group" :aria-label="ui('年份', 'Year')">
+        <button v-for="option in years" :key="option" type="button" :aria-pressed="year === option" @click="selectYear(option)">{{ option }}</button>
+      </div>
+      <div class="wk-contribution-main">
+        <div class="wk-contribution-chart">
+          <div class="wk-weekdays" aria-hidden="true"><span>{{ ui('一', 'Mon') }}</span><span>{{ ui('三', 'Wed') }}</span><span>{{ ui('五', 'Fri') }}</span></div>
+          <div ref="chartScroll" class="wk-contribution-scroll">
+            <div class="wk-contribution-months" :style="{ '--weeks': columns }" aria-hidden="true"><span v-for="month in months" :key="month.column" :style="{ gridColumn: month.column }">{{ month.label }}</span></div>
+            <div class="wk-contribution-grid" :style="{ '--weeks': columns }" role="group" :aria-label="ui(`${year} 年逐日贡献，方向键或 hjkl 移动，Home / End 到首尾`, `${year} daily contributions. Arrows or hjkl to move, Home / End for first / last day`)">
+              <span v-for="n in range.offset" :key="`pad-${n}`" aria-hidden="true"></span>
+              <button v-for="(day, index) in days" :key="day.date" class="wk-contribution-day" :data-date="day.date" :data-level="day.level" :tabindex="active === index ? 0 : -1" :aria-label="description(day)" :aria-describedby="tip?.index === index ? 'contribution-tooltip' : inspected?.date === day.date ? 'contribution-detail' : undefined" @pointerenter="showTip(index, $event)" @pointermove="showTip(index, $event)" @pointerleave="leaveTip" @focus="showTip(index, $event)" @blur="hideTip" @click="showTip(index, $event)" @keydown="keys(index, $event)"></button>
+            </div>
           </div>
         </div>
+        <div class="wk-contribution-info">
+          <p id="contribution-detail" aria-live="polite" aria-atomic="true">{{ inspected ? description(inspected) : ui('悬停、点击或键盘选中查看日期', 'Hover, tap or focus a day to inspect') }}</p>
+          <span class="wk-contribution-legend" aria-hidden="true">
+            <span v-if="partial" class="wk-contribution-unknown-key"><i data-level="unknown"></i>{{ ui('未同步', 'Not synced') }}</span>
+            {{ ui('少', 'Less') }}<i v-for="level in 5" :key="level" :data-level="level - 1"></i>{{ ui('多', 'More') }}
+          </span>
+        </div>
+        <p class="wk-contribution-summary" aria-live="polite" aria-atomic="true">
+          {{ range.start }} — {{ range.end }} ·
+          <template v-if="isDemo">{{ ui('样例总计', 'Sample total') }} {{ total }}</template>
+          <template v-else-if="!coveredDays.length">{{ ui('此范围尚无已同步日期', 'No synced dates in this period') }}</template>
+          <template v-else>{{ partial ? ui('已同步日期合计', 'Total for synced days') : ui('贡献总计', 'Total contributions') }} {{ total }}</template>
+        </p>
       </div>
-      <div class="wk-contribution-info">
-        <p id="contribution-detail" aria-live="polite" aria-atomic="true">{{ inspected ? description(inspected) : ui('悬停、点击或键盘选中查看日期', 'Hover, tap or focus a day to inspect') }}</p>
-        <span class="wk-contribution-legend" aria-hidden="true">
-          <span v-if="partial" class="wk-contribution-unknown-key"><i data-level="unknown"></i>{{ ui('未同步', 'Not synced') }}</span>
-          {{ ui('少', 'Less') }}<i v-for="level in 5" :key="level" :data-level="level - 1"></i>{{ ui('多', 'More') }}
-        </span>
-      </div>
-      <p class="wk-contribution-summary">
-        {{ range.start }} — {{ range.end }} ·
-        <template v-if="isDemo">{{ ui('样例总计', 'Sample total') }} {{ total }}</template>
-        <template v-else-if="!coveredDays.length">{{ ui('此范围尚无已同步日期', 'No synced dates in this period') }}</template>
-        <template v-else>{{ partial ? ui('已同步日期合计', 'Total for synced days') : ui('贡献总计', 'Total contributions') }} {{ total }}</template>
-      </p>
-    </template>
+    </div>
     <div v-else-if="source === 'loading'" class="wk-contribution-empty" role="status">{{ t('loading') }}</div>
     <div v-else class="wk-contribution-empty">
       <template v-if="source === 'error'">

@@ -34,8 +34,8 @@ npm run preview
 - `/learning`：课程版本与学习清单；`?course=id` 在新外壳内显示课程详情占位。沿用已有 mock/API 数据边界。侧栏按课程 → 类别文件夹 → 具体学习项展开，点击学习项会定位并高亮对应行；清单按 Lectures / Labs / Homework / Projects 纵列排列，无实验或作业时省略对应列；窄屏在清单内部横向滚动。
 - `/blog` 与 `/friend` 共用访客框架，目前各有一个本地空状态。手记封面旁的「浏览项目」打开 Project，双岛旁的「打开 Mail」会在 Friend 原地打开联系窗口。
 - About、Mail、README、终端均可拖动、关闭及最小化到底栏。标题栏支持 Alt + 方向键移动；README 恢复阅读位置，终端最小化保留输入。窗口状态仅在本次页面会话中保留。
-- Project 水面下方新增最近一年贡献图，独立于时间轴拖动/缩放，节点点击带来短暂水下光圈；格子位置固定。hover / 点击 / 键盘可查询日期和次数，方向键或 hjkl 移动，Home / End 到首尾，小屏局部横向滚动。
-- 贡献图在 mock 模式显示明确标注的样例。API 模式读取 Go 保存的贡献快照，显示截至 UTC 今天的最近 12 个月、贡献总数和上次同步时间。斜纹格表示尚未同步的日期。
+- Project 贡献图位于水面下方，独立于时间轴拖动和缩放。点节点会触发短暂水下光圈。悬停、点击和键盘聚焦可查看日期与次数，方向键或 hjkl 移动，Home / End 到首尾。小屏可局部横向滚动。
+- 贡献图默认从今年 1 月 1 日显示到 UTC 今天。桌面从右侧切换年份，手机从图表上方切换。往年显示完整日历年。mock 模式标注样例，API 模式用同一份 Go 快照切换年份。
 - 首页四个主入口为 Project / Blog / Learning / Friend，下方 Mail / About me 打开窗口。首页头像打开 About，内页头像回首页；轨道支持连续加减速、暂停与点击坠入。About 固定资料头，仅详细介绍滚动，隐藏词揭开后会话内保持显示。
 - Mail 和 About 显示 `hi@gulfcodecn.com`。Mail 支持复制地址，两个窗口均可通过 `mailto:` 调起邮件应用。站主已配置该地址的邮件转发。Bilibili 地址在 `src/config/site.js` 配置为 `https://space.bilibili.com/418181563`。
 - Normal/Command 叠卡切换，装饰终端支持 `cd`、`exit`、Tab 补全，成功导航后退出 Command。`hjkl` 空间选中、Enter 激活，输入时保留正常打字；Esc 返回上一页，无站内历史时回首页，首页无历史不跳走。终端无圆角输入框，使用跟随编辑位置的闪烁块状光标；Tab 直接填入完整候选，多匹配时连续 Tab 轮换，Shift+Tab 离开输入。
@@ -85,7 +85,7 @@ GET /api/github/repositories/gulfcode-cn
 打开 `/project`，在浏览器 Network → Fetch/XHR 中输入 `contributions` 并刷新。访客可以看到同源 GET 请求，开发时通常经过 5173 的 Vite 转发到 8080 的 Go。打开 **Response** 查看以下字段。
 
 - 首次同步前，Go 返回 `{"calendar":null,"days":[]}`。页面显示空状态和 GitHub 主页链接。
-- 成功同步后，`calendar.coveredFrom` 与 `coveredThrough` 是已覆盖的首尾日期，`syncedAt` 是同步时间。数据库只存有贡献的日期，覆盖范围内缺少某天即为 0。范围外缺失的日期显示为“尚未同步”。合计只计算最近一年内已同步的日期。
+- 成功同步后，`calendar.coveredFrom` 与 `coveredThrough` 是已覆盖的首尾日期，决定有哪些往年可选。`syncedAt` 是同步时间。数据库只存有贡献的日期，覆盖范围内缺少某天即为 0。范围外日期以斜纹标记为“尚未同步”。摘要合计仅包含所选年份内已同步的日期。
 - 请求失败或 JSON 格式异常时，日历区提供重试。项目时间轴仍可操作。浏览器只读本地接口，后台同步由 Go 调度。
 
 若已有开发库尚缺 `contribution_calendar` 和 `day`，接口会返回 500。备份后从 `backend/` 对该库执行一次 `sqlite3 -bail data/blog.db < migrations/005_add_contribution_calendar_day.sql`；使用最新 `schema.sql` 创建的新库已含这两张表。Go 服务读取已有快照无需令牌，后台拉取新的贡献日历才需要服务端环境变量 `BLOG_GITHUB_TOKEN`。

@@ -10,25 +10,37 @@ function isCalendarDate(value) {
   return Number.isFinite(day.valueOf()) && iso(day) === value
 }
 
-export function contributionYear(endDate) {
-  if (!isCalendarDate(endDate)) throw new Error('Invalid calendar date')
-  const end = new Date(`${endDate}T00:00:00Z`)
-  const previous = new Date(end)
-  previous.setUTCFullYear(end.getUTCFullYear() - 1)
-  // Feb 29 rolls to March 1 in a non-leap year; clamp to Feb 28 first.
-  if (previous.getUTCMonth() !== end.getUTCMonth()) previous.setUTCDate(0)
-  const start = new Date(previous.valueOf() + DAY)
+const yearOf = date => Number(date.slice(0, 4))
+
+export function contributionYear(year, today) {
+  if (!isCalendarDate(today)) throw new Error('Invalid calendar date')
+  const currentYear = yearOf(today)
+  if (!Number.isInteger(year) || year < 0 || year > currentYear) throw new Error('Invalid calendar year')
+  const yearLabel = String(year).padStart(4, '0')
+  const start = `${yearLabel}-01-01`
+  const end = year === currentYear ? today : `${yearLabel}-12-31`
+  const startDate = new Date(`${start}T00:00:00Z`)
+  const endTime = Date.parse(`${end}T00:00:00Z`)
   const dates = []
-  for (let time = start.valueOf(); time <= end.valueOf(); time += DAY) dates.push(iso(new Date(time)))
-  return { start: iso(start), end: endDate, offset: start.getUTCDay(), dates }
+  for (let time = startDate.valueOf(); time <= endTime; time += DAY) dates.push(iso(new Date(time)))
+  return { start, end, offset: startDate.getUTCDay(), dates }
 }
 
-// SQLite stores positive days sparsely. Only dates inside both inclusive
-// coverage bounds can acquire a zero when their row is absent.
-export function projectContributionSnapshot(snapshot, visibleDates) {
+export function contributionYears(calendar, today) {
+  const currentYear = yearOf(today)
+  const years = [currentYear]
+  if (!calendar) return years
+  const firstYear = yearOf(calendar.coveredFrom)
+  const lastYear = Math.min(currentYear - 1, yearOf(calendar.coveredThrough))
+  for (let year = lastYear; year >= firstYear; year--) years.push(year)
+  return years
+}
+
+export function validateContributionSnapshot(snapshot) {
   if (!Array.isArray(snapshot?.days)) throw new ApiError('invalid_response')
   const { calendar, days } = snapshot
-  if (calendar === null && days.length === 0) return { calendar: null, days: [] }
+  const byDate = new Map()
+  if (calendar === null && days.length === 0) return { calendar, byDate }
   if (!isCalendarDate(calendar?.coveredFrom) || !isCalendarDate(calendar.coveredThrough)
     || calendar.coveredFrom > calendar.coveredThrough || typeof calendar.syncedAt !== 'string'
     || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(calendar.syncedAt)
@@ -36,26 +48,29 @@ export function projectContributionSnapshot(snapshot, visibleDates) {
     throw new ApiError('invalid_response')
   }
 
-  const byDate = new Map()
   for (const day of days) {
     if (!isCalendarDate(day?.date) || day.date < calendar.coveredFrom || day.date > calendar.coveredThrough
       || byDate.has(day.date) || !Number.isSafeInteger(day.contributionCount) || day.contributionCount < 0
       || !levels.includes(day.contributionLevel)) throw new ApiError('invalid_response')
     byDate.set(day.date, { date: day.date, count: day.contributionCount, level: levels.indexOf(day.contributionLevel) })
   }
-  return {
-    calendar,
-    days: visibleDates.map(date => {
-      if (date < calendar.coveredFrom || date > calendar.coveredThrough) return { date, count: null, level: 'unknown' }
-      return byDate.get(date) ?? { date, count: 0, level: 0 }
-    }),
-  }
+  return { calendar, byDate }
 }
 
-export async function getContributionSnapshot(login, visibleDates) {
+// A missing row counts as zero only inside the coverage range.
+export function projectContributionSnapshot(snapshot, visibleDates) {
+  if (!snapshot?.calendar) return []
+  const { calendar, byDate } = snapshot
+  return visibleDates.map(date => {
+    if (date < calendar.coveredFrom || date > calendar.coveredThrough) return { date, count: null, level: 'unknown' }
+    return byDate.get(date) ?? { date, count: 0, level: 0 }
+  })
+}
+
+export async function getContributionSnapshot(login) {
   // The current Go endpoint serves this account only and has no login field.
-  if (login.toLowerCase() !== 'gulfcode-cn') return { calendar: null, days: [] }
-  return projectContributionSnapshot(await requestJson('/api/github/contributions'), visibleDates)
+  if (login.toLowerCase() !== 'gulfcode-cn') return { calendar: null, byDate: new Map() }
+  return validateContributionSnapshot(await requestJson('/api/github/contributions'))
 }
 
 export function demoContributions(dates) {
