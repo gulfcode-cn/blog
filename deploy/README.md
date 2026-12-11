@@ -45,7 +45,20 @@ bash deploy/release.sh 0.3.1
 
 脚本用已安装的前端依赖构建 API 模式的 `dist/`，生成 `release-id.txt`，并编译 Linux amd64 Go 二进制。包内路径为 `frontend/<提交短哈希>-api/dist/` 和 `backend/<提交短哈希>/gulfcode`。压缩包和 `.sha256` 清单保留在本次的 WSL 暂存目录。
 
-看到 `Upload verified` 表示 SSH 别名 `server` 上的本次 `~/Downloads/gulfcode-release.…/` 已收到这两个文件，并通过 `sha256sum -c`。需要手动核对时，从脚本输出的目录进入 ECS 暂存目录，再执行 `sha256sum -c gulfcode-0.3.1-linux-amd64.tar.gz.sha256`。重新运行会创建新的暂存目录。安装到 `builds/`、组装发布目录以及切换 `current` 继续按发布演练人工执行。
+看到 `Upload verified` 表示 SSH 别名 `server` 上的本次 `~/Downloads/gulfcode-release.…/` 已收到这两个文件，并通过 `sha256sum -c`。重新运行会创建新的暂存目录。
+
+首次在 ECS 启用服务端安装脚本（或脚本更新后），先从 WSL 上传并由 `root` 安装到 `/usr/local/sbin/`：
+
+```bash
+scp deploy/install-release.sh server:~/Downloads/
+ssh -t server 'sudo install -o root -g root -m 0755 ~/Downloads/install-release.sh /usr/local/sbin/gulfcode-install-release'
+```
+
+之后登录 ECS，传入 `release.sh` 上传的压缩包路径即可完成校验、解压落位、`releases/<版本>` 组装与自检、`current` 原子切换及 `gulfcode.service` 重启与回环接口探测（不含数据库迁移；涉及迁移的版本仍先备份并执行迁移）：
+
+```bash
+sudo gulfcode-install-release ~/Downloads/gulfcode-release.0.3.1.xxxxxx/gulfcode-0.3.1-linux-amd64.tar.gz
+```
 
 ### 重设博客管理员密码
 
