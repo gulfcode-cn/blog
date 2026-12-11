@@ -5,7 +5,7 @@ async function setup(page) {
   const fixture = {
     authenticated: true, fail: '', writes: [], reads: 0, gate: null,
     courses: [
-      { id: 1, course_name: 'CS168', edition_label: 'Spring 2025', source_url: 'https://example.com/cs168' },
+      { id: 1, course_name: 'CS168', edition_label: 'Spring 2025', source_url: 'https://example.com/cs168', progress: { percentage: 25, status: 'in_progress' } },
       { id: 2, course_name: 'Other', edition_label: '2026', source_url: 'https://example.com/other' },
     ],
     items: [{ id: 1, edition_id: 1, kind: 'lecture', title: 'Lecture one', status: 'not_started', position: 1 }, { id: 2, edition_id: 1, kind: 'project', title: 'Project one', status: 'in_progress', position: 2 }],
@@ -42,6 +42,7 @@ async function setup(page) {
       if (fixture.fail === 'server') return route.fulfill({ status: 500, json: { error: 'internal_error' } })
       if (fixture.fail === 'malformed') return route.fulfill({ json: { status: 'not_started' } })
       fixture.items[0].status = input.status
+      fixture.courses[0].progress.percentage = input.status === 'completed' ? 75 : 25
       return route.fulfill({ json: { status: input.status } })
     }
     throw new Error(`Unexpected test request ${path}`)
@@ -67,6 +68,7 @@ test('only Save writes; discard, public navigation and reload reflect confirmed 
   expect(fixture.writes).toEqual(['completed'])
   expect(fixture.items[1].status).toBe('in_progress')
   await page.locator('a[href="/learning"]').first().click()
+  await expect(page.locator('.course-progress strong')).toHaveText('75%')
   await page.getByRole('button', { name: '展开学习清单' }).first().click()
   await expect(page.locator('.item-list li').filter({ hasText: 'Lecture one' })).toContainText('已完成')
   expect(fixture.reads).toBe(1)

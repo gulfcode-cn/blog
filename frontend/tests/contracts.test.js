@@ -28,6 +28,11 @@ test('API accepts empty arrays, rejects null, duplicate IDs and items from anoth
   assert.throws(() => validateEditions(null), ApiError)
   const course = { id: 1, course_name: 'CS168', edition_label: 'Spring 2025', source_url: 'https://sp25.cs168.io/' }
   assert.throws(() => validateEditions([course, course]), ApiError)
+  assert.deepEqual(validateEditions([course]), [course])
+  assert.equal(validateEditions([{ ...course, progress: null }])[0].progress, null)
+  assert.equal(validateEditions([{ ...course, progress: { percentage: 0, status: 'not_started' } }])[0].progress.percentage, 0)
+  assert.throws(() => validateEditions([{ ...course, progress: { percentage: 100, status: 'in_progress' } }]), ApiError)
+  assert.throws(() => validateEditions([{ ...course, progress: { percentage: '60', status: 'completed' } }]), ApiError)
   assert.throws(() => validateItems([{ ...demoItems[1][0], edition_id: 2 }], 1), ApiError)
   assert.throws(() => validateItems([{ ...demoItems[1][0], status: 'unknown' }], 1), ApiError)
   assert.deepEqual(validateItems([demoItems[1][2], demoItems[1][0]], 1).map((item) => item.id), [3, 1])

@@ -464,12 +464,58 @@ func TestExistingEmptyCourseAndEmptyCourseList(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &courses); err != nil || len(courses) != 1 || courses[0].CourseName != "CS168" {
 		t.Fatalf("course regression: %s; err=%v", w.Body.String(), err)
 	}
+	if courses[0].Progress != nil || !strings.Contains(w.Body.String(), `"progress":null`) {
+		t.Fatalf("empty course must have null progress: %s", w.Body.String())
+	}
 	if _, err := app.db.Exec("DELETE FROM course_editions"); err != nil {
 		t.Fatal(err)
 	}
 	w = getResponse(t, app, "/api/course-editions", http.StatusOK)
 	if w.Body.String() != "[]" {
 		t.Fatalf("empty courses must be []: %s", w.Body.String())
+	}
+}
+
+func TestCourseOverviewUsesOnlyCurrentItems(t *testing.T) {
+	app := testApplication(t)
+	if _, err := app.db.Exec(`
+		INSERT INTO course_editions (id, course_name, edition_label, source_url)
+		VALUES (2, 'Outdated course', 'Spring', 'https://example.org/old'),
+		       (3, 'New course', 'Fall', 'https://example.org/new');
+		INSERT INTO learning_items (course_edition_id, kind, title, status, is_outdated)
+		VALUES (1, 'lab', 'Old lab', 'completed', 1),
+		       (2, 'project', 'Old project', 'completed', 1),
+		       (3, 'lab', 'New lab', 'not_started', 0);
+	`); err != nil {
+		t.Fatal(err)
+	}
+
+	read := func() []CourseEdition {
+		t.Helper()
+		w := getResponse(t, app, "/api/course-editions", http.StatusOK)
+		var courses []CourseEdition
+		if err := json.Unmarshal(w.Body.Bytes(), &courses); err != nil || len(courses) != 3 {
+			t.Fatalf("unexpected course list: %s; err=%v", w.Body.String(), err)
+		}
+		return courses
+	}
+	courses := read()
+	if got := courses[0].Progress; got == nil || *got != (CourseProgress{Percentage: 50, Status: "in_progress"}) {
+		t.Fatalf("mixed progress: %+v", got)
+	}
+	if got := courses[1].Progress; got != nil {
+		t.Fatalf("only outdated items: %+v", got)
+	}
+	if got := courses[2].Progress; got == nil || *got != (CourseProgress{Percentage: 0, Status: "not_started"}) {
+		t.Fatalf("zero progress: %+v", got)
+	}
+	for _, id := range []int{1, 2} {
+		if err := app.updateCourseItemStatus(id, "completed"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := read()[0].Progress; got == nil || *got != (CourseProgress{Percentage: 100, Status: "completed"}) {
+		t.Fatalf("progress after save: %+v", got)
 	}
 }
 

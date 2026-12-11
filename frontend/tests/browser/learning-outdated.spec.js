@@ -1,6 +1,42 @@
 import { test, expect } from '@playwright/test'
 
 const origin = `http://127.0.0.1:${process.env.PLAYWRIGHT_API_PORT || '5174'}`
+
+test('collapsed cards show edition progress without loading checklists', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.addInitScript(() => {
+    localStorage.setItem('gulfcode-language', 'en')
+    localStorage.setItem('gulfcode-theme', 'dark')
+  })
+  const courses = [
+    { course_name: 'Current course', progress: { percentage: 99.99, status: 'in_progress' } },
+    { course_name: 'New course', progress: { percentage: 0, status: 'not_started' } },
+    { course_name: 'Finished course', progress: { percentage: 100, status: 'completed' } },
+    { course_name: 'Empty course', progress: null },
+    { course_name: 'Older API course' },
+  ].map((course, i) => ({ ...course, id: i + 1, edition_label: '2026', source_url: `https://example.com/course/${i + 1}` }))
+  const itemRequests = []
+  await page.route('**/api/course-editions', route => route.fulfill({ json: courses }))
+  await page.route('**/api/course-editions/*/items', route => {
+    itemRequests.push(route.request().url())
+    return route.fulfill({ json: [] })
+  })
+  await page.goto(`${origin}/learning`)
+  const progress = name => page.locator('.course-card').filter({ has: page.getByRole('heading', { name, exact: true }) }).locator('.course-progress')
+  for (const [course, percentage, status] of [
+    ['Current course', '99.9%', 'In progress'],
+    ['New course', '0%', 'Not started'],
+    ['Finished course', '100%', 'Completed'],
+  ]) {
+    await expect(progress(course).locator('strong')).toHaveText(percentage)
+    await expect(progress(course).locator('.status-badge')).toHaveText(status)
+  }
+  await expect(progress('Empty course')).toContainText('No current items')
+  await expect(progress('Older API course')).toContainText('Unavailable')
+  expect(itemRequests).toEqual([])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
 async function fixture(page) {
   const items = [
     { id: 1, edition_id: 1, kind: 'lecture', title: 'Retained lecture', status: 'completed', position: 0, is_outdated: true },

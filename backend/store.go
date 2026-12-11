@@ -23,9 +23,18 @@ const (
 	CourseImportError     CourseImportResult = "error"
 )
 
-// readCourseEditions 按 ID 读取全部课程版本，无记录时返回非 nil 空切片。
+// readCourseEditions 按 ID 读取全部课程版本及进度，无记录时返回非 nil 空切片。
 func (app *application) readCourseEditions() ([]CourseEdition, error) {
-	rows, err := app.db.Query("SELECT id, course_name, edition_label, source_url FROM course_editions ORDER BY id")
+	rows, err := app.db.Query(`
+		SELECT edition.id, edition.course_name, edition.edition_label, edition.source_url,
+		       COUNT(item.id),
+		       COUNT(*) FILTER (WHERE item.status = 'in_progress'),
+		       COUNT(*) FILTER (WHERE item.status = 'completed')
+		FROM course_editions AS edition
+		LEFT JOIN learning_items AS item
+		  ON item.course_edition_id = edition.id AND item.is_outdated = 0
+		GROUP BY edition.id
+		ORDER BY edition.id`)
 	if err != nil {
 		return nil, err
 	}
@@ -33,8 +42,22 @@ func (app *application) readCourseEditions() ([]CourseEdition, error) {
 	courses := make([]CourseEdition, 0)
 	for rows.Next() {
 		var course CourseEdition
-		if err := rows.Scan(&course.ID, &course.CourseName, &course.EditionLabel, &course.SourceURL); err != nil {
+		var total, inProgress, completed int
+		if err := rows.Scan(&course.ID, &course.CourseName, &course.EditionLabel, &course.SourceURL, &total, &inProgress, &completed); err != nil {
 			return nil, err
+		}
+		if total > 0 {
+			status := "in_progress"
+			switch {
+			case completed == total:
+				status = "completed"
+			case completed == 0 && inProgress == 0:
+				status = "not_started"
+			}
+			course.Progress = &CourseProgress{
+				Percentage: (float64(completed) + 0.5*float64(inProgress)) / float64(total) * 100,
+				Status:     status,
+			}
 		}
 		courses = append(courses, course)
 	}

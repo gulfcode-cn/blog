@@ -4,10 +4,17 @@ import "time"
 
 // CourseEdition 是一个具体课程版本；JSON 标签保持现有前端接口约定。
 type CourseEdition struct {
-	ID           int    `json:"id"`
-	CourseName   string `json:"course_name"`
-	EditionLabel string `json:"edition_label"`
-	SourceURL    string `json:"source_url"`
+	ID           int             `json:"id"`
+	CourseName   string          `json:"course_name"`
+	EditionLabel string          `json:"edition_label"`
+	SourceURL    string          `json:"source_url"`
+	Progress     *CourseProgress `json:"progress"`
+}
+
+// CourseProgress 汇总当前学习项。没有当前学习项时，课程的 Progress 为 nil。
+type CourseProgress struct {
+	Percentage float64 `json:"percentage"`
+	Status     string  `json:"status"`
 }
 
 // CourseItem 是课程版本中的一个学习项。

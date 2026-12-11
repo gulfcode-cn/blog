@@ -120,7 +120,7 @@
   transition: var(--wk-colors);
 }
 .wk-learning-content :is(
-  .course-meta, .course-kinds, .course-progress, .course-summary h3 svg, .course-toolbar .text-link,
+  .course-meta, .course-kinds, .course-progress > :not(.status-badge), .course-summary h3 svg, .course-toolbar .text-link,
   .item-group h4 > span, .item-group .muted, .item-parent, .status-badge, .content-state p, .empty-icon
 ) {
   transition: color var(--wk-theme-timing);
@@ -142,6 +142,7 @@
 .course-kinds svg { color: var(--wk-accent); }
 .wk-learning-list .course-toolbar { padding: 18px 26px; border-top: 1px solid var(--wk-line); justify-content: flex-end; flex-wrap: wrap; transition: border-color var(--wk-theme-timing); }
 .wk-learning-list .course-progress { display: flex; align-items: center; flex-direction: row; gap: 12px; margin-right: auto; font-size: 12px; }
+.wk-learning-list .course-progress > :not(.status-badge) { color: var(--wk-muted); }
 .wk-learning-list .course-progress strong { font: 600 14px var(--wk-mono); }
 .wk-learning-list .checklist-toggle { border-radius: 6px; min-height: 40px; color: var(--wk-page); background-color: var(--wk-accent); }
 .wk-learning-list .text-link { color: var(--wk-ink); }
