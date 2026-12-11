@@ -36,6 +36,8 @@
 
 **访客插画 v2.3 已接入。** 首页等深线支持探测、落针和撤针，CS168 地球支持投影旋转和快甩惯性，Blog 手记支持翻封面，Friend 支持双岛回声。交互状态留在 Vue。预览使用 `VITE_DATA_SOURCE=mock npm run dev -- --port 5193`。操作和实装截图见[访客插画记录](docs/frontend-interaction-design.md#v23-访客插画)。
 
+2026-12-11 修复了地球在指针采样稀疏时丢失快甩惯性的问题。Chromium 回归用同一组移动和松手时间复现了旧版停住、新版继续转动的差异，并单独检查切换主题后聚焦地球、按 Home 回到西经 34°。原先那次 Home 超时的原因仍未确认。[地球手势回归](frontend/tests/browser/workspace-illustrations.spec.js)
+
 已在 Chromium 跑通四个离线样稿。API 模式生产构建、2 项前端单测和 79 项 Chromium 回归均通过。实装检查覆盖桌面、390 px 触屏和 320 px 布局、快拖后截停、连续触发、切页、深浅主题和减少动态效果。320 px 手机模拟中，纵滑首页插画可滚动，纵滑地球不改变角度。读屏反馈通过浏览器无障碍树核对。
 
 **访客页面 v2.1 已实现，待站主先看首页头像。** 本地分支 `feat/workspace-v2` 沿用原像素头像和逐字展开的姓名。先对照[桌面首页](docs/references/workspace-v2-desktop-home.png)、[手机首页](docs/references/workspace-v2-mobile-home.png)和[Command](docs/references/workspace-v2-desktop-command.png)。在 `frontend/` 运行 `VITE_DATA_SOURCE=mock npm run dev -- --port 5175` 可亲手试轨道停转、Mail 和 About。栏目改动与深浅色规范见[访客设计记录](docs/frontend-interaction-design.md#v21-访客页面)。

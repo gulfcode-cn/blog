@@ -10,6 +10,7 @@ const motion = ref('idle')
 const announcement = ref('')
 const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
 const drawing = artwork.replaceAll('iv-plate-grid', `course-grid-${useId()}`).replace('xMidYMid slice', 'xMidYMid meet')
+const velocityWindowMs = 90
 let longitude = initialLongitude
 let target = longitude
 let gesture
@@ -134,7 +135,22 @@ function sampleDrag(drag, event) {
   if (angle !== previous.angle) drag.lastMove = time
   if (time === previous.time) previous.angle = angle
   else samples.push({ angle, time })
-  while (samples.length > 1 && time - samples[0].time > 90) samples.shift()
+  // Keep one sample at or before the boundary to measure motion across slow frames.
+  while (samples.length > 1 && samples[1].time <= time - velocityWindowMs) samples.shift()
+}
+
+function releaseSpeed(samples) {
+  const first = samples[0]
+  const last = samples.at(-1)
+  const elapsed = last.time - first.time
+  if (elapsed < 8) return 0
+  if (elapsed <= velocityWindowMs) return (last.angle - first.angle) / elapsed
+
+  // Interpolate the unwrapped angle at the start of the final 90 ms.
+  const second = samples[1]
+  const fraction = (last.time - velocityWindowMs - first.time) / (second.time - first.time)
+  const startAngle = first.angle + (second.angle - first.angle) * fraction
+  return (last.angle - startAngle) / velocityWindowMs
 }
 
 function endGesture() {
@@ -182,11 +198,7 @@ function finishDrag(event) {
   paint()
   stopMotion()
 
-  // Sample unwrapped longitudes over the final 90 ms, including a hold before
-  // release. This avoids reversing at ±180° or coasting from an earlier flick.
-  const first = drag.samples[0]
-  const elapsed = event.timeStamp - first.time
-  const speed = elapsed >= 8 ? (longitude - first.angle) / elapsed : 0
+  const speed = releaseSpeed(drag.samples)
   if (event.type === 'pointerup' && !preference.matches && event.timeStamp - drag.lastMove < 65 && Math.abs(speed) >= .024) {
     const capped = Math.min(.21, Math.abs(speed))
     const duration = 180 + 150 * capped / .21
