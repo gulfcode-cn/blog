@@ -275,6 +275,32 @@ func (app *application) selectGitHubRepository(login string, repositoryID int64)
 	return nil
 }
 
+// readPublicFriendLinks 按建档编号倒序读取已发布站点的公开资料。
+func (app *application) readPublicFriendLinks() ([]publicFriendLink, error) {
+	rows, err := app.db.Query(`
+		SELECT url, name, icon_url
+		FROM friend_links
+		WHERE status = ?
+		ORDER BY id DESC
+	`, "approved")
+	if err != nil {
+		return nil, fmt.Errorf("query public friend links: %w", err)
+	}
+	defer rows.Close()
+	publicFriendLinks := make([]publicFriendLink, 0)
+	for rows.Next() {
+		var fl publicFriendLink
+		if err := rows.Scan(&fl.URL, &fl.Name, &fl.IconURL); err != nil {
+			return nil, fmt.Errorf("scan public friend link: %w", err)
+		}
+		publicFriendLinks = append(publicFriendLinks, fl)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate public friend links: %w", err)
+	}
+	return publicFriendLinks, nil
+}
+
 // checkUpdateCourseImport 合并已有课程的内容、分组和学习项，返回是否发生变化。
 // 缺失旧项保留并标记过时，再次出现则解除标记；事务由 storeCourse 统一提交或回滚。
 func checkUpdateCourseImport(course CourseImport, existing CourseEdition, tx *sql.Tx) (changed bool, err error) {

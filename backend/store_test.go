@@ -81,3 +81,69 @@ func TestUpdateCourseItemStatusErrors(t *testing.T) {
 		t.Fatal("database failure reported as success")
 	}
 }
+
+func TestReadPublicFriendLinks(t *testing.T) {
+	app := testApplication(t)
+	links, err := app.readPublicFriendLinks()
+	if err != nil || links == nil || len(links) != 0 {
+		t.Fatalf("empty table: links=%#v, err=%v", links, err)
+	}
+
+	_, err = app.db.Exec(`
+		INSERT INTO friend_links
+			(id, site_key, name, url, icon_url, source, status, friend_url, pending_ip_key, created_at, updated_at)
+		VALUES
+			(1, 'a.example', 'A', 'https://a.example/', NULL, 'admin', 'approved', NULL, NULL, 1, 9),
+			(2, 'b.example', 'B', 'https://b.example/', NULL, 'visitor', 'pending', 'https://b.example/links', zeroblob(32), 2, 2),
+			(3, 'c.example', 'C', 'https://c.example/', NULL, 'visitor', 'rejected', 'https://c.example/links', NULL, 3, 3),
+			(4, 'd.example', 'D', 'https://d.example/', NULL, 'admin', 'disabled', NULL, NULL, 4, 4),
+			(5, 'e.example', '纸船', 'https://e.example/', 'https://e.example/i.png', 'visitor', 'approved', 'https://e.example/links', NULL, 5, 5)
+	`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	icon := "https://e.example/i.png"
+	want := []publicFriendLink{
+		{Name: "纸船", URL: "https://e.example/", IconURL: &icon},
+		{Name: "A", URL: "https://a.example/"},
+	}
+	links, err = app.readPublicFriendLinks()
+	if err != nil || !reflect.DeepEqual(links, want) {
+		t.Fatalf("published links in descending ID order: got %+v, want %+v, err=%v", links, want, err)
+	}
+
+	if _, err := app.db.Exec("UPDATE friend_links SET status = 'disabled' WHERE id = 5"); err != nil {
+		t.Fatal(err)
+	}
+	// 关闭空闲连接，下一次查询从同一临时数据库重新读取。
+	app.db.SetMaxIdleConns(0)
+	links, err = app.readPublicFriendLinks()
+	if err != nil || !reflect.DeepEqual(links, want[1:]) {
+		t.Fatalf("after disabling and reconnecting: links=%+v, err=%v", links, err)
+	}
+	if _, err := app.db.Exec("DROP TABLE friend_links"); err != nil {
+		t.Fatal(err)
+	}
+	if links, err := app.readPublicFriendLinks(); err == nil || links != nil {
+		t.Fatalf("missing table: links=%+v, err=%v", links, err)
+	}
+}
+
+func TestReadPublicFriendLinksRejectsPartialResults(t *testing.T) {
+	app := testApplication(t)
+	// 倒序读取时第一行正常，第二行用整数溢出模拟遍历中断。
+	_, err := app.db.Exec(`
+		INSERT INTO friend_links (site_key, name, url, source, status, created_at, updated_at)
+		VALUES ('a.example', 'A', 'https://a.example/', 'admin', 'approved', 1, 1),
+		       ('b.example', 'B', 'https://b.example/', 'admin', 'approved', 2, 2);
+		CREATE TEMP VIEW friend_links AS
+		SELECT id, url, CASE WHEN id = 1 THEN abs(-9223372036854775808) ELSE name END AS name, icon_url, status
+		FROM main.friend_links;
+	`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if links, err := app.readPublicFriendLinks(); err == nil || links != nil {
+		t.Fatalf("interrupted read: links=%+v, err=%v", links, err)
+	}
+}

@@ -6,7 +6,9 @@
 
 友链开发已开始。开发者在 [新库结构](backend/schema.sql) 和 [增量迁移 007](backend/migrations/007_add_friend_links.sql) 中加入了 `friend_links` 和两个部分唯一索引。已有 `repository` 的库只需要新增友链结构。Codex 补了[建库和迁移测试](backend/friend_links_migration_test.go)。临时库验证两条路径的结构一致，原有 7 张表的样例数据和外键检查正常。公开查询 SQL 只返回已发布记录，下架后重连仍不可见。后端测试和 `go vet` 通过。
 
-本轮仅在临时库执行了 007，未改动工作库或线上库。下一步由开发者写公开友链结构体和读取方法，随后再接 `GET /api/friends` 与前端。邮件字段沿用默认值，邮件提醒留到最后。
+开发者写了 `publicFriendLink` 和公开读取方法初稿。Codex 在审查时修正了 SQL 子句顺序、状态拼写、倒序、`Scan` 对应关系和遍历结束后的错误检查，补充了[读取测试](backend/store_test.go)。临时 SQLite 验证了空列表、状态筛选、排序、图标可空、下架后重连、缺表及遍历中断。另行检查了 JSON 编码，后端测试和 `go vet` 通过。
+
+007 仅在临时库执行，未改动工作库或线上库。下一步由开发者将 `readPublicFriendLinks` 接入 `GET /api/friends`，HTTP 路由和前端尚未联调。邮件字段沿用默认值，邮件提醒留到最后。
 
 ## 上一版公网发布
 

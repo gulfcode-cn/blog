@@ -114,3 +114,9 @@ type adminRepository struct {
 	repository
 	Selected bool `json:"selected"`
 }
+
+type publicFriendLink struct {
+	Name    string  `json:"name"`
+	URL     string  `json:"url"`
+	IconURL *string `json:"icon_url"`
+}
