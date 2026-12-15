@@ -1,8 +1,14 @@
 # Gulfcode 项目交接
 
-> 更新于 2026-12-12（Asia/Shanghai）。接续时先读 AGENTS.md，再核对实际仓库。
+> 更新于 2026-12-15（Asia/Shanghai）。接续时先读 AGENTS.md，再核对实际仓库。
 
 ## 当前状态
+
+友链开发已开始。开发者在 [新库结构](backend/schema.sql) 和 [增量迁移 007](backend/migrations/007_add_friend_links.sql) 中加入了 `friend_links` 和两个部分唯一索引。已有 `repository` 的库只需要新增友链结构。Codex 补了[建库和迁移测试](backend/friend_links_migration_test.go)。临时库验证两条路径的结构一致，原有 7 张表的样例数据和外键检查正常。公开查询 SQL 只返回已发布记录，下架后重连仍不可见。后端测试和 `go vet` 通过。
+
+本轮仅在临时库执行了 007，未改动工作库或线上库。下一步由开发者写公开友链结构体和读取方法，随后再接 `GET /api/friends` 与前端。邮件字段沿用默认值，邮件提醒留到最后。
+
+## 上一版公网发布
 
 站主已完成新版上线，本阶段告一段落。2026-12-12 从公网读取 `/release-id.txt` 得到 `752509f-api`。该提交在 `3cc77c4` 基础上增加了服务端安装脚本和部署说明，两次提交的前后端源码相同。合并后的源码已通过 Go 测试、`go vet`、前端单测、API 模式构建和 87 项 Chromium 测试。下次发布可从[构建、上传与安装步骤](deploy/README.md#从-wsl-构建打包并上传)接续。
 
