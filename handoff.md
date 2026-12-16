@@ -10,7 +10,9 @@
 
 2026-12-16，开发者接通了 [GET /api/friends](backend/handlers.go)。Codex 补了服务端错误日志和[接口测试](backend/handlers_test.go)，读取失败时保留 500，响应统一为 `{"error":"internal_error"}`。临时 SQLite 和本机 HTTP 实测空列表、四种状态中只公开已发布站点的三个字段、下架后重连、HEAD 无正文、POST 返回 405。缺表时仅服务端记录了一次具体错误。后端测试和 `go vet` 通过。
 
-007 仅在临时库执行，未改动工作库或线上库。下一步是站长私有录入，之后再接 Vue 的 `/friend`。仓库的[公网 Caddy 配置](deploy/Caddyfile.public)尚未放行友链 API，邮件提醒留到最后。
+站长录入的[存储方法](backend/store.go)已通过临时库测试。开发者拆分站长录入和共用插入，Codex 修正了 SQL 参数、Unix 秒和事务归属。外层 `adminInsertFriendLink` 检查提交结果，内层 `insertFriendLink` 只执行写入，三个邮件字段使用默认值。用预先给定的 `siteKey` 调用存储方法后，本机 `GET /api/friends` 能读回原始主页。已测同键冲突不覆盖、外层回滚和提交失败。后端测试和 `go vet` 通过。
+
+下一步由开发者校验输入并从主页生成 `siteKey`，调用 `adminInsertFriendLink(fl, siteKey)` 前由服务端完成。空的可选地址需转成 nil。创建前清理过期待审、区分同站冲突、站长私有写接口和 Vue 页面仍待接入。007 仅在临时库执行，未改动工作库或线上库。仓库的[公网 Caddy 配置](deploy/Caddyfile.public)尚未放行友链 API，邮件提醒留到最后。
 
 ## 上一版公网发布
 

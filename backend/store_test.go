@@ -5,6 +5,7 @@ import (
 	"errors"
 	"reflect"
 	"testing"
+	"time"
 )
 
 func TestUpdateCourseItemStatus(t *testing.T) {
@@ -145,5 +146,95 @@ func TestReadPublicFriendLinksRejectsPartialResults(t *testing.T) {
 	}
 	if links, err := app.readPublicFriendLinks(); err == nil || links != nil {
 		t.Fatalf("interrupted read: links=%+v, err=%v", links, err)
+	}
+}
+
+func TestAdminInsertFriendLink(t *testing.T) {
+	app := testApplication(t)
+	const siteKey = "paper.example/blog"
+	fl := friendLinkImport{
+		publicFriendLink: publicFriendLink{Name: "纸船", URL: "https://Paper.example:443/blog/"},
+	}
+	before := time.Now().Unix()
+	if err := app.adminInsertFriendLink(fl, siteKey); err != nil {
+		t.Fatal(err)
+	}
+	after := time.Now().Unix()
+	// 同一站点换一种地址写法，重复录入不能覆盖已发布的资料。
+	duplicate := friendLinkImport{
+		publicFriendLink: publicFriendLink{Name: "改名", URL: "https://paper.example/blog"},
+	}
+	if err := app.adminInsertFriendLink(duplicate, siteKey); err == nil {
+		t.Fatal("accepted a duplicate site key")
+	}
+
+	app.db.SetMaxIdleConns(0)
+	var count int
+	err := app.db.QueryRow(`
+		SELECT count(*) FROM friend_links
+		WHERE site_key = ? AND source = 'admin' AND status = 'approved' AND version = 1
+		  AND friend_url IS NULL AND icon_url IS NULL AND pending_ip_key IS NULL
+		  AND notify_after IS NULL AND notify_failures = 0 AND notified_at IS NULL
+		  AND created_at = updated_at AND created_at BETWEEN ? AND ?
+	`, siteKey, before, after).Scan(&count)
+	if err != nil || count != 1 {
+		t.Fatalf("expected one published row with default notification fields, got %d, err=%v", count, err)
+	}
+	links, err := app.readPublicFriendLinks()
+	if err != nil || !reflect.DeepEqual(links, []publicFriendLink{fl.publicFriendLink}) {
+		t.Fatalf("public links after reconnect: %+v, err=%v", links, err)
+	}
+}
+
+func TestAdminInsertFriendLinkReturnsCommitError(t *testing.T) {
+	app := testApplication(t)
+	// 延迟外键检查，让 INSERT 成功，直到提交时才发现引用不存在。
+	_, err := app.db.Exec(`
+		CREATE TABLE commit_check (friend_id INTEGER REFERENCES friend_links(id) DEFERRABLE INITIALLY DEFERRED);
+		CREATE TRIGGER check_friend_commit AFTER INSERT ON friend_links BEGIN
+			INSERT INTO commit_check VALUES (-1);
+		END;
+	`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fl := friendLinkImport{publicFriendLink: publicFriendLink{Name: "A", URL: "https://a.example/"}}
+	if err := app.adminInsertFriendLink(fl, "a.example"); err == nil {
+		t.Fatal("reported success after a failed commit")
+	}
+}
+
+func TestInsertFriendLinkUsesCallerTransaction(t *testing.T) {
+	app := testApplication(t)
+	tx, err := app.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	friendURL, iconURL := "https://a.example/links", "https://a.example/icon.png"
+	fl := newFriendLink{
+		friendLinkImport: friendLinkImport{
+			publicFriendLink: publicFriendLink{Name: "A", URL: "https://a.example/", IconURL: &iconURL},
+			FriendURL:        &friendURL,
+		},
+		Source: "visitor", SiteKey: "a.example", Status: "pending", PendingIPKey: make([]byte, 32),
+	}
+	if err := insertFriendLink(tx, fl); err != nil {
+		t.Fatal(err)
+	}
+	var count int
+	err = tx.QueryRow(`
+		SELECT count(*) FROM friend_links
+		WHERE friend_url = ? AND icon_url = ? AND pending_ip_key = ?
+		  AND notify_after IS NULL AND notify_failures = 0 AND notified_at IS NULL
+	`, friendURL, iconURL, fl.PendingIPKey).Scan(&count)
+	if err != nil || count != 1 {
+		t.Fatalf("pending row inside transaction: count=%d, err=%v", count, err)
+	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.db.QueryRow("SELECT count(*) FROM friend_links").Scan(&count); err != nil || count != 0 {
+		t.Fatalf("after rollback: count=%d, err=%v", count, err)
 	}
 }

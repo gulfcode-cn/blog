@@ -301,6 +301,47 @@ func (app *application) readPublicFriendLinks() ([]publicFriendLink, error) {
 	return publicFriendLinks, nil
 }
 
+// adminInsertFriendLink 直接发布站长录入的友链。调用前由服务端校验资料并从 fl.URL 生成 siteKey。
+func (app *application) adminInsertFriendLink(fl friendLinkImport, siteKey string) error {
+	newFL := newFriendLink{
+		friendLinkImport: fl,
+		Source:           "admin",
+		SiteKey:          siteKey,
+		Status:           "approved",
+	}
+	tx, err := app.db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin admin friend link insert: %w", err)
+	}
+	defer tx.Rollback()
+
+	if err := insertFriendLink(tx, newFL); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit admin friend link insert: %w", err)
+	}
+	return nil
+}
+
+// insertFriendLink 只写入一条友链，事务由调用方提交或回滚。邮件提醒关闭时沿用通知字段的默认值。
+func insertFriendLink(tx *sql.Tx, fl newFriendLink) error {
+	now := time.Now().Unix()
+	_, err := tx.Exec(`
+		INSERT INTO friend_links (
+			site_key, name, url, friend_url, icon_url,
+			source, status, created_at, updated_at, pending_ip_key
+		)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, fl.SiteKey, fl.Name, fl.URL, fl.FriendURL, fl.IconURL,
+		fl.Source, fl.Status, now, now, fl.PendingIPKey,
+	)
+	if err != nil {
+		return fmt.Errorf("insert friend link: %w", err)
+	}
+	return nil
+}
+
 // checkUpdateCourseImport 合并已有课程的内容、分组和学习项，返回是否发生变化。
 // 缺失旧项保留并标记过时，再次出现则解除标记；事务由 storeCourse 统一提交或回滚。
 func checkUpdateCourseImport(course CourseImport, existing CourseEdition, tx *sql.Tx) (changed bool, err error) {

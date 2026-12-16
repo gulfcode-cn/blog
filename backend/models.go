@@ -120,3 +120,16 @@ type publicFriendLink struct {
 	URL     string  `json:"url"`
 	IconURL *string `json:"icon_url"`
 }
+
+type friendLinkImport struct {
+	publicFriendLink
+	FriendURL *string `json:"friend_url"`
+}
+
+type newFriendLink struct {
+	friendLinkImport
+	Source       string
+	SiteKey      string
+	Status       string
+	PendingIPKey []byte
+}
