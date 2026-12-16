@@ -12,7 +12,9 @@
 
 站长录入的[存储方法](backend/store.go)已通过临时库测试。开发者拆分站长录入和共用插入，Codex 修正了 SQL 参数、Unix 秒和事务归属。外层 `adminInsertFriendLink` 检查提交结果，内层 `insertFriendLink` 只执行写入，三个邮件字段使用默认值。用预先给定的 `siteKey` 调用存储方法后，本机 `GET /api/friends` 能读回原始主页。已测同键冲突不覆盖、外层回滚和提交失败。后端测试和 `go vet` 通过。
 
-下一步由开发者校验输入并从主页生成 `siteKey`，调用 `adminInsertFriendLink(fl, siteKey)` 前由服务端完成。空的可选地址需转成 nil。创建前清理过期待审、区分同站冲突、站长私有写接口和 Vue 页面仍待接入。007 仅在临时库执行，未改动工作库或线上库。仓库的[公网 Caddy 配置](deploy/Caddyfile.public)尚未放行友链 API，邮件提醒留到最后。
+开发者将友链输入规范化和校验交给 Codex。[输入处理](backend/friend_link.go)和[测试](backend/friend_link_test.go)已完成。站长用 `readFriendLinkInput(w, r)`，访客用 `readFriendApplication(w, r)` 额外要求友链页。两者都限制正文、严格解析 JSON、校验四个字段并生成 `SiteKey`。主机名不同仅标记 `NeedsHostReview`，不会访问站外。用模拟请求读入资料后，直接调用站长存储方法写入临时 SQLite，本机 HTTP 实测 `GET /api/friends` 保留原始跳转地址。中文域名换用对应的 ASCII 写法重复录入时，原记录不变。后端测试、`go vet` 和模块校验通过。
+
+下一步由开发者接入私有 `POST /api/admin/friends`，复用 `requireAdmin` 并核对管理页来源。输入校验通过后调用 `app.adminInsertFriendLink(link.Input, link.SiteKey)`。写路由尚未注册，创建前清理过期待审、区分同站冲突、访客申请和 Vue 页面仍待接入。007 仅在临时库执行，未改动工作库或线上库。仓库的[公网 Caddy 配置](deploy/Caddyfile.public)尚未放行友链 API，邮件提醒留到最后。
 
 ## 上一版公网发布
 
