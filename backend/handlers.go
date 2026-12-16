@@ -32,6 +32,7 @@ func (app *application) routes() *http.ServeMux {
 	mux.HandleFunc("GET /api/github/repositories/gulfcode-cn", app.handleGitHubRepositories)
 	mux.HandleFunc("POST /api/github/repositories/gulfcode-cn/sync", app.requireAdmin(app.handleSyncRepositories))
 	mux.HandleFunc("PATCH /api/github/repositories/select/{id}", app.requireAdmin(app.handleSelectRepository))
+	mux.HandleFunc("GET /api/friends", app.handlePublicFriendLinks)
 	return mux
 }
 
@@ -282,4 +283,15 @@ func (app *application) handleAdminGetRepos(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	writeJSON(w, http.StatusOK, repos)
+}
+
+// handlePublicFriendLinks 返回已发布的友链，读取失败时只在服务端记录原因。
+func (app *application) handlePublicFriendLinks(w http.ResponseWriter, r *http.Request) {
+	friendLinks, err := app.readPublicFriendLinks()
+	if err != nil {
+		log.Printf("%s /api/friends: %v", r.Method, err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal_error"})
+		return
+	}
+	writeJSON(w, http.StatusOK, friendLinks)
 }

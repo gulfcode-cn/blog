@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -42,6 +43,40 @@ func getResponse(t *testing.T, app *application, path string, status int) *httpt
 		t.Fatalf("%s: status=%d type=%q body=%s", path, w.Code, w.Header().Get("Content-Type"), w.Body.String())
 	}
 	return w
+}
+
+func TestPublicFriendLinks(t *testing.T) {
+	app := testApplication(t)
+	const path = "/api/friends"
+	if body := getResponse(t, app, path, http.StatusOK).Body.String(); strings.TrimSpace(body) != "[]" {
+		t.Fatalf("empty list: %s", body)
+	}
+	_, err := app.db.Exec(`
+		INSERT INTO friend_links
+			(site_key, name, url, source, status, friend_url, pending_ip_key, created_at, updated_at)
+		VALUES
+			('a.example', 'A', 'https://a.example/', 'visitor', 'pending', 'https://a.example/links', zeroblob(32), 1, 1),
+			('b.example', '纸船', 'https://b.example/', 'visitor', 'approved', 'https://b.example/links', NULL, 2, 2),
+			('c.example', 'C', 'https://c.example/', 'visitor', 'rejected', 'https://c.example/links', NULL, 3, 3),
+			('d.example', 'D', 'https://d.example/', 'admin', 'disabled', NULL, NULL, 4, 4)
+	`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := getResponse(t, app, path, http.StatusOK)
+	// 逐个核对公开字段，避免反序列化到结构体时忽略意外暴露的审核资料。
+	var got []map[string]any
+	want := []map[string]any{{"name": "纸船", "url": "https://b.example/", "icon_url": nil}}
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("public friend links: %s, err=%v", w.Body, err)
+	}
+	if _, err := app.db.Exec("DROP TABLE friend_links"); err != nil {
+		t.Fatal(err)
+	}
+	w = getResponse(t, app, path, http.StatusInternalServerError)
+	if body := strings.TrimSpace(w.Body.String()); body != `{"error":"internal_error"}` {
+		t.Fatalf("database error: %s", body)
+	}
 }
 
 func TestPublicRepositories(t *testing.T) {

@@ -1,6 +1,6 @@
 # Gulfcode 项目交接
 
-> 更新于 2026-12-15（Asia/Shanghai）。接续时先读 AGENTS.md，再核对实际仓库。
+> 更新于 2026-12-16（Asia/Shanghai）。接续时先读 AGENTS.md，再核对实际仓库。
 
 ## 当前状态
 
@@ -8,7 +8,9 @@
 
 开发者写了 `publicFriendLink` 和公开读取方法初稿。Codex 在审查时修正了 SQL 子句顺序、状态拼写、倒序、`Scan` 对应关系和遍历结束后的错误检查，补充了[读取测试](backend/store_test.go)。临时 SQLite 验证了空列表、状态筛选、排序、图标可空、下架后重连、缺表及遍历中断。另行检查了 JSON 编码，后端测试和 `go vet` 通过。
 
-007 仅在临时库执行，未改动工作库或线上库。下一步由开发者将 `readPublicFriendLinks` 接入 `GET /api/friends`，HTTP 路由和前端尚未联调。邮件字段沿用默认值，邮件提醒留到最后。
+2026-12-16，开发者接通了 [GET /api/friends](backend/handlers.go)。Codex 补了服务端错误日志和[接口测试](backend/handlers_test.go)，读取失败时保留 500，响应统一为 `{"error":"internal_error"}`。临时 SQLite 和本机 HTTP 实测空列表、四种状态中只公开已发布站点的三个字段、下架后重连、HEAD 无正文、POST 返回 405。缺表时仅服务端记录了一次具体错误。后端测试和 `go vet` 通过。
+
+007 仅在临时库执行，未改动工作库或线上库。下一步是站长私有录入，之后再接 Vue 的 `/friend`。仓库的[公网 Caddy 配置](deploy/Caddyfile.public)尚未放行友链 API，邮件提醒留到最后。
 
 ## 上一版公网发布
 

@@ -121,6 +121,7 @@ func TestRoutesRejectUnknownPathsAndWrongMethods(t *testing.T) {
 		{http.MethodGet, "/api/admin/login", http.MethodPost, http.StatusMethodNotAllowed},
 		{http.MethodGet, "/api/admin/logout", http.MethodPost, http.StatusMethodNotAllowed},
 		{http.MethodPost, "/api/admin/session", "GET, HEAD", http.StatusMethodNotAllowed},
+		{http.MethodPost, "/api/friends", "GET, HEAD", http.StatusMethodNotAllowed},
 		{http.MethodPost, "/api/learning-items/1/status", http.MethodPatch, http.StatusMethodNotAllowed},
 	} {
 		w := httptest.NewRecorder()
