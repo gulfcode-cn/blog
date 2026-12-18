@@ -31,6 +31,8 @@ VITE_DATA_SOURCE=api npm run dev
 
 打开 `/learning` 并展开课程清单。浏览器请求 `5173/api/...`，Vite 将其代理到 Go 的 8080；两个服务需要同时运行。
 
+站长录入友链的 `POST /api/admin/friends` 要求有效管理员会话，并校验浏览器发送的 `Origin`。Go 启动时读取 `BLOG_ADMIN_ORIGIN`，默认允许 `http://127.0.0.1:5173`。若管理页使用其他地址，在启动 Go 时指定浏览器地址栏中的协议、主机和端口，例如 `BLOG_ADMIN_ORIGIN=http://127.0.0.1:5175 go run .`。不要带路径、末尾斜杠或使用代理转发的目标地址。来源缺失或不匹配会返回 403。该检查目前只用于这条路由。
+
 ## 文件职责
 
 | 文件 | 职责 |

@@ -59,7 +59,11 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("error: read file %w", err)
 	}
-	app := application{db: db, adminPassword: record}
+	adminOrigin := os.Getenv("BLOG_ADMIN_ORIGIN")
+	if adminOrigin == "" {
+		adminOrigin = "http://127.0.0.1:5173"
+	}
+	app := application{db: db, adminPassword: record, adminOrigin: adminOrigin}
 	log.Println("listening on http://127.0.0.1:8080/api/course-editions")
 	token := os.Getenv("BLOG_GITHUB_TOKEN")
 	if token == "" {

@@ -1,6 +1,6 @@
 # Gulfcode 项目交接
 
-> 更新于 2026-12-16（Asia/Shanghai）。接续时先读 AGENTS.md，再核对实际仓库。
+> 更新于 2026-12-18（Asia/Shanghai）。接续时先读 AGENTS.md，再核对实际仓库。
 
 ## 当前状态
 
@@ -14,7 +14,9 @@
 
 开发者将友链输入规范化和校验交给 Codex。[输入处理](backend/friend_link.go)和[测试](backend/friend_link_test.go)已完成。站长用 `readFriendLinkInput(w, r)`，访客用 `readFriendApplication(w, r)` 额外要求友链页。两者都限制正文、严格解析 JSON、校验四个字段并生成 `SiteKey`。主机名不同仅标记 `NeedsHostReview`，不会访问站外。用模拟请求读入资料后，直接调用站长存储方法写入临时 SQLite，本机 HTTP 实测 `GET /api/friends` 保留原始跳转地址。中文域名换用对应的 ASCII 写法重复录入时，原记录不变。后端测试、`go vet` 和模块校验通过。
 
-下一步由开发者接入私有 `POST /api/admin/friends`，复用 `requireAdmin` 并核对管理页来源。输入校验通过后调用 `app.adminInsertFriendLink(link.Input, link.SiteKey)`。写路由尚未注册，创建前清理过期待审、区分同站冲突、访客申请和 Vue 页面仍待接入。007 仅在临时库执行，未改动工作库或线上库。仓库的[公网 Caddy 配置](deploy/Caddyfile.public)尚未放行友链 API，邮件提醒留到最后。
+2026-12-18，开发者接入 [POST /api/admin/friends](backend/handlers.go)，复用 `requireAdmin`、输入校验和站长存储方法，并把输入出错后的 `return` 移到了 `switch` 外。Codex 补了[管理页来源配置](backend/README.md)、这条路由的来源校验、错误响应、日志和[测试](backend/handlers_test.go)，新增成功改为 201。临时 SQLite 和本机 HTTP 实测登录、默认来源和自定义端口、401/403/400/413/415 均未写入、201 后公开读回以及缺表返回 500。后端测试和 `go vet` 通过。
+
+下一步由开发者处理 [adminInsertFriendLink](backend/store.go) 的同站冲突和过期待审。在临时库实测，同站已有已发布、有效待审或过期待审记录时都会触发唯一索引，原记录未被覆盖，接口仍统一返回 500。应在同一事务内先清理满 7 天的待审记录，再区分有效同站冲突与数据库故障。访客申请和 Vue 页面仍待接入。007 仅在临时库执行，未改动工作库或线上库。仓库的[公网 Caddy 配置](deploy/Caddyfile.public)尚未放行友链 API，邮件提醒留到最后。
 
 ## 上一版公网发布
 

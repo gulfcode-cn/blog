@@ -15,6 +15,7 @@ import (
 type application struct {
 	db               *sql.DB
 	adminPassword    passwordRecord
+	adminOrigin      string
 	repositorySyncMu sync.Mutex
 }
 
@@ -33,6 +34,7 @@ func (app *application) routes() *http.ServeMux {
 	mux.HandleFunc("POST /api/github/repositories/gulfcode-cn/sync", app.requireAdmin(app.handleSyncRepositories))
 	mux.HandleFunc("PATCH /api/github/repositories/select/{id}", app.requireAdmin(app.handleSelectRepository))
 	mux.HandleFunc("GET /api/friends", app.handlePublicFriendLinks)
+	mux.HandleFunc("POST /api/admin/friends", app.requireAdmin(app.handleAdminInsertFriendLink))
 	return mux
 }
 
@@ -294,4 +296,41 @@ func (app *application) handlePublicFriendLinks(w http.ResponseWriter, r *http.R
 		return
 	}
 	writeJSON(w, http.StatusOK, friendLinks)
+}
+
+// handleAdminInsertFriendLink 直接发布站长录入的友链，路由由 requireAdmin 保护。
+func (app *application) handleAdminInsertFriendLink(w http.ResponseWriter, r *http.Request) {
+	// 代理后的 Go 地址可能和浏览器打开的管理页不同，按服务端配置精确比较来源。
+	origins := r.Header.Values("Origin")
+	if len(origins) != 1 || origins[0] == "" || origins[0] == "null" || origins[0] != app.adminOrigin {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "forbidden_origin"})
+		return
+	}
+
+	link, err := readFriendLinkInput(w, r)
+	if err != nil {
+		var invalid *friendLinkValidationError
+		var tooLarge *http.MaxBytesError
+		switch {
+		case errors.As(err, &invalid):
+			writeJSON(w, http.StatusBadRequest, map[string]string{
+				"error":   "invalid_input",
+				"field":   invalid.Field,
+				"message": invalid.Message,
+			})
+		case errors.As(err, &tooLarge):
+			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "body_too_large"})
+		case errors.Is(err, errFriendLinkMediaType):
+			writeJSON(w, http.StatusUnsupportedMediaType, map[string]string{"error": "unsupported_media_type"})
+		default:
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_input"})
+		}
+		return
+	}
+	if err := app.adminInsertFriendLink(link.Input, link.SiteKey); err != nil {
+		log.Printf("POST /api/admin/friends: %v", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal_error"})
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]bool{"update": true})
 }

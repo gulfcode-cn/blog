@@ -45,6 +45,78 @@ func getResponse(t *testing.T, app *application, path string, status int) *httpt
 	return w
 }
 
+func TestAdminInsertFriendLinkRoute(t *testing.T) {
+	app := testApplication(t)
+	const origin = "http://127.0.0.1:5175"
+	app.adminOrigin = origin
+	token, err := app.createAdminSession()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := app.routes()
+	post := func(withSession bool, origins []string, mediaType, input string, status int) map[string]any {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodPost, "/api/admin/friends", strings.NewReader(input))
+		if withSession {
+			r.AddCookie(&http.Cookie{Name: "admin_session", Value: token})
+		}
+		for _, value := range origins {
+			r.Header.Add("Origin", value)
+		}
+		r.Header.Set("Content-Type", mediaType)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		var got map[string]any
+		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != status ||
+			w.Header().Get("Content-Type") != "application/json" || w.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("want %d and one JSON object, got %d %s, err=%v", status, w.Code, w.Body, err)
+		}
+		return got
+	}
+
+	const valid = `{"name":" 纸船 ","url":"https://Paper.example:443/blog/","icon_url":" "}`
+	const media = "application/json"
+	trusted := []string{origin}
+	if got := post(false, trusted, media, valid, 401); got["error"] != "unauthorized" {
+		t.Fatalf("anonymous request: %v", got)
+	}
+	for _, sources := range [][]string{nil, {""}, {"null"}, {"http://127.0.0.1:5173"}, {"https://other.example"}, {origin, origin}} {
+		if got := post(true, sources, media, valid, 403); got["error"] != "forbidden_origin" {
+			t.Fatalf("origins %v: %v", sources, got)
+		}
+	}
+	invalid := post(true, trusted, media, `{"name":"纸船","url":"http://paper.example"}`, 400)
+	if invalid["error"] != "invalid_input" || invalid["field"] != "url" || invalid["message"] == nil {
+		t.Fatalf("invalid address: %v", invalid)
+	}
+	if got := post(true, trusted, media, strings.Repeat("x", maxFriendLinkBytes+1), 413); got["error"] != "body_too_large" {
+		t.Fatalf("oversized request: %v", got)
+	}
+	if got := post(true, trusted, "text/plain", valid, 415); got["error"] != "unsupported_media_type" {
+		t.Fatalf("wrong media type: %v", got)
+	}
+	var count int
+	if err := app.db.QueryRow("SELECT count(*) FROM friend_links").Scan(&count); err != nil || count != 0 {
+		t.Fatalf("rows after rejected requests: %d, err=%v", count, err)
+	}
+	if got := post(true, trusted, media, valid, 201); got["update"] != true {
+		t.Fatalf("create response: %v", got)
+	}
+	app.db.SetMaxIdleConns(0)
+	w := getResponse(t, app, "/api/friends", http.StatusOK)
+	var links []publicFriendLink
+	want := []publicFriendLink{{Name: "纸船", URL: "https://Paper.example:443/blog/"}}
+	if err := json.Unmarshal(w.Body.Bytes(), &links); err != nil || !reflect.DeepEqual(links, want) {
+		t.Fatalf("public links after reconnect: %s, err=%v", w.Body, err)
+	}
+	if _, err := app.db.Exec("DROP TABLE friend_links"); err != nil {
+		t.Fatal(err)
+	}
+	if got := post(true, trusted, media, valid, 500); !reflect.DeepEqual(got, map[string]any{"error": "internal_error"}) {
+		t.Fatalf("database failure: %v", got)
+	}
+}
+
 func TestPublicFriendLinks(t *testing.T) {
 	app := testApplication(t)
 	const path = "/api/friends"
