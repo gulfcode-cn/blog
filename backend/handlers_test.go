@@ -5,6 +5,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -102,6 +103,16 @@ func TestAdminInsertFriendLinkRoute(t *testing.T) {
 	if got := post(true, trusted, media, valid, 201); got["update"] != true {
 		t.Fatalf("create response: %v", got)
 	}
+	var logs strings.Builder
+	defer log.SetOutput(log.Writer())
+	log.SetOutput(&logs)
+	duplicate := `{"name":"改名","url":"https://paper.example/blog"}`
+	if got := post(true, trusted, media, duplicate, 409); got["error"] != "site_already_exists" {
+		t.Fatalf("duplicate site: %v", got)
+	}
+	if logs.Len() != 0 {
+		t.Fatalf("unexpected error log on site conflict: %s", logs.String())
+	}
 	app.db.SetMaxIdleConns(0)
 	w := getResponse(t, app, "/api/friends", http.StatusOK)
 	var links []publicFriendLink
@@ -114,6 +125,9 @@ func TestAdminInsertFriendLinkRoute(t *testing.T) {
 	}
 	if got := post(true, trusted, media, valid, 500); !reflect.DeepEqual(got, map[string]any{"error": "internal_error"}) {
 		t.Fatalf("database failure: %v", got)
+	}
+	if strings.Count(logs.String(), "POST /api/admin/friends") != 1 || !strings.Contains(logs.String(), "friend_links") {
+		t.Fatalf("expected one log with the database error, got %q", logs.String())
 	}
 }
 

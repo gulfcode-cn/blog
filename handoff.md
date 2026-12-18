@@ -16,7 +16,9 @@
 
 2026-12-18，开发者接入 [POST /api/admin/friends](backend/handlers.go)，复用 `requireAdmin`、输入校验和站长存储方法，并把输入出错后的 `return` 移到了 `switch` 外。Codex 补了[管理页来源配置](backend/README.md)、这条路由的来源校验、错误响应、日志和[测试](backend/handlers_test.go)，新增成功改为 201。临时 SQLite 和本机 HTTP 实测登录、默认来源和自定义端口、401/403/400/413/415 均未写入、201 后公开读回以及缺表返回 500。后端测试和 `go vet` 通过。
 
-下一步由开发者处理 [adminInsertFriendLink](backend/store.go) 的同站冲突和过期待审。在临时库实测，同站已有已发布、有效待审或过期待审记录时都会触发唯一索引，原记录未被覆盖，接口仍统一返回 500。应在同一事务内先清理满 7 天的待审记录，再区分有效同站冲突与数据库故障。访客申请和 Vue 页面仍待接入。007 仅在临时库执行，未改动工作库或线上库。仓库的[公网 Caddy 配置](deploy/Caddyfile.public)尚未放行友链 API，邮件提醒留到最后。
+开发者在 [adminInsertFriendLink](backend/store.go) 的事务内先清理满 7 天的待审记录，再用 `SELECT EXISTS` 检查同站冲突。Codex 修正了存储错误被同名局部变量遮蔽导致的空日志，统一冲突错误码并补充测试。临时 SQLite 和本机 HTTP 实测，已发布或有效待审的同站录入返回 409 `site_already_exists`，过期待审、已拒绝或已下架的同站可新建并返回 201。缺表返回 500，服务端记录一次具体错误。[存储测试](backend/store_test.go)验证了到期前 1 秒、恰好满 7 天和插入失败时的回滚。当前遇到冲突会回滚本次对其他过期待审记录的清理。后端测试和 `go vet` 通过。
+
+下架与恢复、访客申请及 Vue 页面仍待接入。007 仅在临时库执行，未改动工作库或线上库。仓库的[公网 Caddy 配置](deploy/Caddyfile.public)尚未放行友链 API，邮件提醒留到最后。
 
 ## 上一版公网发布
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"reflect"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -164,8 +165,8 @@ func TestAdminInsertFriendLink(t *testing.T) {
 	duplicate := friendLinkImport{
 		publicFriendLink: publicFriendLink{Name: "改名", URL: "https://paper.example/blog"},
 	}
-	if err := app.adminInsertFriendLink(duplicate, siteKey); err == nil {
-		t.Fatal("accepted a duplicate site key")
+	if err := app.adminInsertFriendLink(duplicate, siteKey); !errors.Is(err, errFriendSiteExists) {
+		t.Fatalf("expected a site conflict, got %v", err)
 	}
 
 	app.db.SetMaxIdleConns(0)
@@ -183,6 +184,66 @@ func TestAdminInsertFriendLink(t *testing.T) {
 	links, err := app.readPublicFriendLinks()
 	if err != nil || !reflect.DeepEqual(links, []publicFriendLink{fl.publicFriendLink}) {
 		t.Fatalf("public links after reconnect: %+v, err=%v", links, err)
+	}
+}
+
+func TestAdminInsertFriendLinkPendingExpiry(t *testing.T) {
+	// 用测试时钟推进一秒，确保两次录入恰好落在七天期限的两侧。
+	synctest.Test(t, func(t *testing.T) {
+		app := testApplication(t)
+		created := time.Now().Add(-7*24*time.Hour + time.Second).Unix()
+		_, err := app.db.Exec(`
+			INSERT INTO friend_links (site_key, name, url, friend_url, source, status, pending_ip_key, created_at, updated_at)
+			VALUES ('a.example', '原申请', 'https://a.example/', 'https://a.example/links', 'visitor', 'pending', zeroblob(32), ?, ?)
+		`, created, created)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fl := friendLinkImport{publicFriendLink: publicFriendLink{Name: "站长录入", URL: "https://a.example/"}}
+		if err := app.adminInsertFriendLink(fl, "a.example"); !errors.Is(err, errFriendSiteExists) {
+			t.Fatalf("one second before expiry: %v", err)
+		}
+		time.Sleep(time.Second)
+		if err := app.adminInsertFriendLink(fl, "a.example"); err != nil {
+			t.Fatalf("at expiry: %v", err)
+		}
+		app.db.SetMaxIdleConns(0)
+		var total, published int
+		err = app.db.QueryRow(`
+			SELECT count(*), count(*) FILTER (WHERE source = 'admin' AND status = 'approved'
+				AND name = '站长录入' AND pending_ip_key IS NULL)
+			FROM friend_links WHERE site_key = 'a.example'
+		`).Scan(&total, &published)
+		if err != nil || total != 1 || published != 1 {
+			t.Fatalf("after expiry: total=%d published=%d err=%v", total, published, err)
+		}
+	})
+}
+
+func TestAdminInsertFriendLinkRollsBackCleanup(t *testing.T) {
+	app := testApplication(t)
+	_, err := app.db.Exec(`
+		INSERT INTO friend_links (site_key, name, url, friend_url, source, status, pending_ip_key, created_at, updated_at)
+		VALUES ('a.example', '原申请', 'https://a.example/', 'https://a.example/links', 'visitor', 'pending', zeroblob(32), 1, 1);
+		CREATE TRIGGER reject_insert BEFORE INSERT ON friend_links BEGIN
+			SELECT RAISE(ABORT, 'test insert failure');
+		END;
+	`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fl := friendLinkImport{publicFriendLink: publicFriendLink{Name: "站长录入", URL: "https://a.example/"}}
+	if err := app.adminInsertFriendLink(fl, "a.example"); err == nil || errors.Is(err, errFriendSiteExists) {
+		t.Fatalf("expected an insert failure, got %v", err)
+	}
+	app.db.SetMaxIdleConns(0)
+	var count int
+	err = app.db.QueryRow(`
+		SELECT count(*) FROM friend_links WHERE site_key = 'a.example' AND status = 'pending'
+		  AND name = '原申请' AND pending_ip_key = zeroblob(32) AND created_at = 1
+	`).Scan(&count)
+	if err != nil || count != 1 {
+		t.Fatalf("missing original application after rollback: count=%d err=%v", count, err)
 	}
 }
 

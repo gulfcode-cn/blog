@@ -17,6 +17,7 @@ import (
 
 const maxFriendLinkBytes = 8 << 10
 
+var errFriendSiteExists = errors.New("friend site already exists")
 var errFriendLinkMediaType = errors.New("expected application/json")
 
 // preparedFriendLink 将可保存的资料与服务端计算的结果分开，客户端不能提交后两个字段。

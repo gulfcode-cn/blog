@@ -315,6 +315,21 @@ func (app *application) adminInsertFriendLink(fl friendLinkImport, siteKey strin
 	}
 	defer tx.Rollback()
 
+	// 先移除已满七天的待审记录，释放它们占用的站点和 IP 唯一索引项。
+	_, err = tx.Exec(`
+		DELETE FROM friend_links
+		WHERE status = 'pending' AND created_at <= ? - 604800
+	`, time.Now().Unix())
+	if err != nil {
+		return fmt.Errorf("delete expired friend link applications: %w", err)
+	}
+
+	if existing, err := checkSiteLink(tx, siteKey); err != nil {
+		return err
+	} else if existing {
+		return errFriendSiteExists
+	}
+
 	if err := insertFriendLink(tx, newFL); err != nil {
 		return err
 	}
@@ -340,6 +355,20 @@ func insertFriendLink(tx *sql.Tx, fl newFriendLink) error {
 		return fmt.Errorf("insert friend link: %w", err)
 	}
 	return nil
+}
+
+// checkSiteLink 在调用方清理过期待审后，检查同站是否已有待审或已发布的记录。
+func checkSiteLink(tx *sql.Tx, siteKey string) (bool, error) {
+	var existing bool
+	if err := tx.QueryRow(`
+		SELECT EXISTS (
+			SELECT 1 FROM friend_links
+			WHERE site_key = ? AND status IN ('pending', 'approved')
+		)
+	`, siteKey).Scan(&existing); err != nil {
+		return false, fmt.Errorf("check for an existing friend link: %w", err)
+	}
+	return existing, nil
 }
 
 // checkUpdateCourseImport 合并已有课程的内容、分组和学习项，返回是否发生变化。

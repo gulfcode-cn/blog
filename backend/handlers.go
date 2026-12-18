@@ -327,10 +327,15 @@ func (app *application) handleAdminInsertFriendLink(w http.ResponseWriter, r *ht
 		}
 		return
 	}
-	if err := app.adminInsertFriendLink(link.Input, link.SiteKey); err != nil {
-		log.Printf("POST /api/admin/friends: %v", err)
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal_error"})
+	err = app.adminInsertFriendLink(link.Input, link.SiteKey)
+	if err == nil {
+		writeJSON(w, http.StatusCreated, map[string]bool{"update": true})
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]bool{"update": true})
+	if errors.Is(err, errFriendSiteExists) {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "site_already_exists"})
+		return
+	}
+	log.Printf("POST /api/admin/friends: %v", err)
+	writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal_error"})
 }
