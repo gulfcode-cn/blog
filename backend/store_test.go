@@ -203,7 +203,20 @@ func TestAdminInsertFriendLinkPendingExpiry(t *testing.T) {
 		if err := app.adminInsertFriendLink(fl, "a.example"); !errors.Is(err, errFriendSiteExists) {
 			t.Fatalf("one second before expiry: %v", err)
 		}
+		if links, err := app.getAllFriendLinks("pending"); err != nil || len(links) != 1 {
+			t.Fatalf("pending list one second before expiry: %+v, err=%v", links, err)
+		}
 		time.Sleep(time.Second)
+		for _, status := range []string{"", "pending"} {
+			if links, err := app.getAllFriendLinks(status); err != nil || len(links) != 0 {
+				t.Fatalf("list at expiry (status=%q): %+v, err=%v", status, links, err)
+			}
+		}
+		// 读请求只能隐藏过期待审，实际删除留给后续写事务。
+		var remaining int
+		if err := app.db.QueryRow("SELECT count(*) FROM friend_links WHERE status = 'pending'").Scan(&remaining); err != nil || remaining != 1 {
+			t.Fatalf("pending rows after listing: %d, err=%v", remaining, err)
+		}
 		if err := app.adminInsertFriendLink(fl, "a.example"); err != nil {
 			t.Fatalf("at expiry: %v", err)
 		}

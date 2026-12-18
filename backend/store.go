@@ -301,6 +301,17 @@ func (app *application) readPublicFriendLinks() ([]publicFriendLink, error) {
 	return publicFriendLinks, nil
 }
 
+const friendApplicationLifetime = 7 * 24 * time.Hour
+
+// newFriendLink 只用于插入，待审 IP 标识不能出现在 JSON 响应中。
+type newFriendLink struct {
+	friendLinkImport
+	Source       string
+	SiteKey      string
+	Status       string
+	PendingIPKey []byte `json:"-"`
+}
+
 // adminInsertFriendLink 直接发布站长录入的友链。调用前由服务端校验资料并从 fl.URL 生成 siteKey。
 func (app *application) adminInsertFriendLink(fl friendLinkImport, siteKey string) error {
 	newFL := newFriendLink{
@@ -318,8 +329,8 @@ func (app *application) adminInsertFriendLink(fl friendLinkImport, siteKey strin
 	// 先移除已满七天的待审记录，释放它们占用的站点和 IP 唯一索引项。
 	_, err = tx.Exec(`
 		DELETE FROM friend_links
-		WHERE status = 'pending' AND created_at <= ? - 604800
-	`, time.Now().Unix())
+		WHERE status = 'pending' AND created_at <= ?
+	`, time.Now().Add(-friendApplicationLifetime).Unix())
 	if err != nil {
 		return fmt.Errorf("delete expired friend link applications: %w", err)
 	}
@@ -337,6 +348,42 @@ func (app *application) adminInsertFriendLink(fl friendLinkImport, siteKey strin
 		return fmt.Errorf("commit admin friend link insert: %w", err)
 	}
 	return nil
+}
+
+// getAllFriendLinks 按编号倒序读取管理列表。status 为空时保留所有状态，过期待审只隐藏、不删除。
+func (app *application) getAllFriendLinks(status string) ([]adminFriendLink, error) {
+	allFriendLinks := make([]adminFriendLink, 0)
+	rows, err := app.db.Query(`
+		SELECT id, site_key, name, url, icon_url, friend_url, source, status, version, created_at, updated_at
+		FROM friend_links
+		WHERE (? = '' OR status = ?)
+		  AND (status <> 'pending' OR created_at > ?)
+		ORDER BY id DESC
+	`, status, status, time.Now().Add(-friendApplicationLifetime).Unix())
+	if err != nil {
+		return nil, fmt.Errorf("query admin friend links: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var fl adminFriendLink
+		var createdAt, updatedAt int64
+		if err := rows.Scan(&fl.ID, &fl.SiteKey, &fl.Name, &fl.URL, &fl.IconURL, &fl.FriendURL,
+			&fl.Source, &fl.Status, &fl.Version, &createdAt, &updatedAt); err != nil {
+			return nil, fmt.Errorf("scan admin friend link: %w", err)
+		}
+		fl.CreatedAt = time.Unix(createdAt, 0)
+		fl.UpdatedAt = time.Unix(updatedAt, 0)
+		if fl.Status == "pending" {
+			expiresAt := fl.CreatedAt.Add(friendApplicationLifetime)
+			fl.ExpiresAt = &expiresAt
+		}
+		allFriendLinks = append(allFriendLinks, fl)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate admin friend links: %w", err)
+	}
+	return allFriendLinks, nil
 }
 
 // insertFriendLink 只写入一条友链，事务由调用方提交或回滚。邮件提醒关闭时沿用通知字段的默认值。

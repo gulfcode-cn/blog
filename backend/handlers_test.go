@@ -13,6 +13,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func testApplication(t *testing.T) *application {
@@ -110,6 +111,9 @@ func TestAdminInsertFriendLinkRoute(t *testing.T) {
 	if got := post(true, trusted, media, duplicate, 409); got["error"] != "site_already_exists" {
 		t.Fatalf("duplicate site: %v", got)
 	}
+	if app.db.Stats().InUse != 0 {
+		t.Fatal("site conflict left a transaction open")
+	}
 	if logs.Len() != 0 {
 		t.Fatalf("unexpected error log on site conflict: %s", logs.String())
 	}
@@ -126,8 +130,85 @@ func TestAdminInsertFriendLinkRoute(t *testing.T) {
 	if got := post(true, trusted, media, valid, 500); !reflect.DeepEqual(got, map[string]any{"error": "internal_error"}) {
 		t.Fatalf("database failure: %v", got)
 	}
+	if app.db.Stats().InUse != 0 {
+		t.Fatal("cleanup failure left a transaction open")
+	}
 	if strings.Count(logs.String(), "POST /api/admin/friends") != 1 || !strings.Contains(logs.String(), "friend_links") {
 		t.Fatalf("expected one log with the database error, got %q", logs.String())
+	}
+}
+
+func TestAdminFriendLinks(t *testing.T) {
+	const path = "/api/admin/friends"
+	app := testApplication(t)
+	getResponse(t, app, path, http.StatusUnauthorized)
+	token, err := app.createAdminSession()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := app.routes()
+	get := func(query string, status int) string {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodGet, path+query, nil)
+		r.AddCookie(&http.Cookie{Name: "admin_session", Value: token})
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != status || w.Header().Get("Content-Type") != "application/json" || w.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("GET %s: status=%d body=%s", path+query, w.Code, w.Body)
+		}
+		return w.Body.String()
+	}
+	if body := get("", 200); body != "[]" {
+		t.Fatalf("empty list: %s", body)
+	}
+	now := time.Now().Unix()
+	_, err = app.db.Exec(`
+		INSERT INTO friend_links
+			(site_key, name, url, icon_url, friend_url, source, status, version, pending_ip_key, created_at, updated_at)
+		VALUES
+			('a.example','A','https://a.example/',NULL,NULL,'admin','approved',1,NULL,1,1),
+			('b.example','B','https://b.example/',NULL,'https://b.example/f','visitor','rejected',2,NULL,1,2),
+			('c.example','C','https://c.example/',NULL,NULL,'admin','disabled',3,NULL,1,3),
+			('d.example','D','https://d.example/','https://cdn.example/d','https://d.example/f','visitor','pending',9,zeroblob(32),?,?)
+	`, now-60, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rows []map[string]any
+	body := get("", 200)
+	if err := json.Unmarshal([]byte(body), &rows); err != nil || len(rows) != 4 {
+		t.Fatalf("admin list: %s, err=%v", body, err)
+	}
+	// 比较完整 JSON 对象，避免忽略错误返回的 IP 标识或邮件字段。
+	want := map[string]any{
+		"id": float64(4), "site_key": "d.example", "name": "D", "url": "https://d.example/",
+		"icon_url": "https://cdn.example/d", "friend_url": "https://d.example/f",
+		"source": "visitor", "status": "pending", "version": float64(9),
+		"created_at": time.Unix(now-60, 0).Format(time.RFC3339),
+		"updated_at": time.Unix(now, 0).Format(time.RFC3339),
+		"expires_at": time.Unix(now-60+604800, 0).Format(time.RFC3339),
+	}
+	if !reflect.DeepEqual(rows[0], want) || rows[3]["icon_url"] != nil || rows[3]["friend_url"] != nil {
+		t.Fatalf("unexpected admin fields: %s", body)
+	}
+	for i, status := range []string{"pending", "disabled", "rejected", "approved"} {
+		var filtered []map[string]any
+		body := get("?status="+status, 200)
+		if err := json.Unmarshal([]byte(body), &filtered); err != nil || len(filtered) != 1 ||
+			rows[i]["status"] != status || !reflect.DeepEqual(filtered[0], rows[i]) || (i > 0 && rows[i]["expires_at"] != nil) {
+			t.Fatalf("filter %s: %s, err=%v", status, body, err)
+		}
+	}
+	for _, query := range []string{"?status=", "?status=unknown", "?status=pending&status=approved", "?status=%zz"} {
+		if body := get(query, 400); !strings.Contains(body, `"error":"invalid_input"`) {
+			t.Fatalf("invalid filter %s: %s", query, body)
+		}
+	}
+	if _, err := app.db.Exec("DROP TABLE friend_links"); err != nil {
+		t.Fatal(err)
+	}
+	if body := get("", 500); body != `{"error":"internal_error"}` {
+		t.Fatalf("database error: %s", body)
 	}
 }
 

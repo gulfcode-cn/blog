@@ -7,6 +7,8 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
+	"slices"
 	"strconv"
 	"sync"
 )
@@ -35,6 +37,7 @@ func (app *application) routes() *http.ServeMux {
 	mux.HandleFunc("PATCH /api/github/repositories/select/{id}", app.requireAdmin(app.handleSelectRepository))
 	mux.HandleFunc("GET /api/friends", app.handlePublicFriendLinks)
 	mux.HandleFunc("POST /api/admin/friends", app.requireAdmin(app.handleAdminInsertFriendLink))
+	mux.HandleFunc("GET /api/admin/friends", app.requireAdmin(app.handleAdminGetAllFriendLinks))
 	return mux
 }
 
@@ -338,4 +341,26 @@ func (app *application) handleAdminInsertFriendLink(w http.ResponseWriter, r *ht
 	}
 	log.Printf("POST /api/admin/friends: %v", err)
 	writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal_error"})
+}
+
+// handleAdminGetAllFriendLinks 允许站长省略 status，或指定一个有效状态。
+func (app *application) handleAdminGetAllFriendLinks(w http.ResponseWriter, r *http.Request) {
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_input"})
+		return
+	}
+	status := query.Get("status")
+	allowed := []string{"pending", "approved", "rejected", "disabled"}
+	if query.Has("status") && (len(query["status"]) != 1 || !slices.Contains(allowed, status)) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_input", "field": "status"})
+		return
+	}
+	allFriendLinks, err := app.getAllFriendLinks(status)
+	if err != nil {
+		log.Printf("%s /api/admin/friends: %v", r.Method, err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal_error"})
+		return
+	}
+	writeJSON(w, http.StatusOK, allFriendLinks)
 }

@@ -18,6 +18,8 @@
 
 开发者在 [adminInsertFriendLink](backend/store.go) 的事务内先清理满 7 天的待审记录，再用 `SELECT EXISTS` 检查同站冲突。Codex 修正了存储错误被同名局部变量遮蔽导致的空日志，统一冲突错误码并补充测试。临时 SQLite 和本机 HTTP 实测，已发布或有效待审的同站录入返回 409 `site_already_exists`，过期待审、已拒绝或已下架的同站可新建并返回 201。缺表返回 500，服务端记录一次具体错误。[存储测试](backend/store_test.go)验证了到期前 1 秒、恰好满 7 天和插入失败时的回滚。当前遇到冲突会回滚本次对其他过期待审记录的清理。后端测试和 `go vet` 通过。
 
+开发者接通了带会话校验的 [GET /api/admin/friends](backend/handlers.go)，把 `newFriendLink` 移到存储层。Codex 修正了图标与友链页的读取顺序，让管理响应排除 IP 标识，补上编号、版本、待审截止时间和状态筛选。未传 `status` 时按编号倒序返回所有可见记录，传入时只接受一个有效状态。满 7 天的待审记录仅在查询时隐藏。另把站长写入的 `defer tx.Rollback()` 恢复到事务开启后，解决冲突返回时连接未释放的问题。临时 SQLite 和本机 HTTP 验证了权限、筛选、字段、缺表错误和公开列表。[存储测试](backend/store_test.go)验证到期边界和读取不删除。后端测试和 `go vet` 通过。
+
 下架与恢复、访客申请及 Vue 页面仍待接入。007 仅在临时库执行，未改动工作库或线上库。仓库的[公网 Caddy 配置](deploy/Caddyfile.public)尚未放行友链 API，邮件提醒留到最后。
 
 ## 上一版公网发布

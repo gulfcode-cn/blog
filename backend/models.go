@@ -126,10 +126,15 @@ type friendLinkImport struct {
 	FriendURL *string `json:"friend_url"`
 }
 
-type newFriendLink struct {
+// adminFriendLink 只包含管理页可见的字段。只有待审记录有截止时间。
+type adminFriendLink struct {
 	friendLinkImport
-	Source       string
-	SiteKey      string
-	Status       string
-	PendingIPKey []byte
+	ID        int64      `json:"id"`
+	SiteKey   string     `json:"site_key"`
+	Source    string     `json:"source"`
+	Status    string     `json:"status"`
+	Version   int64      `json:"version"`
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
+	ExpiresAt *time.Time `json:"expires_at"`
 }
