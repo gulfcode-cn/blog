@@ -38,6 +38,7 @@ func (app *application) routes() *http.ServeMux {
 	mux.HandleFunc("GET /api/friends", app.handlePublicFriendLinks)
 	mux.HandleFunc("POST /api/admin/friends", app.requireAdmin(app.handleAdminInsertFriendLink))
 	mux.HandleFunc("GET /api/admin/friends", app.requireAdmin(app.handleAdminGetAllFriendLinks))
+	mux.HandleFunc("PATCH /api/admin/friends/{id}", app.requireAdmin(app.handleDisableFriend))
 	return mux
 }
 
@@ -301,33 +302,22 @@ func (app *application) handlePublicFriendLinks(w http.ResponseWriter, r *http.R
 	writeJSON(w, http.StatusOK, friendLinks)
 }
 
+// hasAdminOrigin 按服务端配置核对管理页来源，代理后的 Go 地址可能与浏览器所见的地址不同。
+func (app *application) hasAdminOrigin(r *http.Request) bool {
+	origins := r.Header.Values("Origin")
+	return len(origins) == 1 && origins[0] != "" && origins[0] != "null" && origins[0] == app.adminOrigin
+}
+
 // handleAdminInsertFriendLink 直接发布站长录入的友链，路由由 requireAdmin 保护。
 func (app *application) handleAdminInsertFriendLink(w http.ResponseWriter, r *http.Request) {
-	// 代理后的 Go 地址可能和浏览器打开的管理页不同，按服务端配置精确比较来源。
-	origins := r.Header.Values("Origin")
-	if len(origins) != 1 || origins[0] == "" || origins[0] == "null" || origins[0] != app.adminOrigin {
+	if !app.hasAdminOrigin(r) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "forbidden_origin"})
 		return
 	}
 
 	link, err := readFriendLinkInput(w, r)
 	if err != nil {
-		var invalid *friendLinkValidationError
-		var tooLarge *http.MaxBytesError
-		switch {
-		case errors.As(err, &invalid):
-			writeJSON(w, http.StatusBadRequest, map[string]string{
-				"error":   "invalid_input",
-				"field":   invalid.Field,
-				"message": invalid.Message,
-			})
-		case errors.As(err, &tooLarge):
-			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "body_too_large"})
-		case errors.Is(err, errFriendLinkMediaType):
-			writeJSON(w, http.StatusUnsupportedMediaType, map[string]string{"error": "unsupported_media_type"})
-		default:
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_input"})
-		}
+		writeFriendLinkInputError(w, err)
 		return
 	}
 	err = app.adminInsertFriendLink(link.Input, link.SiteKey)
@@ -363,4 +353,48 @@ func (app *application) handleAdminGetAllFriendLinks(w http.ResponseWriter, r *h
 		return
 	}
 	writeJSON(w, http.StatusOK, allFriendLinks)
+}
+
+// handleDisableFriend 目前只接受下架操作，避免把其他动作误当成下架。
+func (app *application) handleDisableFriend(w http.ResponseWriter, r *http.Request) {
+	if !app.hasAdminOrigin(r) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "forbidden_origin"})
+		return
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_friend_id"})
+		return
+	}
+	data, err := readFriendLinkBody(w, r)
+	if err != nil {
+		writeFriendLinkInputError(w, err)
+		return
+	}
+	var input friendLinkAction
+	if err := json.Unmarshal(data, &input, json.RejectUnknownMembers(true)); err != nil {
+		writeFriendLinkInputError(w, err)
+		return
+	}
+	if input.Action != "disable" {
+		writeFriendLinkInputError(w, invalidFriendField("action", `must be "disable"`))
+		return
+	}
+	if input.Version <= 0 {
+		writeFriendLinkInputError(w, invalidFriendField("version", "must be a positive integer"))
+		return
+	}
+
+	link, err := app.disableFriendLink(id, input.Version)
+	switch {
+	case err == nil:
+		writeJSON(w, http.StatusOK, link)
+	case errors.Is(err, sql.ErrNoRows):
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "friend_link_not_found"})
+	case errors.Is(err, errFriendLinkConflict):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "friend_link_conflict"})
+	default:
+		log.Printf("PATCH /api/admin/friends/%d: %v", id, err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal_error"})
+	}
 }

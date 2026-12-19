@@ -350,12 +350,31 @@ func (app *application) adminInsertFriendLink(fl friendLinkImport, siteKey strin
 	return nil
 }
 
+const selectAdminFriendLink = `
+	SELECT id, site_key, name, url, icon_url, friend_url, source, status, version, created_at, updated_at
+	FROM friend_links`
+
+// scanAdminFriendLink 复用同一列顺序，既能读取列表的当前行，也能读取下架后的单行。
+func scanAdminFriendLink(row interface{ Scan(...any) error }) (adminFriendLink, error) {
+	var fl adminFriendLink
+	var createdAt, updatedAt int64
+	if err := row.Scan(&fl.ID, &fl.SiteKey, &fl.Name, &fl.URL, &fl.IconURL, &fl.FriendURL,
+		&fl.Source, &fl.Status, &fl.Version, &createdAt, &updatedAt); err != nil {
+		return adminFriendLink{}, fmt.Errorf("scan admin friend link: %w", err)
+	}
+	fl.CreatedAt = time.Unix(createdAt, 0)
+	fl.UpdatedAt = time.Unix(updatedAt, 0)
+	if fl.Status == "pending" {
+		expiresAt := fl.CreatedAt.Add(friendApplicationLifetime)
+		fl.ExpiresAt = &expiresAt
+	}
+	return fl, nil
+}
+
 // getAllFriendLinks 按编号倒序读取管理列表。status 为空时保留所有状态，过期待审只隐藏、不删除。
 func (app *application) getAllFriendLinks(status string) ([]adminFriendLink, error) {
 	allFriendLinks := make([]adminFriendLink, 0)
-	rows, err := app.db.Query(`
-		SELECT id, site_key, name, url, icon_url, friend_url, source, status, version, created_at, updated_at
-		FROM friend_links
+	rows, err := app.db.Query(selectAdminFriendLink+`
 		WHERE (? = '' OR status = ?)
 		  AND (status <> 'pending' OR created_at > ?)
 		ORDER BY id DESC
@@ -366,17 +385,9 @@ func (app *application) getAllFriendLinks(status string) ([]adminFriendLink, err
 	defer rows.Close()
 
 	for rows.Next() {
-		var fl adminFriendLink
-		var createdAt, updatedAt int64
-		if err := rows.Scan(&fl.ID, &fl.SiteKey, &fl.Name, &fl.URL, &fl.IconURL, &fl.FriendURL,
-			&fl.Source, &fl.Status, &fl.Version, &createdAt, &updatedAt); err != nil {
-			return nil, fmt.Errorf("scan admin friend link: %w", err)
-		}
-		fl.CreatedAt = time.Unix(createdAt, 0)
-		fl.UpdatedAt = time.Unix(updatedAt, 0)
-		if fl.Status == "pending" {
-			expiresAt := fl.CreatedAt.Add(friendApplicationLifetime)
-			fl.ExpiresAt = &expiresAt
+		fl, err := scanAdminFriendLink(rows)
+		if err != nil {
+			return nil, err
 		}
 		allFriendLinks = append(allFriendLinks, fl)
 	}
@@ -384,6 +395,43 @@ func (app *application) getAllFriendLinks(status string) ([]adminFriendLink, err
 		return nil, fmt.Errorf("iterate admin friend links: %w", err)
 	}
 	return allFriendLinks, nil
+}
+
+var errFriendLinkConflict = errors.New("friend link status or version changed")
+
+// disableFriendLink 只下架站长读取时的那个版本。版本比较和递增由同一条 UPDATE 完成。
+func (app *application) disableFriendLink(id, version int64) (adminFriendLink, error) {
+	tx, err := app.db.Begin()
+	if err != nil {
+		return adminFriendLink{}, fmt.Errorf("begin transaction to disable friend link %d: %w", id, err)
+	}
+	defer tx.Rollback()
+
+	result, err := tx.Exec(`
+		UPDATE friend_links
+		SET status = 'disabled', version = version + 1, updated_at = ?
+		WHERE id = ? AND version = ? AND status = 'approved'
+	`, time.Now().Unix(), id, version)
+	if err != nil {
+		return adminFriendLink{}, fmt.Errorf("disable friend link %d: %w", id, err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return adminFriendLink{}, fmt.Errorf("count updated friend links: %w", err)
+	}
+
+	// 同一事务内按 ID 读回。不存在时返回 sql.ErrNoRows，仍存在却没更新才是冲突。
+	fl, err := scanAdminFriendLink(tx.QueryRow(selectAdminFriendLink+" WHERE id = ?", id))
+	if err != nil {
+		return adminFriendLink{}, err
+	}
+	if affected != 1 {
+		return adminFriendLink{}, errFriendLinkConflict
+	}
+	if err := tx.Commit(); err != nil {
+		return adminFriendLink{}, fmt.Errorf("commit transaction to disable friend link %d: %w", id, err)
+	}
+	return fl, nil
 }
 
 // insertFriendLink 只写入一条友链，事务由调用方提交或回滚。邮件提醒关闭时沿用通知字段的默认值。

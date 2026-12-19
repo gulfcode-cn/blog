@@ -212,6 +212,93 @@ func TestAdminFriendLinks(t *testing.T) {
 	}
 }
 
+func TestDisableFriendLinkRoute(t *testing.T) {
+	app := testApplication(t)
+	const origin = "http://127.0.0.1:5173"
+	app.adminOrigin = origin
+	token, err := app.createAdminSession()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = app.db.Exec(`
+		INSERT INTO friend_links (id, site_key, name, url, source, status, created_at, updated_at)
+		VALUES (7, 'a.example', '纸船', 'https://a.example/', 'admin', 'approved', 1, 1)
+	`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := app.routes()
+	patch := func(id, body, source, media string, loggedIn bool, status int) map[string]any {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodPatch, "/api/admin/friends/"+id, strings.NewReader(body))
+		if loggedIn {
+			r.AddCookie(&http.Cookie{Name: "admin_session", Value: token})
+		}
+		if source != "" {
+			r.Header.Set("Origin", source)
+		}
+		r.Header.Set("Content-Type", media)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		var result map[string]any
+		if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil || w.Code != status || (status != 200 && result["error"] == nil) {
+			t.Fatalf("PATCH %s: want %d, got %d %s, err=%v", id, status, w.Code, w.Body, err)
+		}
+		return result
+	}
+	const media = "application/json"
+	const v1 = `{"action":"disable","version":1}`
+	patch("7", v1, origin, media, false, 401)
+	patch("7", v1, "", media, true, 403)
+	patch("7", v1, "https://other.example", media, true, 403)
+	patch("7", v1, origin, "text/plain", true, 415)
+	patch("7", v1+strings.Repeat(" ", maxFriendLinkBytes), origin, media, true, 413)
+	for _, id := range []string{"0", "-1", "abc", "9223372036854775808"} {
+		patch(id, v1, origin, media, true, 400)
+	}
+	for _, body := range []string{
+		`{"action":"disable"}`, `{"action":"disable","version":0}`, `{"action":"disable","version":-1}`,
+		`{"version":1}`, `{"action":"restore","version":1}`, `{"status":"disabled","version":1}`,
+		`{"action":"disable","version":1,"version":1}`, v1 + "{}",
+	} {
+		patch("7", body, origin, media, true, 400)
+	}
+	patch("8", v1, origin, media, true, 404)
+
+	// A 和 B 同时看到版本 1。A 下架后，即便带最新版本，也不能再次下架。
+	got := patch("7", v1, origin, media, true, 200)
+	if got["id"] != float64(7) || got["version"] != float64(2) || got["status"] != "disabled" || got["name"] != "纸船" {
+		t.Fatalf("updated link: %v", got)
+	}
+	patch("7", v1, origin, media, true, 409)
+	patch("7", `{"action":"disable","version":2}`, origin, media, true, 409)
+	app.db.SetMaxIdleConns(0)
+	if w := getResponse(t, app, "/api/friends", 200); w.Body.String() != "[]" {
+		t.Fatalf("disabled link still public: %s", w.Body)
+	}
+
+	// 仅在测试库模拟恢复至版本 3。此时状态重新满足条件，只有版本号能拦住 B 的旧请求。
+	if _, err := app.db.Exec(`UPDATE friend_links SET status = 'approved', version = version + 1 WHERE id = 7`); err != nil {
+		t.Fatal(err)
+	}
+	if conflict := patch("7", v1, origin, media, true, 409); conflict["error"] != "friend_link_conflict" {
+		t.Fatalf("stale request: %v", conflict)
+	}
+	links, err := app.getAllFriendLinks("approved")
+	if err != nil || len(links) != 1 || links[0].Version != 3 {
+		t.Fatalf("stale request changed record: %+v, err=%v", links, err)
+	}
+	if got := patch("7", `{"action":"disable","version":3}`, origin, media, true, 200); got["version"] != float64(4) {
+		t.Fatalf("refreshed request: %v", got)
+	}
+	if _, err := app.db.Exec("DROP TABLE friend_links"); err != nil {
+		t.Fatal(err)
+	}
+	if got := patch("7", v1, origin, media, true, 500); !reflect.DeepEqual(got, map[string]any{"error": "internal_error"}) {
+		t.Fatalf("database failure: %v", got)
+	}
+}
+
 func TestPublicFriendLinks(t *testing.T) {
 	app := testApplication(t)
 	const path = "/api/friends"

@@ -31,9 +31,11 @@ VITE_DATA_SOURCE=api npm run dev
 
 打开 `/learning` 并展开课程清单。浏览器请求 `5173/api/...`，Vite 将其代理到 Go 的 8080；两个服务需要同时运行。
 
-站长录入友链的 `POST /api/admin/friends` 要求有效管理员会话，并校验浏览器发送的 `Origin`。Go 启动时读取 `BLOG_ADMIN_ORIGIN`，默认允许 `http://127.0.0.1:5173`。若管理页使用其他地址，在启动 Go 时指定浏览器地址栏中的协议、主机和端口，例如 `BLOG_ADMIN_ORIGIN=http://127.0.0.1:5175 go run .`。不要带路径、末尾斜杠或使用代理转发的目标地址。来源缺失或不匹配会返回 403。该检查目前只用于这条路由。
+站长录入友链的 `POST /api/admin/friends` 和下架友链的 `PATCH /api/admin/friends/{id}` 要求有效管理员会话，并校验浏览器发送的 `Origin`。Go 启动时读取 `BLOG_ADMIN_ORIGIN`，默认允许 `http://127.0.0.1:5173`。若管理页使用其他地址，在启动 Go 时指定浏览器地址栏中的协议、主机和端口，例如 `BLOG_ADMIN_ORIGIN=http://127.0.0.1:5175 go run .`。不要带路径、末尾斜杠或使用代理转发的目标地址。来源缺失或不匹配会返回 403。
 
 登录后用 `GET /api/admin/friends` 查看管理列表，按编号倒序排列。可用 `?status=pending` 筛选待审申请，其他可选值为 `approved`、`rejected` 和 `disabled`。省略参数可查看全部状态，空值、重复或未知状态返回 400。待审记录的 `expires_at` 为创建后 7 天，过期记录自动隐藏。其他状态的 `expires_at` 为 `null`。响应包含 `id` 和 `version`，不含待审 IP 标识或邮件通知字段。
+
+下架时把管理列表中这条记录的 `id` 填入路径，把读取到的 `version` 原样放入 JSON。例如，站长看到编号 7 的友链处于 `approved`、版本为 3，就向 `PATCH /api/admin/friends/7` 发送 `{"action":"disable","version":3}`。成功返回 200 和更新后的管理记录，状态为 `disabled`，版本为 4。记录不存在返回 404，状态或版本不匹配返回 409。遇到 409 应刷新记录并重新核对，避免自动换成最新版本重试。目前仅支持 `disable`。
 
 ## 文件职责
 

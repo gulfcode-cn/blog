@@ -138,3 +138,9 @@ type adminFriendLink struct {
 	UpdatedAt time.Time  `json:"updated_at"`
 	ExpiresAt *time.Time `json:"expires_at"`
 }
+
+// friendLinkAction 携带站长选择的操作和页面上看到的版本。目标状态由服务端决定。
+type friendLinkAction struct {
+	Action  string `json:"action"`
+	Version int64  `json:"version"`
+}

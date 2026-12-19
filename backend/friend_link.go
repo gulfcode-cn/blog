@@ -40,20 +40,24 @@ func invalidFriendField(field, message string) error {
 	return &friendLinkValidationError{Field: field, Message: message}
 }
 
-// readFriendLinkInput 读取站长和访客共用的资料。调用方将 errFriendLinkMediaType 映射为 415，
-// 将 *http.MaxBytesError 映射为 413，其余输入错误映射为 400。
-func readFriendLinkInput(w http.ResponseWriter, r *http.Request) (preparedFriendLink, error) {
+// readFriendLinkBody 在解析友链资料或管理操作之前统一限制正文类型和大小。
+func readFriendLinkBody(w http.ResponseWriter, r *http.Request) ([]byte, error) {
 	mediaType, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" || len(r.Header.Values("Content-Type")) != 1 {
-		return preparedFriendLink{}, errFriendLinkMediaType
+		return nil, errFriendLinkMediaType
 	}
 	if charset, ok := params["charset"]; ok && !strings.EqualFold(charset, "utf-8") {
-		return preparedFriendLink{}, errFriendLinkMediaType
+		return nil, errFriendLinkMediaType
 	}
 
 	body := http.MaxBytesReader(w, r.Body, maxFriendLinkBytes)
 	defer body.Close()
-	data, err := io.ReadAll(body)
+	return io.ReadAll(body)
+}
+
+// readFriendLinkInput 读取站长和访客共用的资料。
+func readFriendLinkInput(w http.ResponseWriter, r *http.Request) (preparedFriendLink, error) {
+	data, err := readFriendLinkBody(w, r)
 	if err != nil {
 		return preparedFriendLink{}, err
 	}

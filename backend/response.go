@@ -28,3 +28,23 @@ func writeCourseImportValidationError(w http.ResponseWriter, err error) {
 	}
 	writeJSON(w, http.StatusBadRequest, body)
 }
+
+// writeFriendLinkInputError 让站长录入和下架使用相同的输入错误格式。
+func writeFriendLinkInputError(w http.ResponseWriter, err error) {
+	var invalid *friendLinkValidationError
+	var tooLarge *http.MaxBytesError
+	switch {
+	case errors.As(err, &invalid):
+		writeJSON(w, http.StatusBadRequest, map[string]string{
+			"error":   "invalid_input",
+			"field":   invalid.Field,
+			"message": invalid.Message,
+		})
+	case errors.As(err, &tooLarge):
+		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "body_too_large"})
+	case errors.Is(err, errFriendLinkMediaType):
+		writeJSON(w, http.StatusUnsupportedMediaType, map[string]string{"error": "unsupported_media_type"})
+	default:
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_input"})
+	}
+}
