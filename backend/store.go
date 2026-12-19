@@ -403,26 +403,9 @@ func (app *application) disableFriendLink(id, version int64) (adminFriendLink, e
 	}
 	defer tx.Rollback()
 
-	result, err := tx.Exec(`
-		UPDATE friend_links
-		SET status = 'disabled', version = version + 1, updated_at = ?
-		WHERE id = ? AND version = ? AND status = 'approved'
-	`, time.Now().Unix(), id, version)
-	if err != nil {
-		return adminFriendLink{}, fmt.Errorf("disable friend link %d: %w", id, err)
-	}
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return adminFriendLink{}, fmt.Errorf("count updated friend links: %w", err)
-	}
-
-	// 同一事务内按 ID 读回。不存在时返回 sql.ErrNoRows，仍存在却没更新才是冲突。
-	fl, err := scanAdminFriendLink(tx.QueryRow(selectAdminFriendLink+" WHERE id = ?", id))
+	fl, err := updateFriendLinkStatus(tx, id, version, "approved", "disabled")
 	if err != nil {
 		return adminFriendLink{}, err
-	}
-	if affected != 1 {
-		return adminFriendLink{}, errFriendLinkConflict
 	}
 	if err := tx.Commit(); err != nil {
 		return adminFriendLink{}, fmt.Errorf("commit transaction to disable friend link %d: %w", id, err)
@@ -459,19 +442,32 @@ func (app *application) restoreFriendLink(id, version int64) (adminFriendLink, e
 		return adminFriendLink{}, errFriendSiteExists
 	}
 
+	fl, err := updateFriendLinkStatus(tx, id, version, "disabled", "approved")
+	if err != nil {
+		return adminFriendLink{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return adminFriendLink{}, fmt.Errorf("commit transaction to restore friend link %d: %w", id, err)
+	}
+	return fl, nil
+}
+
+// updateFriendLinkStatus 按原状态和版本更新友链并读回结果。调用方指定允许的状态变化并管理事务。
+func updateFriendLinkStatus(tx *sql.Tx, id, version int64, oldStatus, newStatus string) (adminFriendLink, error) {
 	result, err := tx.Exec(`
 		UPDATE friend_links
-		SET status = 'approved', version = version + 1, updated_at = ?
-		WHERE id = ? AND version = ? AND status = 'disabled'
-	`, time.Now().Unix(), id, version)
+		SET status = ?, version = version + 1, updated_at = ?
+		WHERE id = ? AND version = ? AND status = ?
+	`, newStatus, time.Now().Unix(), id, version, oldStatus)
 	if err != nil {
-		return adminFriendLink{}, fmt.Errorf("restore friend link %d: %w", id, err)
+		return adminFriendLink{}, fmt.Errorf("update friend link %d from %s to %s: %w", id, oldStatus, newStatus, err)
 	}
 	affected, err := result.RowsAffected()
 	if err != nil {
 		return adminFriendLink{}, fmt.Errorf("count updated friend links: %w", err)
 	}
 
+	// 同一事务内按 ID 读回。不存在时返回 sql.ErrNoRows，仍存在却没更新才是冲突。
 	fl, err := scanAdminFriendLink(tx.QueryRow(selectAdminFriendLink+" WHERE id = ?", id))
 	if err != nil {
 		return adminFriendLink{}, err
@@ -480,9 +476,6 @@ func (app *application) restoreFriendLink(id, version int64) (adminFriendLink, e
 		return adminFriendLink{}, errFriendLinkConflict
 	}
 
-	if err := tx.Commit(); err != nil {
-		return adminFriendLink{}, fmt.Errorf("commit transaction to restore friend link %d: %w", id, err)
-	}
 	return fl, nil
 }
 

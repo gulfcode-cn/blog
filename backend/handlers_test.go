@@ -277,8 +277,8 @@ func TestDisableFriendLinkRoute(t *testing.T) {
 		t.Fatalf("disabled link still public: %s", w.Body)
 	}
 
-	// 仅在测试库模拟恢复至版本 3。此时状态重新满足条件，只有版本号能拦住 B 的旧请求。
-	if _, err := app.db.Exec(`UPDATE friend_links SET status = 'approved', version = version + 1 WHERE id = 7`); err != nil {
+	// 调用存储方法恢复至版本 3。此时状态重新满足条件，只有版本号能拦住 B 的旧请求。
+	if _, err := app.restoreFriendLink(7, 2); err != nil {
 		t.Fatal(err)
 	}
 	if conflict := patch("7", v1, origin, media, true, 409); conflict["error"] != "friend_link_conflict" {
