@@ -29,7 +29,7 @@ func writeCourseImportValidationError(w http.ResponseWriter, err error) {
 	writeJSON(w, http.StatusBadRequest, body)
 }
 
-// writeFriendLinkInputError 让站长录入和下架使用相同的输入错误格式。
+// writeFriendLinkInputError 统一友链录入、下架和恢复的输入错误格式。
 func writeFriendLinkInputError(w http.ResponseWriter, err error) {
 	var invalid *friendLinkValidationError
 	var tooLarge *http.MaxBytesError

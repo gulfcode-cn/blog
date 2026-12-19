@@ -212,7 +212,7 @@ func TestAdminFriendLinks(t *testing.T) {
 	}
 }
 
-func TestDisableFriendLinkRoute(t *testing.T) {
+func TestChangeFriendLinkStatusRoute(t *testing.T) {
 	app := testApplication(t)
 	const origin = "http://127.0.0.1:5173"
 	app.adminOrigin = origin
@@ -222,7 +222,8 @@ func TestDisableFriendLinkRoute(t *testing.T) {
 	}
 	_, err = app.db.Exec(`
 		INSERT INTO friend_links (id, site_key, name, url, source, status, created_at, updated_at)
-		VALUES (7, 'a.example', '纸船', 'https://a.example/', 'admin', 'approved', 1, 1)
+		VALUES (7, 'a.example', '纸船', 'https://a.example/', 'admin', 'approved', 1, 1),
+		       (9, 'a.example', '旧站', 'https://a.example/', 'admin', 'disabled', 1, 1)
 	`)
 	if err != nil {
 		t.Fatal(err)
@@ -248,6 +249,7 @@ func TestDisableFriendLinkRoute(t *testing.T) {
 	}
 	const media = "application/json"
 	const v1 = `{"action":"disable","version":1}`
+	const restoreV1 = `{"action":"restore","version":1}`
 	patch("7", v1, origin, media, false, 401)
 	patch("7", v1, "", media, true, 403)
 	patch("7", v1, "https://other.example", media, true, 403)
@@ -258,12 +260,19 @@ func TestDisableFriendLinkRoute(t *testing.T) {
 	}
 	for _, body := range []string{
 		`{"action":"disable"}`, `{"action":"disable","version":0}`, `{"action":"disable","version":-1}`,
-		`{"version":1}`, `{"action":"restore","version":1}`, `{"status":"disabled","version":1}`,
+		`{"version":1}`, `{"action":"approved","version":1}`, `{"status":"disabled","version":1}`,
 		`{"action":"disable","version":1,"version":1}`, v1 + "{}",
 	} {
 		patch("7", body, origin, media, true, 400)
 	}
 	patch("8", v1, origin, media, true, 404)
+	// 7 已发布，9 已下架但与 7 同站，两种冲突需要给出不同的错误码。
+	if got := patch("7", restoreV1, origin, media, true, 409); got["error"] != "friend_link_conflict" {
+		t.Fatalf("restore published link: %v", got)
+	}
+	if got := patch("9", restoreV1, origin, media, true, 409); got["error"] != "site_already_exists" {
+		t.Fatalf("restore duplicate site: %v", got)
+	}
 
 	// A 和 B 同时看到版本 1。A 下架后，即便带最新版本，也不能再次下架。
 	got := patch("7", v1, origin, media, true, 200)
@@ -277,10 +286,13 @@ func TestDisableFriendLinkRoute(t *testing.T) {
 		t.Fatalf("disabled link still public: %s", w.Body)
 	}
 
-	// 调用存储方法恢复至版本 3。此时状态重新满足条件，只有版本号能拦住 B 的旧请求。
-	if _, err := app.restoreFriendLink(7, 2); err != nil {
-		t.Fatal(err)
+	// 恢复也走同一条 PATCH 路由，只有当前版本才能恢复。
+	patch("7", restoreV1, origin, media, true, 409)
+	got = patch("7", `{"action":"restore","version":2}`, origin, media, true, 200)
+	if got["id"] != float64(7) || got["version"] != float64(3) || got["status"] != "approved" || got["name"] != "纸船" {
+		t.Fatalf("restored link: %v", got)
 	}
+	// 恢复后状态重新满足下架条件，只有版本号能拦住 B 的旧请求。
 	if conflict := patch("7", v1, origin, media, true, 409); conflict["error"] != "friend_link_conflict" {
 		t.Fatalf("stale request: %v", conflict)
 	}

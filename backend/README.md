@@ -31,11 +31,13 @@ VITE_DATA_SOURCE=api npm run dev
 
 打开 `/learning` 并展开课程清单。浏览器请求 `5173/api/...`，Vite 将其代理到 Go 的 8080；两个服务需要同时运行。
 
-站长录入友链的 `POST /api/admin/friends` 和下架友链的 `PATCH /api/admin/friends/{id}` 要求有效管理员会话，并校验浏览器发送的 `Origin`。Go 启动时读取 `BLOG_ADMIN_ORIGIN`，默认允许 `http://127.0.0.1:5173`。若管理页使用其他地址，在启动 Go 时指定浏览器地址栏中的协议、主机和端口，例如 `BLOG_ADMIN_ORIGIN=http://127.0.0.1:5175 go run .`。不要带路径、末尾斜杠或使用代理转发的目标地址。来源缺失或不匹配会返回 403。
+站长录入友链的 `POST /api/admin/friends` 和下架、恢复共用的 `PATCH /api/admin/friends/{id}` 要求有效管理员会话，并校验浏览器发送的 `Origin`。Go 启动时读取 `BLOG_ADMIN_ORIGIN`，默认允许 `http://127.0.0.1:5173`。若管理页使用其他地址，在启动 Go 时指定浏览器地址栏中的协议、主机和端口，例如 `BLOG_ADMIN_ORIGIN=http://127.0.0.1:5175 go run .`。不要带路径、末尾斜杠或使用代理转发的目标地址。来源缺失或不匹配会返回 403。
 
 登录后用 `GET /api/admin/friends` 查看管理列表，按编号倒序排列。可用 `?status=pending` 筛选待审申请，其他可选值为 `approved`、`rejected` 和 `disabled`。省略参数可查看全部状态，空值、重复或未知状态返回 400。待审记录的 `expires_at` 为创建后 7 天，过期记录自动隐藏。其他状态的 `expires_at` 为 `null`。响应包含 `id` 和 `version`，不含待审 IP 标识或邮件通知字段。
 
-下架时把管理列表中这条记录的 `id` 填入路径，把读取到的 `version` 原样放入 JSON。例如，站长看到编号 7 的友链处于 `approved`、版本为 3，就向 `PATCH /api/admin/friends/7` 发送 `{"action":"disable","version":3}`。成功返回 200 和更新后的管理记录，状态为 `disabled`，版本为 4。记录不存在返回 404，状态或版本不匹配返回 409。遇到 409 应刷新记录并重新核对，避免自动换成最新版本重试。目前仅支持 `disable`。
+下架和恢复时，把管理列表中的 `id` 填入路径，把读取到的 `version` 原样放入 JSON。例如，向 `PATCH /api/admin/friends/7` 发送 `{"action":"disable","version":3}`，成功后编号 7 的友链从 `approved` 变为 `disabled`，版本为 4。复核后向同一路径发送 `{"action":"restore","version":4}`，成功后恢复为 `approved`，版本为 5。两种操作成功时都返回 200 和更新后的管理记录。
+
+目前 `action` 只接受 `disable` 和 `restore`，其他值返回 400。记录不存在返回 404。状态或版本不匹配返回 409 `friend_link_conflict`，恢复时同站已有有效待审或已发布记录则返回 409 `site_already_exists`。遇到 409 应刷新管理列表并重新核对，避免自动换成最新版本重试。
 
 ## 文件职责
 
@@ -46,7 +48,7 @@ VITE_DATA_SOURCE=api npm run dev
 | `store.go` | 参数化 SQL、结果读取、排序与课程新增事务 |
 | `course_import.go` | 课程 JSON 结构检查、文本规范化和 v1 输入校验 |
 | `handlers.go` | 注册路由、解析路径 ID、选择 HTTP 状态码 |
-| `request.go` | 核对管理页来源，检查 JSON 请求的 Content-Type 并按指定上限读取正文，当前供友链录入和下架共用 |
+| `request.go` | 核对管理页来源，检查 JSON 请求的 Content-Type 并按指定上限读取正文，当前供友链录入、下架和恢复共用 |
 | `response.go` | 共用 JSON 响应输出，当前统一设置 Cache-Control: no-store |
 | `password.go` | 加载管理员密码记录、校验密码（记录须先通过加载校验） |
 | `password_test.go` | 临时记录上的密码校验和启动失败检查 |

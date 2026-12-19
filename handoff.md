@@ -28,7 +28,9 @@
 
 2026-12-20，Codex 将下架和恢复共用的条件更新、行数检查和读回提取为 [updateFriendLinkStatus](backend/store.go)，事务仍由调用方管理。[下架测试](backend/handlers_test.go)改用恢复存储方法。后端测试和 `go vet` 通过。临时库实测同一事务内下架再恢复后可以整体回滚，本机 HTTP 验证恢复后公开列表可见，旧版本下架返回 409。
 
-目前 PATCH 仅支持下架，提交 `restore` 仍返回 400。恢复的 HTTP 分发、访客申请、审核和 Vue 页面仍待接入。007 仅在临时库执行，未改动工作库或线上库。仓库的[公网 Caddy 配置](deploy/Caddyfile.public)尚未放行友链 API，邮件提醒留到最后。
+开发者在 [PATCH /api/admin/friends/{id}](backend/handlers.go) 合并了下架和恢复，按 `action` 分发。Codex 清理了两个旧处理函数，修正动作提示和日志，更新了[路由测试](backend/handlers_test.go)。后端测试和 `go vet` 通过。本机 HTTP 与临时 SQLite 实测同一路径下架再恢复，版本从 1 变为 2、3，重连后公开列表先隐藏再显示。状态或版本冲突和同站冲突分别返回 409 `friend_link_conflict` 与 409 `site_already_exists`。旧试验路径 `/api/admin/friends/restore/{id}` 返回 404。
+
+访客申请、审核和 Vue 页面仍待接入。007 仅在临时库执行，未改动工作库或线上库。仓库的[公网 Caddy 配置](deploy/Caddyfile.public)尚未放行友链 API，邮件提醒留到最后。
 
 ## 上一版公网发布
 

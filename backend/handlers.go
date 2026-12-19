@@ -38,7 +38,7 @@ func (app *application) routes() *http.ServeMux {
 	mux.HandleFunc("GET /api/friends", app.handlePublicFriendLinks)
 	mux.HandleFunc("POST /api/admin/friends", app.requireAdmin(app.handleAdminInsertFriendLink))
 	mux.HandleFunc("GET /api/admin/friends", app.requireAdmin(app.handleAdminGetAllFriendLinks))
-	mux.HandleFunc("PATCH /api/admin/friends/{id}", app.requireAdmin(app.handleDisableFriend))
+	mux.HandleFunc("PATCH /api/admin/friends/{id}", app.requireAdmin(app.handleChangeFriendLinkStatus))
 	return mux
 }
 
@@ -349,8 +349,8 @@ func (app *application) handleAdminGetAllFriendLinks(w http.ResponseWriter, r *h
 	writeJSON(w, http.StatusOK, allFriendLinks)
 }
 
-// handleDisableFriend 目前只接受下架操作，避免把其他动作误当成下架。
-func (app *application) handleDisableFriend(w http.ResponseWriter, r *http.Request) {
+// handleChangeFriendLinkStatus 按站长提交的操作分发下架和恢复请求，统一处理版本与站点冲突。
+func (app *application) handleChangeFriendLinkStatus(w http.ResponseWriter, r *http.Request) {
 	if !app.hasAdminOrigin(r) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "forbidden_origin"})
 		return
@@ -370,16 +370,22 @@ func (app *application) handleDisableFriend(w http.ResponseWriter, r *http.Reque
 		writeFriendLinkInputError(w, err)
 		return
 	}
-	if input.Action != "disable" {
-		writeFriendLinkInputError(w, invalidFriendField("action", `must be "disable"`))
-		return
-	}
 	if input.Version <= 0 {
 		writeFriendLinkInputError(w, invalidFriendField("version", "must be a positive integer"))
 		return
 	}
 
-	link, err := app.disableFriendLink(id, input.Version)
+	var link adminFriendLink
+	switch input.Action {
+	case "restore":
+		link, err = app.restoreFriendLink(id, input.Version)
+	case "disable":
+		link, err = app.disableFriendLink(id, input.Version)
+	default:
+		writeFriendLinkInputError(w, invalidFriendField("action", `must be "disable" or "restore"`))
+		return
+	}
+
 	switch {
 	case err == nil:
 		writeJSON(w, http.StatusOK, link)
@@ -387,8 +393,10 @@ func (app *application) handleDisableFriend(w http.ResponseWriter, r *http.Reque
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "friend_link_not_found"})
 	case errors.Is(err, errFriendLinkConflict):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "friend_link_conflict"})
+	case errors.Is(err, errFriendSiteExists):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "site_already_exists"})
 	default:
-		log.Printf("PATCH /api/admin/friends/%d: %v", id, err)
+		log.Printf("PATCH /api/admin/friends/%d (%s): %v", id, input.Action, err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal_error"})
 	}
 }
