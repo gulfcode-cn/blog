@@ -2,7 +2,7 @@
 
 > 新工作台已成为 `/` 首页。旧公开首页与全站搜索侧栏已移除；`/preview` 旧链接自动跳转。管理页入口为 **http://127.0.0.1:5173/studio/progress**，目前首页不放入口，可收藏该地址。实际交互范围见 [视觉与交互设计](../docs/frontend-interaction-design.md)。
 
-Vue 3 前端。展示名为 `gulfcode`，GitHub 账号为 `gulfcode-cn`。前端核心目录在这里，Go 和 SQLite 位于 `backend/`。API 模式已接入贡献日历、公开项目时间轴、仓库同步与勾选、课程读取、管理员登录与退出、学习项状态保存和新课程导入。mock 模式保留独立的本地编辑与导入原型。
+Vue 3 前端。展示名为 `gulfcode`，GitHub 账号为 `gulfcode-cn`。前端核心目录在这里，Go 和 SQLite 位于 `backend/`。API 模式已接入贡献日历、公开项目时间轴、仓库同步与勾选、课程读取、管理员登录与退出、学习项状态保存、新课程导入和[友链管理与公开展示](#友链管理与公开展示)。mock 模式保留独立的本地编辑与导入原型。
 
 ## 本地启动
 
@@ -32,7 +32,8 @@ npm run preview
 - `/` 使用深浅两套海图等深线。中央是原像素头像、弧形姓名、单弧和 Mail 圆点。四张入口卡在手机上排为两列。底栏显示北京时间与输入方式。[桌面实图](../docs/references/workspace-v2-desktop-home.png) · [手机实图](../docs/references/workspace-v2-mobile-home.png)
 - `/project`：当前项目目录、内容搜索、可拖动缩放的水面时间轴与 README 阅读窗口。点击侧栏项目或按 Enter 可打开详情。API 模式只展示已勾选的仓库，以创建时间排序，详情包含简介、语言、仓库与 GitHub README 入口。mock 模式沿用附带 README 和目录的本地快照。头像缩小平移到左上，环绕姓名同步展开。
 - `/learning`：课程版本与学习清单；`?course=id` 在新外壳内显示课程详情占位。沿用已有 mock/API 数据边界。侧栏按课程 → 类别文件夹 → 具体学习项展开，点击学习项会定位并高亮对应行；清单按 Lectures / Labs / Homework / Projects 纵列排列，无实验或作业时省略对应列；窄屏在清单内部横向滚动。
-- `/blog` 与 `/friend` 共用访客框架，目前各有一个本地空状态。手记封面旁的「浏览项目」打开 Project，双岛旁的「打开 Mail」会在 Friend 原地打开联系窗口。
+- `/blog` 暂无文章，手记封面旁的「浏览项目」打开 Project。
+- `/friend` 展示已发布的友链。目录和搜索结果可定位卡片，点击卡片在新标签页打开主页。空列表保留双岛插画，Mail 仍在原地打开。
 - About、Mail、README、终端均可拖动、关闭及最小化到底栏。标题栏支持 Alt + 方向键移动；README 恢复阅读位置，终端最小化保留输入。窗口状态仅在本次页面会话中保留。
 - Project 贡献图位于水面下方，独立于时间轴拖动和缩放。点节点会触发短暂水下光圈。悬停、点击和键盘聚焦可查看日期与次数，方向键或 hjkl 移动，Home / End 到首尾。小屏可局部横向滚动。
 - 贡献图默认从今年 1 月 1 日显示到 UTC 今天。桌面从右侧切换年份，手机从图表上方切换。往年显示完整日历年。mock 模式标注样例，API 模式用同一份 Go 快照切换年份。
@@ -43,6 +44,7 @@ npm run preview
 - `/preview`、`/preview/:section`：自动跳到对应的新地址，并保留查询参数。`/courses/:id` 跳到 `/learning?course=id`。未知页面仍显示 404。
 - `/studio/progress`：API 模式登录后选择课程、逐项保存状态到 Go；mock 模式仅撤销或应用到本次预览。
 - `/studio/projects`：API 模式登录后可同步 GitHub 公开仓库，勾选或取消会立即保存。mock 模式使用独立演示清单。
+- `/studio/friends` 在 API 模式下支持登录后直接发布、按状态查看、下架和恢复。mock 模式只显示如何进入 API 模式，访客页显示标明样例的空列表。
 - `/studio/import`：API 模式下，登录、选择 v1 JSON、预览并确认新增课程，网页中的同版本更新待接入差异预览。mock 模式支持文件选择、拖放、示例下载、可编辑预览、重复版本差异、取消与确认。
 - 界面支持中文/英文切换；语言与主题偏好保存到 `localStorage`，业务数据不存入其中。
 - 导航栏太阳表示当前浅色，点击切到深色并变成月亮；点击月亮切回浅色。覆盖首页、课程占位页、管理原型及错误页。
@@ -78,6 +80,7 @@ GET /api/course-editions
 GET /api/course-editions/{id}/items
 GET /api/github/contributions
 GET /api/github/repositories/gulfcode-cn
+GET /api/friends
 ```
 
 字段遵循 [现有系统设计](../docs/design.md)。没有新增后端路由。列表成功时必须返回 JSON 数组，空列表为 `[]`；学习项必须属于请求的课程版本。接口模式中的错误会显示错误与重试入口，**不会回退为样例并假装读取成功**。请求默认 10 秒超时，属于当前前端实现设置，并非产品性能承诺。
@@ -89,6 +92,29 @@ GET /api/github/repositories/gulfcode-cn
 - 请求失败或 JSON 格式异常时，日历区提供重试。项目时间轴仍可操作。浏览器只读本地接口，后台同步由 Go 调度。
 
 若已有开发库尚缺 `contribution_calendar` 和 `day`，接口会返回 500。备份后从 `backend/` 对该库执行一次 `sqlite3 -bail data/blog.db < migrations/005_add_contribution_calendar_day.sql`；使用最新 `schema.sql` 创建的新库已含这两张表。Go 服务读取已有快照无需令牌，后台拉取新的贡献日历才需要服务端环境变量 `BLOG_GITHUB_TOKEN`。
+
+## 友链管理与公开展示
+
+本地 Go 需要 `friend_links` 表。新库的 `schema.sql` 已包含该表。已有开发库可在 WSL 的 `backend/` 目录用 `sqlite3 -readonly data/blog.db ".tables"` 查看。仅当已有 `repository` 且缺少 `friend_links` 时，先备份再执行一次[迁移 007](../backend/migrations/007_add_friend_links.sql)。以下命令针对本机开发库。
+
+```sh
+cd ~/blog_project/backend
+sqlite3 -readonly data/blog.db ".backup 'data/blog.before-007-$(date +%Y%m%d-%H%M%S).db'" &&
+  sqlite3 -bail data/blog.db < migrations/007_add_friend_links.sql
+```
+
+从 `backend/` 运行 `go run .`，在另一个 WSL 终端从 `frontend/` 运行 `VITE_DATA_SOURCE=api npm run dev`。打开[友链管理页](http://127.0.0.1:5173/studio/friends)登录。管理写入校验浏览器地址栏的来源，换主机名或端口时需同步设置 [BLOG_ADMIN_ORIGIN](../backend/README.md#启动和检查)。
+
+打开开发者工具的 Network，选 Fetch/XHR，过滤 `friends`。浏览器向 5173 发请求，开发时 Vite 转交给 8080 的 Go。
+
+| 操作 | 请求和可观察的结果 |
+| --- | --- |
+| 登录后打开或刷新管理列表 | `GET /api/admin/friends` 读取管理记录。状态筛选在这份列表上进行，不额外发送请求。 |
+| 填昵称、HTTPS 主页并直接发布 | 图标与对方友链页可选，预览只展示文字。`POST /api/admin/friends` 返回 201 后重新读取列表。 |
+| 下架或恢复 | `PATCH /api/admin/friends/{id}` 只发送操作和当前版本。下架采用响应中的新记录，恢复后重读列表以同步过期清理。409 或结果不明时只重读，由站长核对后决定下一步。 |
+| 打开[公开友链页](http://127.0.0.1:5173/friend)或切回该标签页 | `GET /api/friends` 只返回已发布站点的 `name`、`url`、`icon_url`。站点数、卡片、目录与搜索同时更新。搜索只筛选本页已读取的昵称和主页。 |
+
+可以在两个管理标签页打开同一条版本为 1 的记录。在第一个标签页下架，第二个仍用版本 1 下架时应看到 409 提示。核对刷新后的版本 2，再点击恢复，成功后版本为 3。切回访客页可以看到该卡片重新出现。当前尚无访客申请或审核操作。
 
 ## 仓库管理与访客联调
 
@@ -141,6 +167,8 @@ mock 模式仍为原有演示管理页，不请求认证接口。管理员使用
 | `src/components/` | 课程卡片、时间轴、浮动窗口、目录搜索和导入预览等 |
 | `src/composables/useBlog.js` | 样例状态与读取接口之间的边界 |
 | `src/lib/api.js` | 课程读取、管理员认证和单项状态保存请求、超时和响应检查 |
+| `src/lib/friends.js` | 公开与管理友链接口、外链格式和响应检查 |
+| `src/components/WorkspaceFriends.vue`、`src/components/StudioFriends.vue` | 公开卡片与图标回退、管理表单与状态操作 |
 | `src/lib/contributions.js` → `src/components/WorkspaceContributions.vue` | 请求贡献快照、按覆盖范围补出逐日格子，显示在 Project 时间轴下方 |
 | `src/components/StudioAuth.vue` | 管理页登录卡片、状态查询、错误提示与退出 |
 | `src/components/StudioProgress.vue` | API 模式学习项草稿、逐项保存、撤销与错误提示 |

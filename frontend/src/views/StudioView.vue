@@ -12,12 +12,18 @@ import StudioAuth from '../components/StudioAuth.vue'
 import StudioProgress from '../components/StudioProgress.vue'
 import StudioRepositories from '../components/StudioRepositories.vue'
 import StudioCourseImport from '../components/StudioCourseImport.vue'
+import StudioFriends from '../components/StudioFriends.vue'
 import { LEARNING_KINDS } from '../lib/learning-kinds.js'
 const route = useRoute()
 const { state, isDemo, loadEditions, loadItems, saveDemoStatuses, saveDemoSelection } = useBlog()
 const { t, locale } = useLanguage()
 const activeTab = computed(() => route.params.tab || 'progress')
-const tabs = [{ key: 'progress', label: 'editProgress', icon: 'book' }, { key: 'projects', label: 'selectProjects', icon: 'grid' }, { key: 'import', label: 'importPlan', icon: 'upload' }]
+const tabs = [
+  { key: 'progress', label: 'editProgress', icon: 'book' },
+  { key: 'projects', label: 'selectProjects', icon: 'grid' },
+  { key: 'import', label: 'importPlan', icon: 'upload' },
+  { key: 'friends', label: 'manageFriends', icon: 'friends' },
+]
 const editionId = ref(null)
 const statuses = ref({})
 const selections = ref(state.repositories.filter((repo) => repo.selected).map((repo) => repo.id))
@@ -75,7 +81,7 @@ onUnmounted(() => window.removeEventListener('beforeunload', beforeUnload))
 </script>
 
 <template>
-  <div class="studio-page"><RouterLink class="text-link back-link" to="/"><AppIcon name="back" :size="16" />{{ t('backHome') }}</RouterLink>
+  <div class="studio-page" :class="{ 'studio-friends-page': activeTab === 'friends' }"><RouterLink class="text-link back-link" to="/"><AppIcon name="back" :size="16" />{{ t('backHome') }}</RouterLink>
     <div class="studio-heading"><h1>{{ t('studioTitle') }}</h1><p>{{ t('studioIntro') }}</p></div>
     <div class="notice studio-notice"><AppIcon name="info" :size="19" /><p>{{ t(isDemo ? 'studioNotice' : 'apiStudioNotice') }}</p></div>
     <nav class="studio-tabs" :aria-label="t('studioTitle')"><RouterLink v-for="tab in tabs" :key="tab.key" :to="`/studio/${tab.key}`" :class="{ active: activeTab === tab.key }" :aria-current="activeTab === tab.key ? 'page' : undefined"><AppIcon :name="tab.icon" :size="18" />{{ t(tab.label) }}</RouterLink></nav>
@@ -94,6 +100,7 @@ onUnmounted(() => window.removeEventListener('beforeunload', beforeUnload))
         </template>
       </section>
       <section v-else-if="activeTab === 'projects'" class="studio-panel" aria-labelledby="selection-heading"><div class="panel-heading"><h2 id="selection-heading">{{ t('selectProjects') }}</h2><p>{{ t('projectSelectionHint') }}</p></div><p class="selection-count">{{ t('selectedCount', { count: selections.length }) }}</p><div class="repo-selection"><label v-for="repo in state.repositories" :key="repo.id" class="repo-choice" :class="{ selected: selections.includes(repo.id) }"><input v-model="selections" type="checkbox" :value="repo.id" @change="applied = false" /><AppIcon name="folder" :size="23" /><span><strong>{{ repo.name }}</strong><span>{{ repo.description?.[locale] || t('noDescription') }}</span></span><span class="tag subtle">{{ t('repoSample') }}</span></label></div><div class="form-actions"><span class="small muted" aria-live="polite">{{ projectsDirty ? t('unapplied') : '' }}</span><button class="button button-secondary" :disabled="!projectsDirty" @click="resetSelections">{{ t('discard') }}</button><button class="button button-primary" :disabled="!projectsDirty" @click="applySelections">{{ t('applyPreview') }}<AppIcon name="check" :size="16" /></button></div></section>
+      <p v-else-if="activeTab === 'friends'" class="notice" role="status">{{ t('friendsApiOnly') }}</p>
       <ImportPreview v-else @dirty="importDirty = $event" />
     </template>
     <template v-else>
@@ -104,6 +111,7 @@ onUnmounted(() => window.removeEventListener('beforeunload', beforeUnload))
       <template v-else-if="activeTab === 'import'">
         <StudioCourseImport v-if="editorOpened" :authenticated="authState === 'authenticated'" :locked="authBusy" @saving="apiSaving = $event" @unauthorized="authPanel.checkSession()" />
       </template>
+      <StudioFriends v-else-if="activeTab === 'friends'" :authenticated="authState === 'authenticated'" :locked="authBusy" @dirty="apiDirty = $event" @saving="apiSaving = $event" @unauthorized="authPanel.checkSession()" />
       <StudioProgress v-else-if="editorOpened" :authenticated="authState === 'authenticated'" :locked="authBusy" @dirty="apiDirty = $event" @saving="apiSaving = $event" @unauthorized="authPanel.checkSession()" />
     </template>
   </div>

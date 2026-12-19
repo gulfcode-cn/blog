@@ -10,19 +10,29 @@ import ContentState from './ContentState.vue'
 import AppIcon from './AppIcon.vue'
 import WorkspaceJournal from './WorkspaceJournal.vue'
 import WorkspaceIslands from './WorkspaceIslands.vue'
+import WorkspaceFriends from './WorkspaceFriends.vue'
 
-const props = defineProps({ section: String, query: String, projects: Array, courses: Array, searchLoading: Boolean, searchIncomplete: Boolean })
+const props = defineProps({ section: String, query: String, projects: Array, courses: Array, friends: Array, searchLoading: Boolean, searchIncomplete: Boolean })
 const contributions = ref(null)
+const friendList = ref(null)
 const timeline = ref(null), cards = new Map()
 async function chooseCourse(id, kind, itemId, focus) { await nextTick(); await cards.get(id)?.reveal(kind, itemId, focus) }
-defineExpose({ chooseCourse, chooseProject: id => timeline.value?.focusProject(id) })
+defineExpose({
+  chooseCourse,
+  chooseProject: id => timeline.value?.focusProject(id),
+  chooseFriend: url => friendList.value?.focusFriend(url),
+})
 const emit = defineEmits(['readme', 'mail'])
-const { state, loadEditions, loadProjects } = useBlog()
+const { state, isDemo, loadEditions, loadProjects, loadFriends } = useBlog()
 const { t, locale } = useLanguage()
 const ui = (zh, en) => locale.value === 'zh' ? zh : en
+const emptyFriends = computed(() => state.friendsState === 'ready' && !state.friends.length && !props.query.trim())
 const inventory = computed(() => {
   if (props.section === 'blog') return ui('0 篇文章', '0 posts')
-  if (props.section === 'friend') return ui('0 个站点', '0 sites')
+  if (props.section === 'friend' && state.friendsState === 'ready') {
+    const n = props.friends.length
+    return (isDemo ? ui('样例 · ', 'Demo · ') : '') + ui(`${n} 个站点`, `${n} ${n === 1 ? 'site' : 'sites'}`)
+  }
   if (props.section === 'project' && state.projectsState === 'ready') {
     const n = props.projects.length
     return ui(`${n} 个仓库`, `${n} ${n === 1 ? 'repository' : 'repositories'}`)
@@ -44,7 +54,13 @@ watch(() => props.section, section => { if (section === 'learning') loadEditions
   <div class="wk-inner-content" :class="`wk-${section}-content`">
     <div class="wk-page-heading">
       <div><span class="wk-page-path">~/{{ section }}</span><h2>{{ section }}</h2></div>
-      <span v-if="inventory" class="wk-count">{{ inventory }}</span>
+      <div v-if="section === 'friend' && !emptyFriends" class="wk-friend-actions">
+        <button class="wk-inline-link" aria-haspopup="dialog" @click="emit('mail', $event)">
+          <AppIcon name="mail" :size="16" />{{ ui('打开 Mail', 'Open Mail') }}
+        </button>
+        <span v-if="inventory" class="wk-count">{{ inventory }}</span>
+      </div>
+      <span v-else-if="inventory" class="wk-count">{{ inventory }}</span>
     </div>
     <div v-if="section === 'project'" class="wk-project-scene">
       <ContentState v-if="state.projectsState !== 'ready'" :state="state.projectsState === 'idle' ? 'loading' : state.projectsState" :error="state.projectsError" @retry="loadProjects" />
@@ -59,6 +75,12 @@ watch(() => props.section, section => { if (section === 'learning') loadEditions
       <ContentState v-else-if="searchLoading" state="loading" />
       <ContentState v-else-if="searchIncomplete" :title="t('loadError')" />
       <ContentState v-else :title="query ? t('searchEmpty') : t('noCourses')" :note="query ? t('searchEmptyHint') : t('noCoursesNote')" />
+    </template>
+    <template v-else-if="section === 'friend' && !emptyFriends">
+      <ContentState v-if="state.friendsState !== 'ready'" :state="state.friendsState === 'idle' ? 'loading' : state.friendsState"
+        :error="state.friendsError" @retry="loadFriends" />
+      <WorkspaceFriends v-else-if="friends.length" ref="friendList" :links="friends" />
+      <ContentState v-else icon="friends" :title="t('searchEmpty')" :note="ui('试试站点昵称或主页地址。', 'Try a site name or homepage URL.')" />
     </template>
     <section v-else-if="section === 'blog' || section === 'friend'" class="wk-empty-feature">
       <div class="wk-empty-plate">

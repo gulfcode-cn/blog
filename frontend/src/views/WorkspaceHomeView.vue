@@ -26,7 +26,7 @@ const route = useRoute(), router = useRouter()
 const { locale, t, toggleLanguage } = useLanguage()
 const ui = (zh, en) => locale.value === 'zh' ? zh : en
 const { theme, toggleSoftTheme } = useTheme()
-const { state, isDemo, loadProjects } = useBlog()
+const { state, isDemo, loadProjects, loadFriends } = useBlog()
 const content = ref(null)
 const section = computed(() => route.params.section || 'home')
 const isHome = computed(() => section.value === 'home')
@@ -59,7 +59,10 @@ const titleOnlyReadme = computed(() => {
   const repo = readme.value
   return isDemo && repo?.files?.length === 1 && repo.files[0].name === 'README.md' && repo.readme?.trim() === `# ${repo.name}`
 })
-const { projects: matchingRepos, courses: matchingCourses, results: searchResults, searching, loading: searchLoading, incomplete: searchIncomplete, retry: retrySearch } = useWorkspaceSearch(section, query)
+const {
+  projects: matchingRepos, courses: matchingCourses, friends: matchingFriends,
+  results: searchResults, searching, loading: searchLoading, incomplete: searchIncomplete, retry: retrySearch,
+} = useWorkspaceSearch(section, query)
 async function chooseCourse(id, kind, itemId, focus = true) {
   if (section.value !== 'learning') return
   if (route.query.course) await router.replace('/learning')
@@ -79,9 +82,14 @@ async function chooseProject(id, event) {
   await showReadme(repo, { currentTarget: trigger })
   if (innerWidth < 761) sidebarOpen.value = false
 }
+function chooseFriend(url) {
+  content.value?.chooseFriend(url)
+  if (innerWidth < 761) sidebarOpen.value = false
+}
 function selectSearchResult(result, event) {
   if (!result) return
   if (result.type === 'project') return chooseProject(result.projectId, event)
+  if (result.type === 'friend') return chooseFriend(result.key)
   return chooseCourse(result.courseId, result.kind, result.itemId)
 }
 function searchEnter(event) {
@@ -265,7 +273,13 @@ function completeCommand() {
   if (!completion.cd && match === 'cd') completion = null
 }
 
-watch(section, name => { if (name === 'project') loadProjects() }, { immediate: true })
+watch(section, name => {
+  if (name === 'project') loadProjects()
+  if (name === 'friend') loadFriends()
+}, { immediate: true })
+function refreshVisibleFriends() {
+  if (section.value === 'friend' && !document.hidden) loadFriends({ background: true })
+}
 watch(() => state.projectsState, status => {
   if (isDemo || status === 'loading' || !windows.readme) return
   const updated = state.projects.find(project => project.id === readme.value?.id)
@@ -279,9 +293,18 @@ onMounted(async () => {
   requestAnimationFrame(() => { identityReady.value = true })
   observer = new ResizeObserver(scheduleMeasure); observer.observe(desktop.value); observer.observe(composition.value)
   window.addEventListener('resize', scheduleMeasure); document.addEventListener('keydown', keyboard)
+  document.addEventListener('visibilitychange', refreshVisibleFriends)
   clockTimer = setInterval(() => { now.value = new Date() }, 1000)
 })
-onBeforeUnmount(() => { drawerFeedback.forEach(animation => animation.cancel()); clearInterval(clockTimer); cancelAnimationFrame(resizeFrame); observer?.disconnect(); window.removeEventListener('resize', scheduleMeasure); document.removeEventListener('keydown', keyboard) })
+onBeforeUnmount(() => {
+  drawerFeedback.forEach(animation => animation.cancel())
+  clearInterval(clockTimer)
+  cancelAnimationFrame(resizeFrame)
+  observer?.disconnect()
+  window.removeEventListener('resize', scheduleMeasure)
+  document.removeEventListener('keydown', keyboard)
+  document.removeEventListener('visibilitychange', refreshVisibleFriends)
+})
 </script>
 
 <template>
@@ -315,11 +338,17 @@ onBeforeUnmount(() => { drawerFeedback.forEach(animation => animation.cancel());
             <label class="wk-search"><AppIcon name="search" :size="17" /><input v-model="query" :placeholder="ui('搜索本栏', 'Search this section')" :aria-label="`${ui('搜索', 'Search')} ${section}`" type="search" @keydown.enter="searchEnter" /><button v-if="query" type="button" class="wk-search-clear" :aria-label="ui('清空搜索', 'Clear search')" @click="clearSearch"><AppIcon name="close" :size="14" /></button></label>
             <button v-show="!searching" class="wk-tree-root" :aria-expanded="treeOpen" @click="treeOpen = !treeOpen"><AppIcon name="chevron" :size="14" :class="{ folded: !treeOpen }" />~/{{ section }}</button>
             <WorkspaceSearchResults v-if="searching" :results="searchResults" :loading="searchLoading" :incomplete="searchIncomplete" @select="selectSearchResult" @retry="retrySearch" />
-            <WorkspaceDirectory ref="directory" :active-project="windows.readme && readme?.id" v-show="treeOpen && !searching" :section="section" :courses="matchingCourses" :projects="matchingRepos" @project="chooseProject" @course="chooseCourse" />
+            <WorkspaceDirectory ref="directory" :active-project="windows.readme && readme?.id" v-show="treeOpen && !searching"
+              :section="section" :courses="matchingCourses" :projects="matchingRepos" :friends="matchingFriends"
+              @project="chooseProject" @course="chooseCourse" @friend="chooseFriend" />
             <pre class="wk-sidebar-art" aria-hidden="true" v-text="sidebarArt"></pre>
             <span class="wk-sidebar-caption">~/{{ section }}</span>
           </aside></div>
-          <div class="wk-content-surface"><Transition name="wk-page" mode="out-in"><WorkspaceContent :key="section" ref="content" :section="section" :query="query" :projects="matchingRepos" :courses="matchingCourses" :search-loading="searchLoading" :search-incomplete="searchIncomplete" @readme="showReadme" @mail="openWindow('mail', $event)" /></Transition></div>
+          <div class="wk-content-surface"><Transition name="wk-page" mode="out-in">
+            <WorkspaceContent :key="section" ref="content" :section="section" :query="query" :projects="matchingRepos"
+              :courses="matchingCourses" :friends="matchingFriends" :search-loading="searchLoading" :search-incomplete="searchIncomplete"
+              @readme="showReadme" @mail="openWindow('mail', $event)" />
+          </Transition></div>
         </div></Transition>
       </main>
     </div>

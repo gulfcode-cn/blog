@@ -47,7 +47,7 @@ export function validateItems(value, editionId) {
   return value.map(row => ({ ...row, is_outdated: row.is_outdated ?? false }))
 }
 
-export async function requestJson(path, { timeout = 10000, fetcher = fetch, method = 'GET', body } = {}) {
+export async function requestJson(path, { timeout = 10000, fetcher = fetch, method = 'GET', body, expectedStatus } = {}) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeout)
   try {
@@ -63,15 +63,17 @@ export async function requestJson(path, { timeout = 10000, fetcher = fetch, meth
     const isJson = type.toLowerCase().includes('application/json')
     if (!response.ok) {
       const error = new ApiError(response.status === 404 ? 'not_found' : 'request_failed', response.status)
-      if (fileBody && response.status === 400 && isJson) {
-        const validation = await response.json().catch(() => null)
-        if (validation?.error === 'invalid_course_import' && isText(validation.field) && isText(validation.message)) {
-          error.validation = { field: validation.field, message: validation.message }
+      if (isJson && [400, 409].includes(response.status)) {
+        const detail = await response.json().catch(() => null)
+        if (isText(detail?.error)) error.reason = detail.error
+        if (isText(detail?.field)) error.field = detail.field
+        if (fileBody && error.reason === 'invalid_course_import' && error.field && isText(detail.message)) {
+          error.validation = { field: error.field, message: detail.message }
         }
       }
       throw error
     }
-    if (!isJson) throw new ApiError('invalid_response')
+    if (!isJson || (expectedStatus !== undefined && response.status !== expectedStatus)) throw new ApiError('invalid_response')
     try {
       return await response.json()
     } catch (error) {

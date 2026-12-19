@@ -30,7 +30,9 @@
 
 开发者在 [PATCH /api/admin/friends/{id}](backend/handlers.go) 合并了下架和恢复，按 `action` 分发。Codex 清理了两个旧处理函数，修正动作提示和日志，更新了[路由测试](backend/handlers_test.go)。后端测试和 `go vet` 通过。本机 HTTP 与临时 SQLite 实测同一路径下架再恢复，版本从 1 变为 2、3，重连后公开列表先隐藏再显示。状态或版本冲突和同站冲突分别返回 409 `friend_link_conflict` 与 409 `site_already_exists`。旧试验路径 `/api/admin/friends/restore/{id}` 返回 404。
 
-访客申请、审核和 Vue 页面仍待接入。007 仅在临时库执行，未改动工作库或线上库。仓库的[公网 Caddy 配置](deploy/Caddyfile.public)尚未放行友链 API，邮件提醒留到最后。
+2026-12-20，Codex 接通了 [Vue 友链管理和公开展示](frontend/README.md#友链管理与公开展示)。`/studio/friends` 复用管理员会话，支持文字预览、直接发布、状态筛选、下架和恢复。`/friend` 的卡片、计数、目录和搜索共用公开列表。前端单测、API 模式构建、94 项 Chromium 测试通过。另用 Chromium 经 Vite 访问真实 Go 和临时 SQLite，验证登录、发布、下架、恢复、退出、两标签页旧版本冲突和重复录入，重连查到版本 3。用临时数据补齐另外三种状态，实测同站待审时恢复返回 409，访客看不到未发布记录。已查看桌面和手机宽度截图，界面体验待开发者确认。
+
+开发库只读检查有 `repository`，尚无 `friend_links`。[备份与迁移 007 步骤](frontend/README.md#友链管理与公开展示)仅在临时库验证，未改工作库或线上库。下一阶段为访客申请和审核。仓库的[公网 Caddy 配置](deploy/Caddyfile.public)尚未放行友链 API，邮件提醒留到最后。
 
 ## 上一版公网发布
 

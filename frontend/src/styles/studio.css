@@ -56,6 +56,33 @@ label > input, label > select { margin-top: 8px; }
 .repo-choice strong { font-size: 16px; font-weight: 550; overflow-wrap: anywhere; }
 .repo-choice > span > span { color: var(--muted); font-size: 14px; line-height: 1.6; }
 .repo-choice .tag { flex-shrink: 0; }
+.studio-friends-page .studio-auth:has(.studio-auth-actions) { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 12px 18px; margin: 0 0 24px; max-width: none; min-height: 0; }
+.studio-friends-page .studio-auth:has(.studio-auth-actions) .studio-auth-status { margin: 0 auto 0 0; }
+.studio-friends-page .studio-auth:has(.studio-auth-actions) .studio-auth-note { display: none; }
+.studio-friends { overflow-wrap: anywhere; }
+.friend-form { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(260px, 1fr); gap: 24px; margin-bottom: 16px; }
+.friend-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 20px; }
+.friend-label, .friend-actions, .friend-summary, .friend-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.friend-label { justify-content: space-between; gap: 4px; margin-bottom: 8px; }
+.friend-label small { font-size: 12px; font-variant-numeric: tabular-nums; }
+.friend-preview { display: flex; flex-direction: column; gap: 5px; border: 1px solid var(--line); border-radius: 16px; padding: 18px; background: var(--surface); }
+.friend-preview h3 { font-size: 13px; font-weight: 500; color: var(--muted); }
+.friend-preview strong { font-size: 18px; margin-top: 6px; }
+.friend-preview p { font-size: 14px; line-height: 1.5; }
+.friend-actions { justify-content: flex-end; margin-top: auto; padding-top: 12px; }
+.friend-toolbar { margin: 32px 0 14px; gap: 12px; }
+.friend-toolbar h2 { font-size: 21px; font-weight: 600; }
+.friend-toolbar .text-link { margin-right: auto; }
+.friend-toolbar select { width: auto; max-width: 100%; }
+.friend-records { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.friend-records li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: center; border-bottom: 1px solid var(--line); padding: 18px 0; font-size: 14px; }
+.friend-summary { gap: 8px 12px; margin-bottom: 6px; }
+.friend-summary strong { font-size: 16px; }
+.friend-summary .approved { color: var(--success); }
+.friend-summary .pending { color: var(--warning); }
+.friend-records p { margin-top: 4px; color: var(--muted); }
+.friend-records a { color: var(--accent); }
+.friend-records a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .import-steps { display: flex; list-style: none; padding: 0; margin: 0 0 28px; gap: 35px; color: var(--muted); }
 .import-steps li { display: flex; align-items: center; gap: 9px; font-size: 14px; }
 .import-steps li > span { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; }
@@ -99,6 +126,7 @@ label > input, label > select { margin-top: 8px; }
 
 @media (max-width: 800px) {
   .edit-control .status-badge { display: none; }
+  .friend-form { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 640px) {
   .studio-page { padding-top: 22px; }
@@ -106,7 +134,7 @@ label > input, label > select { margin-top: 8px; }
   .studio-heading h1 { font-size: 30px; }
   .studio-heading > p { font-size: 14px; }
   .notice { font-size: 14px; }
-  .studio-tabs { justify-content: space-between; gap: 8px; }
+  .studio-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; }
   .studio-tabs a { gap: 6px; font-size: 14px; }
   .studio-tabs a svg { width: 16px; }
   .panel-heading h2 { font-size: 21px; }
@@ -122,6 +150,11 @@ label > input, label > select { margin-top: 8px; }
   .repo-choice > span > span { font-size: 14px; }
   .repo-choice .tag { margin-left: 66px; }
   .repo-choice > span:not(.tag) { flex-basis: calc(100% - 83px); }
+  .friend-fields, .friend-records li { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .friend-records .button { justify-self: start; }
+  .friend-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .friend-toolbar select { width: 100%; }
+  .friend-toolbar .text-link { justify-self: end; margin-right: 0; }
   .import-steps { gap: 10px; justify-content: space-between; }
   .import-steps li { font-size: 12px; gap: 6px; }
   .drop-zone { padding: 32px 15px; }
