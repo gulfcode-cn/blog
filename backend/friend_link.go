@@ -3,8 +3,6 @@ package main
 import (
 	"encoding/json/v2"
 	"errors"
-	"io"
-	"mime"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -18,7 +16,6 @@ import (
 const maxFriendLinkBytes = 8 << 10
 
 var errFriendSiteExists = errors.New("friend site already exists")
-var errFriendLinkMediaType = errors.New("expected application/json")
 
 // preparedFriendLink 将可保存的资料与服务端计算的结果分开，客户端不能提交后两个字段。
 type preparedFriendLink struct {
@@ -40,24 +37,9 @@ func invalidFriendField(field, message string) error {
 	return &friendLinkValidationError{Field: field, Message: message}
 }
 
-// readFriendLinkBody 在解析友链资料或管理操作之前统一限制正文类型和大小。
-func readFriendLinkBody(w http.ResponseWriter, r *http.Request) ([]byte, error) {
-	mediaType, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || mediaType != "application/json" || len(r.Header.Values("Content-Type")) != 1 {
-		return nil, errFriendLinkMediaType
-	}
-	if charset, ok := params["charset"]; ok && !strings.EqualFold(charset, "utf-8") {
-		return nil, errFriendLinkMediaType
-	}
-
-	body := http.MaxBytesReader(w, r.Body, maxFriendLinkBytes)
-	defer body.Close()
-	return io.ReadAll(body)
-}
-
 // readFriendLinkInput 读取站长和访客共用的资料。
 func readFriendLinkInput(w http.ResponseWriter, r *http.Request) (preparedFriendLink, error) {
-	data, err := readFriendLinkBody(w, r)
+	data, err := readJSONBody(w, r, maxFriendLinkBytes)
 	if err != nil {
 		return preparedFriendLink{}, err
 	}

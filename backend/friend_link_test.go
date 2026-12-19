@@ -194,13 +194,13 @@ func TestFriendLinkRequestLimits(t *testing.T) {
 	for _, contentType := range []string{"", "text/plain", "application/json; charset=gbk", "application/json; bad"} {
 		r := friendLinkRequest(valid)
 		r.Header.Set("Content-Type", contentType)
-		if _, err := readFriendLinkInput(httptest.NewRecorder(), r); !errors.Is(err, errFriendLinkMediaType) {
+		if _, err := readFriendLinkInput(httptest.NewRecorder(), r); !errors.Is(err, errUnsupportedMediaType) {
 			t.Errorf("Content-Type %q: %v", contentType, err)
 		}
 	}
 	duplicate := friendLinkRequest(valid)
 	duplicate.Header.Add("Content-Type", "text/plain")
-	if _, err := readFriendLinkInput(httptest.NewRecorder(), duplicate); !errors.Is(err, errFriendLinkMediaType) {
+	if _, err := readFriendLinkInput(httptest.NewRecorder(), duplicate); !errors.Is(err, errUnsupportedMediaType) {
 		t.Errorf("duplicate Content-Type: %v", err)
 	}
 	full := valid + strings.Repeat(" ", 8192-len(valid))

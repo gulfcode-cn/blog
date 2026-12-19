@@ -366,7 +366,7 @@ func (app *application) handleDisableFriend(w http.ResponseWriter, r *http.Reque
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_friend_id"})
 		return
 	}
-	data, err := readFriendLinkBody(w, r)
+	data, err := readJSONBody(w, r, maxFriendLinkBytes)
 	if err != nil {
 		writeFriendLinkInputError(w, err)
 		return

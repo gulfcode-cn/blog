@@ -46,6 +46,7 @@ VITE_DATA_SOURCE=api npm run dev
 | `store.go` | 参数化 SQL、结果读取、排序与课程新增事务 |
 | `course_import.go` | 课程 JSON 结构检查、文本规范化和 v1 输入校验 |
 | `handlers.go` | 注册路由、解析路径 ID、选择 HTTP 状态码 |
+| `request.go` | 检查 JSON 请求的 Content-Type 并按指定上限读取正文，当前供友链录入和下架共用 |
 | `response.go` | 共用 JSON 响应输出，当前统一设置 Cache-Control: no-store |
 | `password.go` | 加载管理员密码记录、校验密码（记录须先通过加载校验） |
 | `password_test.go` | 临时记录上的密码校验和启动失败检查 |
