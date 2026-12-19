@@ -278,6 +278,75 @@ func TestAdminInsertFriendLinkReturnsCommitError(t *testing.T) {
 	}
 }
 
+func TestRestoreFriendLink(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		app := testApplication(t)
+		created := time.Now().Add(-7*24*time.Hour + time.Second).Unix()
+		_, err := app.db.Exec(`
+			INSERT INTO friend_links
+				(id, site_key, name, url, source, status, version, friend_url, pending_ip_key, created_at, updated_at)
+			VALUES
+				(1, 'a.example', 'A', 'https://a.example/', 'admin', 'disabled', 2, NULL, NULL, 1, 2),
+				(2, 'a.example', 'B', 'https://a.example/', 'visitor', 'pending', 1, 'https://a.example/f', zeroblob(32), ?, ?),
+				(3, 'a.example', 'C', 'https://a.example/', 'admin', 'disabled', 4, NULL, NULL, 1, 2)
+		`, created, created)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantError := func(id, version int64, want error) {
+			t.Helper()
+			if _, err := app.restoreFriendLink(id, version); !errors.Is(err, want) {
+				t.Fatalf("restore %d at version %d: got %v, want %v", id, version, err, want)
+			}
+		}
+		wantError(9, 1, sql.ErrNoRows)
+		wantError(2, 1, errFriendLinkConflict)
+		wantError(1, 2, errFriendSiteExists) // 待审还差一秒到期。
+
+		time.Sleep(time.Second)
+		wantError(2, 1, errFriendLinkConflict) // 待审刚到期，记录仍在。
+		wantError(1, 1, errFriendLinkConflict)
+		fl, err := app.restoreFriendLink(1, 2)
+		if err != nil || fl.ID != 1 || fl.Status != "approved" || fl.Version != 3 || fl.UpdatedAt.Unix() != time.Now().Unix() {
+			t.Fatalf("restore at expiry: %+v, err=%v", fl, err)
+		}
+		wantError(2, 1, sql.ErrNoRows)       // 恢复成功后，过期待审才被清理。
+		wantError(3, 4, errFriendSiteExists) // 同站的第一条记录已恢复发布。
+		app.db.SetMaxIdleConns(0)
+		links, err := app.getAllFriendLinks("")
+		if err != nil || len(links) != 2 || !reflect.DeepEqual(links[1], fl) {
+			t.Fatalf("after reconnect: %+v, err=%v", links, err)
+		}
+		if links[0].ID != 3 || links[0].Status != "disabled" || links[0].Version != 4 {
+			t.Fatalf("site conflict changed the other link: %+v", links[0])
+		}
+	})
+}
+
+func TestRejectedFriendLinkRetention(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		app := testApplication(t)
+		cutoff := time.Now().Add(-30 * 24 * time.Hour).Unix()
+		_, err := app.db.Exec(`
+			INSERT INTO friend_links (id, site_key, name, url, friend_url, source, status, created_at, updated_at)
+			VALUES
+				(1, 'a.example', 'A', 'https://a.example/', 'https://a.example/f', 'visitor', 'rejected', 1, ?),
+				(2, 'b.example', 'B', 'https://b.example/', 'https://b.example/f', 'visitor', 'rejected', 1, ?)
+		`, cutoff, cutoff+1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fl := friendLinkImport{publicFriendLink: publicFriendLink{Name: "C", URL: "https://c.example/"}}
+		if err := app.adminInsertFriendLink(fl, "c.example"); err != nil {
+			t.Fatal(err)
+		}
+		links, err := app.getAllFriendLinks("rejected")
+		if err != nil || len(links) != 1 || links[0].ID != 2 {
+			t.Fatalf("expected only the recent rejection: %+v, err=%v", links, err)
+		}
+	})
+}
+
 func TestInsertFriendLinkUsesCallerTransaction(t *testing.T) {
 	app := testApplication(t)
 	tx, err := app.db.Begin()
