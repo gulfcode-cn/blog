@@ -302,12 +302,6 @@ func (app *application) handlePublicFriendLinks(w http.ResponseWriter, r *http.R
 	writeJSON(w, http.StatusOK, friendLinks)
 }
 
-// hasAdminOrigin 按服务端配置核对管理页来源，代理后的 Go 地址可能与浏览器所见的地址不同。
-func (app *application) hasAdminOrigin(r *http.Request) bool {
-	origins := r.Header.Values("Origin")
-	return len(origins) == 1 && origins[0] != "" && origins[0] != "null" && origins[0] == app.adminOrigin
-}
-
 // handleAdminInsertFriendLink 直接发布站长录入的友链，路由由 requireAdmin 保护。
 func (app *application) handleAdminInsertFriendLink(w http.ResponseWriter, r *http.Request) {
 	if !app.hasAdminOrigin(r) {
