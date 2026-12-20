@@ -32,17 +32,17 @@ func TestFriendLinkInputToPublicList(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := publicFriendLink{Name: "纸船", URL: "https://Paper.example:443/blog/"}
-	if link.Input.publicFriendLink != want || link.Input.FriendURL != nil || link.SiteKey != "paper.example/blog" {
+	if link.publicFriendLink != want || link.FriendURL != nil || link.SiteKey != "paper.example/blog" {
 		t.Fatalf("prepared link: %+v", link)
 	}
-	if err := app.adminInsertFriendLink(link.Input, link.SiteKey); err != nil {
+	if err := app.adminInsertFriendLink(link); err != nil {
 		t.Fatal(err)
 	}
 	other, err := readFriendLinkInput(httptest.NewRecorder(), friendLinkRequest(`{"name":"换名","url":"https://paper.example/blog"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := app.adminInsertFriendLink(other.Input, other.SiteKey); err == nil {
+	if err := app.adminInsertFriendLink(other); err == nil {
 		t.Fatal("accepted a duplicate after normalization")
 	}
 	app.db.SetMaxIdleConns(0)
@@ -57,7 +57,7 @@ func TestFriendLinkApplication(t *testing.T) {
 	for _, optional := range []string{"", `,"friend_url":null,"icon_url":null`, `,"friend_url":"　 "`} {
 		body := `{"name":"纸船","url":"https://paper.example"` + optional + "}"
 		got, err := readFriendLinkInput(httptest.NewRecorder(), friendLinkRequest(body))
-		if err != nil || got.Input.FriendURL != nil || got.Input.IconURL != nil {
+		if err != nil || got.FriendURL != nil || got.IconURL != nil {
 			t.Fatalf("optional fields: %+v, err=%v", got, err)
 		}
 		_, err = readFriendApplication(httptest.NewRecorder(), friendLinkRequest(body))
@@ -72,9 +72,9 @@ func TestFriendLinkApplication(t *testing.T) {
 	} {
 		body := `{"name":" <纸船> ","url":"https://例子.测试/","friend_url":" ` + page + ` ","icon_url":" https://cdn.example/i?v=1 "}`
 		got, err := readFriendApplication(httptest.NewRecorder(), friendLinkRequest(body))
-		if err != nil || got.SiteKey != "xn--fsqu00a.xn--0zwm56d" || got.Input.Name != "<纸船>" ||
-			got.Input.URL != "https://例子.测试/" || got.Input.FriendURL == nil || *got.Input.FriendURL != page ||
-			got.Input.IconURL == nil || *got.Input.IconURL != "https://cdn.example/i?v=1" {
+		if err != nil || got.SiteKey != "xn--fsqu00a.xn--0zwm56d" || got.Name != "<纸船>" ||
+			got.URL != "https://例子.测试/" || got.FriendURL == nil || *got.FriendURL != page ||
+			got.IconURL == nil || *got.IconURL != "https://cdn.example/i?v=1" {
 			t.Errorf("page %q: %+v, err=%v", page, got, err)
 		}
 	}
@@ -95,8 +95,8 @@ func TestFriendLinkSiteKey(t *testing.T) {
 		"https://xn--fsqu00a.xn--0zwm56d/": "xn--fsqu00a.xn--0zwm56d",
 	} {
 		got, err := prepareFriendLink(friendLinkImport{publicFriendLink: publicFriendLink{Name: "纸船", URL: raw}})
-		if err != nil || got.SiteKey != want || got.Input.URL != raw {
-			t.Errorf("%q: key=%q, URL=%q, err=%v, want key %q", raw, got.SiteKey, got.Input.URL, err, want)
+		if err != nil || got.SiteKey != want || got.URL != raw {
+			t.Errorf("%q: key=%q, URL=%q, err=%v, want key %q", raw, got.SiteKey, got.URL, err, want)
 		}
 	}
 }
@@ -130,8 +130,8 @@ func TestFriendLinkFieldLimits(t *testing.T) {
 		publicFriendLink: publicFriendLink{Name: " " + name + "　", URL: address, IconURL: &address},
 		FriendURL:        &address,
 	}
-	if got, err := prepareFriendLink(input); err != nil || got.Input.Name != name {
-		t.Fatalf("boundary input: name=%q, err=%v", got.Input.Name, err)
+	if got, err := prepareFriendLink(input); err != nil || got.Name != name {
+		t.Fatalf("boundary input: name=%q, err=%v", got.Name, err)
 	}
 	for _, value := range []string{"", "　 ", name + "船", "纸\x00船", "纸\u0085船", "\xff"} {
 		bad := input

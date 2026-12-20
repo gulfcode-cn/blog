@@ -308,20 +308,18 @@ const friendRejectionLifetime = 30 * 24 * time.Hour
 
 // newFriendLink 只用于插入，待审 IP 标识不能出现在 JSON 响应中。
 type newFriendLink struct {
-	friendLinkImport
+	preparedFriendLink
 	Source       string
-	SiteKey      string
 	Status       string
 	PendingIPKey []byte `json:"-"`
 }
 
-// adminInsertFriendLink 直接发布站长录入的友链。调用前由服务端校验资料并从 fl.URL 生成 siteKey。
-func (app *application) adminInsertFriendLink(fl friendLinkImport, siteKey string) error {
+// adminInsertFriendLink 直接发布站长录入且已通过校验的友链。
+func (app *application) adminInsertFriendLink(fl preparedFriendLink) error {
 	newFL := newFriendLink{
-		friendLinkImport: fl,
-		Source:           "admin",
-		SiteKey:          siteKey,
-		Status:           "approved",
+		preparedFriendLink: fl,
+		Source:             "admin",
+		Status:             "approved",
 	}
 	tx, err := app.db.Begin()
 	if err != nil {
@@ -333,7 +331,7 @@ func (app *application) adminInsertFriendLink(fl friendLinkImport, siteKey strin
 		return err
 	}
 
-	if existing, err := checkSiteLink(tx, siteKey); err != nil {
+	if existing, err := checkSiteLink(tx, fl.SiteKey); err != nil {
 		return err
 	} else if existing {
 		return errFriendSiteExists

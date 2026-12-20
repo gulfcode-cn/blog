@@ -36,6 +36,8 @@
 
 所有待审申请都需站长审核。`preparedFriendLink` 只保留校验后的资料和站点标识。管理页已有主页和友链页原始地址，若要提示主机名差异，可在审核时比较。隔离上述草稿后，后端测试和 `go vet` 通过。本机 HTTP 与临时 SQLite 实测站长可录入跨主机友链页，非法地址返回 400，待审样例仅管理列表可见。
 
+友链写入改用结构体嵌入。`preparedFriendLink` 嵌入 `friendLinkImport`，可以直接读取 `link.FriendURL`。`newFriendLink` 嵌入 `preparedFriendLink`，站长录入直接传入 `link`，资料和 `SiteKey` 一起传递。访客申请仍由开发者编写。隔离两处草稿后，后端测试和 `go vet` 通过。本机 HTTP 与临时 SQLite 实测站长录入返回 201，同站重复录入返回 409，管理和公开列表字段保持不变。
+
 开发库只读检查有 `repository`，尚无 `friend_links`。[备份与迁移 007 步骤](frontend/README.md#友链管理与公开展示)仅在临时库验证，未改工作库或线上库。下一阶段为访客申请和审核。仓库的[公网 Caddy 配置](deploy/Caddyfile.public)尚未放行友链 API，邮件提醒留到最后。
 
 ## 上一版公网发布

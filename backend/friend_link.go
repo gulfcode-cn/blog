@@ -19,7 +19,7 @@ var errFriendSiteExists = errors.New("friend site already exists")
 
 // preparedFriendLink 保存校验后的资料和服务端根据主页生成的站点标识。
 type preparedFriendLink struct {
-	Input   friendLinkImport
+	friendLinkImport
 	SiteKey string
 }
 
@@ -69,7 +69,7 @@ func readFriendApplication(w http.ResponseWriter, r *http.Request) (preparedFrie
 	if err != nil {
 		return preparedFriendLink{}, err
 	}
-	if link.Input.FriendURL == nil {
+	if link.FriendURL == nil {
 		return preparedFriendLink{}, invalidFriendField("friend_url", "is required")
 	}
 	return link, nil
@@ -113,7 +113,7 @@ func prepareFriendLink(input friendLinkImport) (preparedFriendLink, error) {
 			return preparedFriendLink{}, err
 		}
 	}
-	return preparedFriendLink{Input: input, SiteKey: friendSiteKey(home)}, nil
+	return preparedFriendLink{friendLinkImport: input, SiteKey: friendSiteKey(home)}, nil
 }
 
 // friendSiteKey 用校验后的主页去重，保留路径大小写和内部的斜杠，不改写跳转地址。

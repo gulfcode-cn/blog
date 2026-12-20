@@ -150,22 +150,27 @@ func TestReadPublicFriendLinksRejectsPartialResults(t *testing.T) {
 	}
 }
 
+func testPreparedFriendLink(name, home, siteKey string) preparedFriendLink {
+	return preparedFriendLink{
+		friendLinkImport: friendLinkImport{
+			publicFriendLink: publicFriendLink{Name: name, URL: home},
+		},
+		SiteKey: siteKey,
+	}
+}
+
 func TestAdminInsertFriendLink(t *testing.T) {
 	app := testApplication(t)
 	const siteKey = "paper.example/blog"
-	fl := friendLinkImport{
-		publicFriendLink: publicFriendLink{Name: "纸船", URL: "https://Paper.example:443/blog/"},
-	}
+	fl := testPreparedFriendLink("纸船", "https://Paper.example:443/blog/", siteKey)
 	before := time.Now().Unix()
-	if err := app.adminInsertFriendLink(fl, siteKey); err != nil {
+	if err := app.adminInsertFriendLink(fl); err != nil {
 		t.Fatal(err)
 	}
 	after := time.Now().Unix()
 	// 同一站点换一种地址写法，重复录入不能覆盖已发布的资料。
-	duplicate := friendLinkImport{
-		publicFriendLink: publicFriendLink{Name: "改名", URL: "https://paper.example/blog"},
-	}
-	if err := app.adminInsertFriendLink(duplicate, siteKey); !errors.Is(err, errFriendSiteExists) {
+	duplicate := testPreparedFriendLink("改名", "https://paper.example/blog", siteKey)
+	if err := app.adminInsertFriendLink(duplicate); !errors.Is(err, errFriendSiteExists) {
 		t.Fatalf("expected a site conflict, got %v", err)
 	}
 
@@ -199,8 +204,8 @@ func TestAdminInsertFriendLinkPendingExpiry(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		fl := friendLinkImport{publicFriendLink: publicFriendLink{Name: "站长录入", URL: "https://a.example/"}}
-		if err := app.adminInsertFriendLink(fl, "a.example"); !errors.Is(err, errFriendSiteExists) {
+		fl := testPreparedFriendLink("站长录入", "https://a.example/", "a.example")
+		if err := app.adminInsertFriendLink(fl); !errors.Is(err, errFriendSiteExists) {
 			t.Fatalf("one second before expiry: %v", err)
 		}
 		if links, err := app.getAllFriendLinks("pending"); err != nil || len(links) != 1 {
@@ -217,7 +222,7 @@ func TestAdminInsertFriendLinkPendingExpiry(t *testing.T) {
 		if err := app.db.QueryRow("SELECT count(*) FROM friend_links WHERE status = 'pending'").Scan(&remaining); err != nil || remaining != 1 {
 			t.Fatalf("pending rows after listing: %d, err=%v", remaining, err)
 		}
-		if err := app.adminInsertFriendLink(fl, "a.example"); err != nil {
+		if err := app.adminInsertFriendLink(fl); err != nil {
 			t.Fatalf("at expiry: %v", err)
 		}
 		app.db.SetMaxIdleConns(0)
@@ -245,8 +250,8 @@ func TestAdminInsertFriendLinkRollsBackCleanup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fl := friendLinkImport{publicFriendLink: publicFriendLink{Name: "站长录入", URL: "https://a.example/"}}
-	if err := app.adminInsertFriendLink(fl, "a.example"); err == nil || errors.Is(err, errFriendSiteExists) {
+	fl := testPreparedFriendLink("站长录入", "https://a.example/", "a.example")
+	if err := app.adminInsertFriendLink(fl); err == nil || errors.Is(err, errFriendSiteExists) {
 		t.Fatalf("expected an insert failure, got %v", err)
 	}
 	app.db.SetMaxIdleConns(0)
@@ -272,8 +277,8 @@ func TestAdminInsertFriendLinkReturnsCommitError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fl := friendLinkImport{publicFriendLink: publicFriendLink{Name: "A", URL: "https://a.example/"}}
-	if err := app.adminInsertFriendLink(fl, "a.example"); err == nil {
+	fl := testPreparedFriendLink("A", "https://a.example/", "a.example")
+	if err := app.adminInsertFriendLink(fl); err == nil {
 		t.Fatal("reported success after a failed commit")
 	}
 }
@@ -336,8 +341,8 @@ func TestRejectedFriendLinkRetention(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		fl := friendLinkImport{publicFriendLink: publicFriendLink{Name: "C", URL: "https://c.example/"}}
-		if err := app.adminInsertFriendLink(fl, "c.example"); err != nil {
+		fl := testPreparedFriendLink("C", "https://c.example/", "c.example")
+		if err := app.adminInsertFriendLink(fl); err != nil {
 			t.Fatal(err)
 		}
 		links, err := app.getAllFriendLinks("rejected")
@@ -355,12 +360,14 @@ func TestInsertFriendLinkUsesCallerTransaction(t *testing.T) {
 	}
 	defer tx.Rollback()
 	friendURL, iconURL := "https://a.example/links", "https://a.example/icon.png"
+	link := testPreparedFriendLink("A", "https://a.example/", "a.example")
+	link.FriendURL = &friendURL
+	link.IconURL = &iconURL
 	fl := newFriendLink{
-		friendLinkImport: friendLinkImport{
-			publicFriendLink: publicFriendLink{Name: "A", URL: "https://a.example/", IconURL: &iconURL},
-			FriendURL:        &friendURL,
-		},
-		Source: "visitor", SiteKey: "a.example", Status: "pending", PendingIPKey: make([]byte, 32),
+		preparedFriendLink: link,
+		Source:             "visitor",
+		Status:             "pending",
+		PendingIPKey:       make([]byte, 32),
 	}
 	if err := insertFriendLink(tx, fl); err != nil {
 		t.Fatal(err)
@@ -368,7 +375,9 @@ func TestInsertFriendLinkUsesCallerTransaction(t *testing.T) {
 	var count int
 	err = tx.QueryRow(`
 		SELECT count(*) FROM friend_links
-		WHERE friend_url = ? AND icon_url = ? AND pending_ip_key = ?
+		WHERE site_key = 'a.example' AND name = 'A' AND url = 'https://a.example/'
+		  AND source = 'visitor' AND status = 'pending'
+		  AND friend_url = ? AND icon_url = ? AND pending_ip_key = ?
 		  AND notify_after IS NULL AND notify_failures = 0 AND notified_at IS NULL
 	`, friendURL, iconURL, fl.PendingIPKey).Scan(&count)
 	if err != nil || count != 1 {

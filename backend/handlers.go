@@ -314,7 +314,7 @@ func (app *application) handleAdminInsertFriendLink(w http.ResponseWriter, r *ht
 		writeFriendLinkInputError(w, err)
 		return
 	}
-	err = app.adminInsertFriendLink(link.Input, link.SiteKey)
+	err = app.adminInsertFriendLink(link)
 	if err == nil {
 		writeJSON(w, http.StatusCreated, map[string]bool{"update": true})
 		return
