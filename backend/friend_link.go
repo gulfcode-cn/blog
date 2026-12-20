@@ -17,11 +17,10 @@ const maxFriendLinkBytes = 8 << 10
 
 var errFriendSiteExists = errors.New("friend site already exists")
 
-// preparedFriendLink 将可保存的资料与服务端计算的结果分开，客户端不能提交后两个字段。
+// preparedFriendLink 保存校验后的资料和服务端根据主页生成的站点标识。
 type preparedFriendLink struct {
-	Input           friendLinkImport
-	SiteKey         string
-	NeedsHostReview bool
+	Input   friendLinkImport
+	SiteKey string
 }
 
 type friendLinkValidationError struct {
@@ -104,20 +103,17 @@ func prepareFriendLink(input friendLinkImport) (preparedFriendLink, error) {
 	if err != nil {
 		return preparedFriendLink{}, err
 	}
-	link := preparedFriendLink{Input: input, SiteKey: friendSiteKey(home)}
 	if input.FriendURL != nil {
-		page, err := parseFriendURL("friend_url", *input.FriendURL)
-		if err != nil {
+		if _, err := parseFriendURL("friend_url", *input.FriendURL); err != nil {
 			return preparedFriendLink{}, err
 		}
-		link.NeedsHostReview = page.Host != home.Host
 	}
 	if input.IconURL != nil {
 		if _, err := parseFriendURL("icon_url", *input.IconURL); err != nil {
 			return preparedFriendLink{}, err
 		}
 	}
-	return link, nil
+	return preparedFriendLink{Input: input, SiteKey: friendSiteKey(home)}, nil
 }
 
 // friendSiteKey 用校验后的主页去重，保留路径大小写和内部的斜杠，不改写跳转地址。

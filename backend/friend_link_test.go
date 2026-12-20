@@ -32,7 +32,7 @@ func TestFriendLinkInputToPublicList(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := publicFriendLink{Name: "纸船", URL: "https://Paper.example:443/blog/"}
-	if link.Input.publicFriendLink != want || link.Input.FriendURL != nil || link.NeedsHostReview || link.SiteKey != "paper.example/blog" {
+	if link.Input.publicFriendLink != want || link.Input.FriendURL != nil || link.SiteKey != "paper.example/blog" {
 		t.Fatalf("prepared link: %+v", link)
 	}
 	if err := app.adminInsertFriendLink(link.Input, link.SiteKey); err != nil {
@@ -63,21 +63,19 @@ func TestFriendLinkApplication(t *testing.T) {
 		_, err = readFriendApplication(httptest.NewRecorder(), friendLinkRequest(body))
 		wantInvalidFriendField(t, err, "friend_url")
 	}
-	for _, tc := range []struct {
-		page   string
-		review bool
-	}{
-		{"https://例子.测试/", false},
-		{"https://XN--FSQU00A.xn--0zwm56d.:443/links?q=1#friend", false},
-		{"https://links.例子.测试/", true},
-		{"https://例子.测试.other.example/", true},
+	// 友链页可以使用不同的主机名，站点标识始终取自主页。
+	for _, page := range []string{
+		"https://例子.测试/",
+		"https://XN--FSQU00A.xn--0zwm56d.:443/links?q=1#friend",
+		"https://links.例子.测试/",
+		"https://例子.测试.other.example/",
 	} {
-		body := `{"name":" <纸船> ","url":"https://例子.测试/","friend_url":" ` + tc.page + ` ","icon_url":" https://cdn.example/i?v=1 "}`
+		body := `{"name":" <纸船> ","url":"https://例子.测试/","friend_url":" ` + page + ` ","icon_url":" https://cdn.example/i?v=1 "}`
 		got, err := readFriendApplication(httptest.NewRecorder(), friendLinkRequest(body))
-		if err != nil || got.NeedsHostReview != tc.review || got.Input.Name != "<纸船>" ||
-			got.Input.FriendURL == nil || *got.Input.FriendURL != tc.page ||
+		if err != nil || got.SiteKey != "xn--fsqu00a.xn--0zwm56d" || got.Input.Name != "<纸船>" ||
+			got.Input.URL != "https://例子.测试/" || got.Input.FriendURL == nil || *got.Input.FriendURL != page ||
 			got.Input.IconURL == nil || *got.Input.IconURL != "https://cdn.example/i?v=1" {
-			t.Errorf("page %q: %+v, err=%v", tc.page, got, err)
+			t.Errorf("page %q: %+v, err=%v", page, got, err)
 		}
 	}
 }

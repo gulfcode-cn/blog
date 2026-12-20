@@ -12,7 +12,7 @@
 
 站长录入的[存储方法](backend/store.go)已通过临时库测试。开发者拆分站长录入和共用插入，Codex 修正了 SQL 参数、Unix 秒和事务归属。外层 `adminInsertFriendLink` 检查提交结果，内层 `insertFriendLink` 只执行写入，三个邮件字段使用默认值。用预先给定的 `siteKey` 调用存储方法后，本机 `GET /api/friends` 能读回原始主页。已测同键冲突不覆盖、外层回滚和提交失败。后端测试和 `go vet` 通过。
 
-开发者将友链输入规范化和校验交给 Codex。[输入处理](backend/friend_link.go)和[测试](backend/friend_link_test.go)已完成。站长用 `readFriendLinkInput(w, r)`，访客用 `readFriendApplication(w, r)` 额外要求友链页。两者都限制正文、严格解析 JSON、校验四个字段并生成 `SiteKey`。主机名不同仅标记 `NeedsHostReview`，不会访问站外。用模拟请求读入资料后，直接调用站长存储方法写入临时 SQLite，本机 HTTP 实测 `GET /api/friends` 保留原始跳转地址。中文域名换用对应的 ASCII 写法重复录入时，原记录不变。后端测试、`go vet` 和模块校验通过。
+开发者将友链输入规范化和校验交给 Codex。[输入处理](backend/friend_link.go)和[测试](backend/friend_link_test.go)已完成。站长用 `readFriendLinkInput(w, r)`，访客用 `readFriendApplication(w, r)` 额外要求友链页。两者都限制正文、严格解析 JSON、校验四个字段并根据主页生成 `SiteKey`，不会访问站外。用模拟请求读入资料后，直接调用站长存储方法写入临时 SQLite，本机 HTTP 实测 `GET /api/friends` 保留原始跳转地址。中文域名换用对应的 ASCII 写法重复录入时，原记录不变。后端测试、`go vet` 和模块校验通过。
 
 2026-12-18，开发者接入 [POST /api/admin/friends](backend/handlers.go)，复用 `requireAdmin`、输入校验和站长存储方法，并把输入出错后的 `return` 移到了 `switch` 外。Codex 补了[管理页来源配置](backend/README.md)、这条路由的来源校验、错误响应、日志和[测试](backend/handlers_test.go)，新增成功改为 201。临时 SQLite 和本机 HTTP 实测登录、默认来源和自定义端口、401/403/400/413/415 均未写入、201 后公开读回以及缺表返回 500。后端测试和 `go vet` 通过。
 
@@ -33,6 +33,8 @@
 2026-12-20，Codex 接通了 [Vue 友链管理和公开展示](frontend/README.md#友链管理与公开展示)。`/studio/friends` 复用管理员会话，支持文字预览、直接发布、状态筛选、下架和恢复。`/friend` 的卡片、计数、目录和搜索共用公开列表。前端单测、API 模式构建、94 项 Chromium 测试通过。另用 Chromium 经 Vite 访问真实 Go 和临时 SQLite，验证登录、发布、下架、恢复、退出、两标签页旧版本冲突和重复录入，重连查到版本 3。用临时数据补齐另外三种状态，实测同站待审时恢复返回 409，访客看不到未发布记录。已查看桌面和手机宽度截图，界面体验待开发者确认。
 
 课程导入和友链共用 [writeValidationError](backend/response.go) 输出 400，只有实现 `validationDetails()` 的错误才提供字段和规则。访客申请读取失败可直接调用 `writeFriendLinkInputError`，保留 413 和 415。开发者正在编写申请处理和存储函数，本次用 Go 的 `-overlay` 隔离这两处未完成的草稿。其余代码通过后端测试和 `go vet`，临时 SQLite 与本机 HTTP 验证了已注册接口的错误响应。
+
+所有待审申请都需站长审核。`preparedFriendLink` 只保留校验后的资料和站点标识。管理页已有主页和友链页原始地址，若要提示主机名差异，可在审核时比较。隔离上述草稿后，后端测试和 `go vet` 通过。本机 HTTP 与临时 SQLite 实测站长可录入跨主机友链页，非法地址返回 400，待审样例仅管理列表可见。
 
 开发库只读检查有 `repository`，尚无 `friend_links`。[备份与迁移 007 步骤](frontend/README.md#友链管理与公开展示)仅在临时库验证，未改工作库或线上库。下一阶段为访客申请和审核。仓库的[公网 Caddy 配置](deploy/Caddyfile.public)尚未放行友链 API，邮件提醒留到最后。
 
