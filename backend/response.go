@@ -18,33 +18,36 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 	}
 }
 
-// writeCourseImportValidationError 只公开经过分类的输入错误，不暴露底层数据库错误。
-func writeCourseImportValidationError(w http.ResponseWriter, err error) {
-	body := map[string]string{"error": "invalid_course_import"}
-	var invalid *courseImportValidationError
+// publicValidationError 只提供允许返回给客户端的字段路径和校验规则。
+type publicValidationError interface {
+	error
+	validationDetails() (field, message string)
+}
+
+// writeValidationError 用调用方指定的错误码返回 400。未提供公开详情时只返回错误码。
+func writeValidationError(w http.ResponseWriter, code string, err error) {
+	body := map[string]string{"error": code}
+	var invalid publicValidationError
 	if errors.As(err, &invalid) {
-		body["field"] = invalid.Field
-		body["message"] = invalid.Message
+		body["field"], body["message"] = invalid.validationDetails()
 	}
 	writeJSON(w, http.StatusBadRequest, body)
 }
 
-// writeFriendLinkInputError 统一友链录入、下架和恢复的输入错误格式。
+// writeCourseImportValidationError 让课程解析、校验和保存阶段沿用同一个输入错误码。
+func writeCourseImportValidationError(w http.ResponseWriter, err error) {
+	writeValidationError(w, "invalid_course_import", err)
+}
+
+// writeFriendLinkInputError 区分请求体超限、媒体类型错误和普通输入错误。
 func writeFriendLinkInputError(w http.ResponseWriter, err error) {
-	var invalid *friendLinkValidationError
 	var tooLarge *http.MaxBytesError
 	switch {
-	case errors.As(err, &invalid):
-		writeJSON(w, http.StatusBadRequest, map[string]string{
-			"error":   "invalid_input",
-			"field":   invalid.Field,
-			"message": invalid.Message,
-		})
 	case errors.As(err, &tooLarge):
 		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "body_too_large"})
 	case errors.Is(err, errUnsupportedMediaType):
 		writeJSON(w, http.StatusUnsupportedMediaType, map[string]string{"error": "unsupported_media_type"})
 	default:
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_input"})
+		writeValidationError(w, "invalid_input", err)
 	}
 }

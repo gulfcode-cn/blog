@@ -32,6 +32,8 @@
 
 2026-12-20，Codex 接通了 [Vue 友链管理和公开展示](frontend/README.md#友链管理与公开展示)。`/studio/friends` 复用管理员会话，支持文字预览、直接发布、状态筛选、下架和恢复。`/friend` 的卡片、计数、目录和搜索共用公开列表。前端单测、API 模式构建、94 项 Chromium 测试通过。另用 Chromium 经 Vite 访问真实 Go 和临时 SQLite，验证登录、发布、下架、恢复、退出、两标签页旧版本冲突和重复录入，重连查到版本 3。用临时数据补齐另外三种状态，实测同站待审时恢复返回 409，访客看不到未发布记录。已查看桌面和手机宽度截图，界面体验待开发者确认。
 
+课程导入和友链共用 [writeValidationError](backend/response.go) 输出 400，只有实现 `validationDetails()` 的错误才提供字段和规则。访客申请读取失败可直接调用 `writeFriendLinkInputError`，保留 413 和 415。开发者正在编写申请处理和存储函数，本次用 Go 的 `-overlay` 隔离这两处未完成的草稿。其余代码通过后端测试和 `go vet`，临时 SQLite 与本机 HTTP 验证了已注册接口的错误响应。
+
 开发库只读检查有 `repository`，尚无 `friend_links`。[备份与迁移 007 步骤](frontend/README.md#友链管理与公开展示)仅在临时库验证，未改工作库或线上库。下一阶段为访客申请和审核。仓库的[公网 Caddy 配置](deploy/Caddyfile.public)尚未放行友链 API，邮件提醒留到最后。
 
 ## 上一版公网发布

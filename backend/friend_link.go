@@ -33,6 +33,10 @@ func (err *friendLinkValidationError) Error() string {
 	return err.Field + ": " + err.Message
 }
 
+func (err *friendLinkValidationError) validationDetails() (field, message string) {
+	return err.Field, err.Message
+}
+
 func invalidFriendField(field, message string) error {
 	return &friendLinkValidationError{Field: field, Message: message}
 }

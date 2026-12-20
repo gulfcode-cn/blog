@@ -49,7 +49,7 @@ VITE_DATA_SOURCE=api npm run dev
 | `course_import.go` | 课程 JSON 结构检查、文本规范化和 v1 输入校验 |
 | `handlers.go` | 注册路由、解析路径 ID、选择 HTTP 状态码 |
 | `request.go` | 核对管理页来源，检查 JSON 请求的 Content-Type 并按指定上限读取正文，当前供友链录入、下架和恢复共用 |
-| `response.go` | 共用 JSON 响应输出，当前统一设置 Cache-Control: no-store |
+| `response.go` | 共用 JSON 响应输出，统一设置 `Cache-Control: no-store`。已判定为 400 的输入错误可调用 `writeValidationError(w, code, err)`，仅通过 `validationDetails()` 提供可公开的字段和规则 |
 | `password.go` | 加载管理员密码记录、校验密码（记录须先通过加载校验） |
 | `password_test.go` | 临时记录上的密码校验和启动失败检查 |
 | `session.go` | 创建、校验和删除会话；校验与删除共用 token 长度检查和摘要计算 |
