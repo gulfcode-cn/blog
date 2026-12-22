@@ -22,6 +22,7 @@ import (
 const maxFriendLinkBytes = 8 << 10
 const friendIPSecretBytes = 32
 const maxFriendRequestsPerMinute = 10
+const maxFriendRequestSources = 4096
 
 var errFriendSiteExists = errors.New("friend site already exists")
 
@@ -70,6 +71,7 @@ func (app *application) friendIPKey(r *http.Request) ([]byte, error) {
 }
 
 // allowFriendApplication 按最近一分钟内放行的请求计数，拒绝重试不会延长等待时间。
+// 拒绝时返回等待秒数。零表示限流表已满，无法为新来源分配计数。
 func (app *application) allowFriendApplication(ipKey []byte) (allowed bool, retryAfter int) {
 	app.friendRateMu.Lock()
 	defer app.friendRateMu.Unlock()
@@ -79,6 +81,14 @@ func (app *application) allowFriendApplication(ipKey []byte) (allowed bool, retr
 
 	now := time.Now()
 	key := string(ipKey)
+	needsSpace := len(app.friendRequests) >= maxFriendRequestSources && len(app.friendRequests[key]) == 0
+	if now.Sub(app.friendRateLastCleanup) >= time.Minute || (needsSpace && !now.Before(app.friendRateNextExpiry)) {
+		app.cleanIdleFriendSources(now)
+	}
+	if needsSpace && len(app.friendRequests) >= maxFriendRequestSources {
+		return false, 0
+	}
+
 	requests := slices.DeleteFunc(app.friendRequests[key], func(at time.Time) bool {
 		return now.Sub(at) >= time.Minute
 	})
@@ -89,6 +99,21 @@ func (app *application) allowFriendApplication(ipKey []byte) (allowed bool, retr
 	}
 	app.friendRequests[key] = append(requests, now)
 	return true, 0
+}
+
+// cleanIdleFriendSources 由持有 friendRateMu 的调用方执行。最后一次放行满一分钟才回收整个来源。
+func (app *application) cleanIdleFriendSources(now time.Time) {
+	app.friendRateLastCleanup = now
+	// 表满时，在最早可能腾出位置之前无需再次遍历。后续放行只会推迟过期时间。
+	app.friendRateNextExpiry = now.Add(time.Minute)
+	for key, requests := range app.friendRequests {
+		expires := requests[len(requests)-1].Add(time.Minute)
+		if !expires.After(now) {
+			delete(app.friendRequests, key)
+		} else if expires.Before(app.friendRateNextExpiry) {
+			app.friendRateNextExpiry = expires
+		}
+	}
 }
 
 // readFriendLinkInput 读取站长和访客共用的资料。

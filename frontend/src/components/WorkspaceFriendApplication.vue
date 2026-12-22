@@ -32,10 +32,10 @@ const message = computed(() => {
       if (cause.retryAfter > 0) return ui(`请求过于频繁，请在 ${cause.retryAfter} 秒后再试。`, `Too many requests. Try again in ${cause.retryAfter} seconds.`)
       return ui('请求过于频繁，请稍后再试。', 'Too many requests. Please try again later.')
     case 503:
-      // 队列已满和未配置申请密钥共用同一个错误码。
+      // 限流表已满、待审名额已满和暂停申请共用同一个错误码。
       if (cause.reason === 'applications_unavailable') return ui(
-        '待审名额已满或申请暂停。请稍后再试，或通过 Mail 联系我。',
-        'The queue is full or requests are paused. Try later or contact me via Mail.')
+        '服务繁忙、待审名额已满或申请暂停。请稍后再试，或通过 Mail 联系我。',
+        'The service is busy, the queue is full, or requests are paused. Try again later or contact me via Mail.')
       return ui('友链服务暂时不可用，请稍后再试。', 'The link service is unavailable. Please try again later.')
     case 404: return ui('申请入口暂未开放，可通过 Mail 联系我。', 'Requests are closed for now. Please contact me via Mail.')
     default: return ui('暂时无法确认申请是否送达。请稍后查看友链页，或通过 Mail 联系我。',

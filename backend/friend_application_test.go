@@ -236,14 +236,109 @@ func TestFriendApplicationRateLimit(t *testing.T) {
 	})
 }
 
+func TestFriendRateSourceCapacity(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		app := testApplication(t)
+		app.friendIPSecret = bytes.Repeat([]byte{1}, friendIPSecretBytes)
+		mux := app.routes()
+		post := func(peer, site string, status int, body, retry string) {
+			t.Helper()
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, friendApplicationRequest(peer, site))
+			if w.Code != status || w.Body.String() != body || w.Header().Get("Retry-After") != retry {
+				t.Fatalf("peer=%s: got %d %s retry=%q, want %d %s retry=%q", peer, w.Code, w.Body,
+					w.Header().Get("Retry-After"), status, body, retry)
+			}
+		}
+		const busy = `{"error":"applications_unavailable"}`
+		const received = `{"result":"received"}`
+		const limited = `{"error":"rate_limited"}`
+
+		// 第一个来源在第 60 秒过期，第二个在第 65 秒过期。
+		app.allowFriendApplication([]byte("first"))
+		time.Sleep(5 * time.Second)
+		app.allowFriendApplication([]byte("second"))
+		time.Sleep(5 * time.Second)
+		for i := range maxFriendRequestSources - 3 {
+			app.allowFriendApplication([]byte(fmt.Sprint(i)))
+		}
+		const active = "192.0.2.1:1234"
+		key, err := app.friendIPKey(friendApplicationRequest(active, "a"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for range 9 {
+			app.allowFriendApplication(key)
+		}
+		post("192.0.2.2:1234", "b", 503, busy, "")
+		if links, err := app.getAllFriendLinks("pending"); err != nil || len(links) != 0 {
+			t.Fatalf("full limiter left %d applications, err=%v", len(links), err)
+		}
+		// 满表不会挤掉已有来源的计数，也不阻止它使用最后一次额度。
+		post(active, "a", 202, received, "")
+		post(active, "a", 429, limited, "60")
+
+		time.Sleep(50 * time.Second)
+		post("192.0.2.2:1234", "b", 202, received, "")
+		post(active, "a", 429, limited, "10")
+		time.Sleep(5*time.Second - time.Millisecond)
+		post("192.0.2.3:1234", "c", 503, busy, "")
+		time.Sleep(time.Millisecond)
+		post("192.0.2.3:1234", "c", 202, received, "")
+		if len(app.friendRequests) != maxFriendRequestSources {
+			t.Fatalf("tracked %d sources after refilling", len(app.friendRequests))
+		}
+
+		time.Sleep(time.Minute)
+		app.allowFriendApplication([]byte("fresh"))
+		if len(app.friendRequests) != 1 {
+			t.Fatalf("expected all idle sources to be removed, got %d entries", len(app.friendRequests))
+		}
+	})
+}
+
+func TestFriendRateIdleCleanup(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var app application
+		app.allowFriendApplication([]byte("idle"))
+		app.allowFriendApplication([]byte("active"))
+		time.Sleep(30 * time.Second)
+		app.allowFriendApplication([]byte("active"))
+		time.Sleep(30 * time.Second)
+		app.allowFriendApplication([]byte("new"))
+		if len(app.friendRequests) != 2 || len(app.friendRequests["active"]) == 0 || len(app.friendRequests["new"]) == 0 {
+			t.Fatal("expected only the idle source to expire")
+		}
+	})
+}
+
 func TestConcurrentFriendRateLimit(t *testing.T) {
-	var app application
+	t.Run("one source", func(t *testing.T) {
+		var app application
+		allowed := concurrentRateRequests(&app, func(int) string { return "same source" })
+		if allowed != 10 {
+			t.Fatalf("allowed %d concurrent requests, want 10", allowed)
+		}
+	})
+	t.Run("last source slot", func(t *testing.T) {
+		var app application
+		for i := range maxFriendRequestSources - 1 {
+			app.allowFriendApplication([]byte(fmt.Sprint(i)))
+		}
+		allowed := concurrentRateRequests(&app, func(i int) string { return fmt.Sprintf("new-%d", i) })
+		if allowed != 1 || len(app.friendRequests) != maxFriendRequestSources {
+			t.Fatalf("allowed %d new sources, tracking %d", allowed, len(app.friendRequests))
+		}
+	})
+}
+
+func concurrentRateRequests(app *application, source func(int) string) int {
 	start := make(chan struct{})
 	results := make(chan bool, 40)
-	for range cap(results) {
+	for i := range cap(results) {
 		go func() {
 			<-start
-			allowed, _ := app.allowFriendApplication([]byte("same source"))
+			allowed, _ := app.allowFriendApplication([]byte(source(i)))
 			results <- allowed
 		}()
 	}
@@ -254,9 +349,7 @@ func TestConcurrentFriendRateLimit(t *testing.T) {
 			allowed++
 		}
 	}
-	if allowed != 10 {
-		t.Fatalf("allowed %d concurrent requests, want 10", allowed)
-	}
+	return allowed
 }
 
 func TestConcurrentFriendApplications(t *testing.T) {

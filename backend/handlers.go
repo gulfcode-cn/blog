@@ -22,8 +22,11 @@ type application struct {
 	friendIPSecret   []byte
 	trustProxy       bool
 	repositorySyncMu sync.Mutex
-	friendRateMu     sync.Mutex
-	friendRequests   map[string][]time.Time
+
+	friendRateMu          sync.Mutex
+	friendRequests        map[string][]time.Time
+	friendRateLastCleanup time.Time
+	friendRateNextExpiry  time.Time
 }
 
 func (app *application) routes() *http.ServeMux {
@@ -417,8 +420,12 @@ func (app *application) handlePendFriendLink(w http.ResponseWriter, r *http.Requ
 	// 格式错误和重复提交也占用请求额度，超限时不再解析正文或访问数据库。
 	allowed, retryAfter := app.allowFriendApplication(ipKey)
 	if !allowed {
-		w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
-		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "rate_limited"})
+		if retryAfter > 0 {
+			w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
+			writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "rate_limited"})
+		} else {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "applications_unavailable"})
+		}
 		return
 	}
 

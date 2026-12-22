@@ -176,7 +176,7 @@ test('unconfirmed and rate-limited applications keep the draft and offer Mail wi
     [400, { error: 'invalid_input', field: 'friend_url' }, '请检查友链页'],
     [429, { error: 'ip_pending' }, '本网络已有待审申请'],
     [429, { error: 'rate_limited' }, '12 秒'],
-    [503, { error: 'applications_unavailable' }, '待审名额已满或申请暂停'],
+    [503, { error: 'applications_unavailable' }, '服务繁忙、待审名额已满或申请暂停'],
     [202, { result: 'approved' }, '无法确认'],
   ]
   for (const [status, json, text] of responses) {
