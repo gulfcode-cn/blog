@@ -351,7 +351,7 @@ func (app *application) handleAdminGetAllFriendLinks(w http.ResponseWriter, r *h
 	writeJSON(w, http.StatusOK, allFriendLinks)
 }
 
-// handleChangeFriendLinkStatus 按站长提交的操作分发下架和恢复请求，统一处理版本与站点冲突。
+// handleChangeFriendLinkStatus 分发审核、下架和恢复请求，统一处理版本与站点冲突。
 func (app *application) handleChangeFriendLinkStatus(w http.ResponseWriter, r *http.Request) {
 	if !app.hasAdminOrigin(r) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "forbidden_origin"})
@@ -381,10 +381,10 @@ func (app *application) handleChangeFriendLinkStatus(w http.ResponseWriter, r *h
 	switch input.Action {
 	case "restore":
 		link, err = app.restoreFriendLink(id, input.Version)
-	case "disable":
-		link, err = app.disableFriendLink(id, input.Version)
+	case "disable", "approve", "reject":
+		link, err = app.changeFriendLinkStatus(id, input.Version, input.Action)
 	default:
-		writeFriendLinkInputError(w, invalidFriendField("action", `must be "disable" or "restore"`))
+		writeFriendLinkInputError(w, invalidFriendField("action", `must be "disable", "approve", "reject" or "restore"`))
 		return
 	}
 

@@ -283,6 +283,45 @@ func TestAdminInsertFriendLinkReturnsCommitError(t *testing.T) {
 	}
 }
 
+func TestReviewFriendLinkExpiry(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		app := testApplication(t)
+		created := time.Now().Add(-7*24*time.Hour + time.Second).Unix()
+		_, err := app.db.Exec(`
+			INSERT INTO friend_links
+				(id, site_key, name, url, friend_url, source, status, created_at, updated_at, pending_ip_key)
+			VALUES (1, 'a.example', 'A', 'https://a.example/', 'https://a.example/f', 'visitor', 'pending', ?, ?, zeroblob(32)),
+			       (2, 'b.example', 'B', 'https://b.example/', 'https://b.example/f', 'visitor', 'pending', ?, ?, randomblob(32))
+		`, created, created, created, created)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fl, err := app.changeFriendLinkStatus(1, 1, "approve")
+		if err != nil || fl.Status != "approved" || fl.UpdatedAt.Unix() != time.Now().Unix() {
+			t.Fatalf("one second before expiry: %+v, err=%v", fl, err)
+		}
+
+		time.Sleep(time.Second)
+		for _, action := range []string{"approve", "reject"} {
+			if _, err := app.changeFriendLinkStatus(2, 1, action); !errors.Is(err, errFriendLinkConflict) {
+				t.Fatalf("%s at expiry: %v", action, err)
+			}
+		}
+		// 其他站点的下架操作不应顺带清理这条过期申请。
+		if _, err := app.changeFriendLinkStatus(1, 2, "disable"); err != nil {
+			t.Fatal(err)
+		}
+		var remaining int
+		err = app.db.QueryRow("SELECT count(*) FROM friend_links WHERE id=2 AND status='pending' AND version=1").Scan(&remaining)
+		if err != nil || remaining != 1 {
+			t.Fatalf("expired application was changed: count=%d, err=%v", remaining, err)
+		}
+		if _, err := app.changeFriendLinkStatus(99, 1, "approve"); !errors.Is(err, sql.ErrNoRows) {
+			t.Fatalf("missing application: %v", err)
+		}
+	})
+}
+
 func TestRestoreFriendLink(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		app := testApplication(t)

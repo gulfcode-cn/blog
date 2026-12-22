@@ -397,20 +397,32 @@ func (app *application) getAllFriendLinks(status string) ([]adminFriendLink, err
 	return allFriendLinks, nil
 }
 
-// disableFriendLink 只下架站长读取时的那个版本。版本比较和递增由同一条 UPDATE 完成。
-func (app *application) disableFriendLink(id, version int64) (adminFriendLink, error) {
+// changeFriendLinkStatus 只允许下架和审核。恢复需要额外检查同站冲突。
+func (app *application) changeFriendLinkStatus(id, version int64, action string) (adminFriendLink, error) {
+	var oldStatus, newStatus string
+	switch action {
+	case "disable":
+		oldStatus, newStatus = "approved", "disabled"
+	case "approve":
+		oldStatus, newStatus = "pending", "approved"
+	case "reject":
+		oldStatus, newStatus = "pending", "rejected"
+	default:
+		return adminFriendLink{}, fmt.Errorf("unsupported friend link action %q", action)
+	}
+
 	tx, err := app.db.Begin()
 	if err != nil {
-		return adminFriendLink{}, fmt.Errorf("begin transaction to disable friend link %d: %w", id, err)
+		return adminFriendLink{}, fmt.Errorf("begin transaction to %s friend link %d: %w", action, id, err)
 	}
 	defer tx.Rollback()
 
-	fl, err := updateFriendLinkStatus(tx, id, version, "approved", "disabled")
+	fl, err := updateFriendLinkStatus(tx, id, version, oldStatus, newStatus)
 	if err != nil {
 		return adminFriendLink{}, err
 	}
 	if err := tx.Commit(); err != nil {
-		return adminFriendLink{}, fmt.Errorf("commit transaction to disable friend link %d: %w", id, err)
+		return adminFriendLink{}, fmt.Errorf("commit transaction to %s friend link %d: %w", action, id, err)
 	}
 	return fl, nil
 }
@@ -507,11 +519,15 @@ func (app *application) pendFriendLink(preparedLink preparedFriendLink, ipKey []
 
 // updateFriendLinkStatus 按原状态和版本更新友链并读回结果。调用方指定允许的状态变化并管理事务。
 func updateFriendLinkStatus(tx *sql.Tx, id, version int64, oldStatus, newStatus string) (adminFriendLink, error) {
+	// 在 UPDATE 中判断待审期限，保留已过期但尚未清理的记录以区分 409 和 404。
+	now := time.Now()
 	result, err := tx.Exec(`
 		UPDATE friend_links
-		SET status = ?, version = version + 1, updated_at = ?
+		SET status = ?, version = version + 1, updated_at = ?,
+		    pending_ip_key = NULL, notify_after = NULL
 		WHERE id = ? AND version = ? AND status = ?
-	`, newStatus, time.Now().Unix(), id, version, oldStatus)
+		  AND (status <> 'pending' OR created_at > ?)
+	`, newStatus, now.Unix(), id, version, oldStatus, now.Add(-friendApplicationLifetime).Unix())
 	if err != nil {
 		return adminFriendLink{}, fmt.Errorf("update friend link %d from %s to %s: %w", id, oldStatus, newStatus, err)
 	}

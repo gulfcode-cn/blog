@@ -303,6 +303,47 @@ func TestChangeFriendLinkStatusRoute(t *testing.T) {
 	if got := patch("7", `{"action":"disable","version":3}`, origin, media, true, 200); got["version"] != float64(4) {
 		t.Fatalf("refreshed request: %v", got)
 	}
+
+	// 10 和已下架的 7、9 同站，审核只操作本次申请。11 用于验证拒绝。
+	_, err = app.db.Exec(`
+		INSERT INTO friend_links
+			(id, site_key, name, url, friend_url, source, status, created_at, updated_at, pending_ip_key, notify_after)
+		VALUES (10, 'a.example', '新站', 'https://a.example/', 'https://a.example/f', 'visitor', 'pending', unixepoch(), unixepoch(), zeroblob(32), unixepoch()),
+		       (11, 'b.example', '小岛', 'https://b.example/', 'https://b.example/f', 'visitor', 'pending', unixepoch(), unixepoch(), randomblob(32), unixepoch())
+	`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const approve = `{"action":"approve","version":1}`
+	const reject = `{"action":"reject","version":1}`
+	patch("10", approve, origin, media, false, 401)
+	patch("11", reject, "", media, true, 403)
+	patch("10", v1, origin, media, true, 409)
+	patch("11", `{"action":"reject","version":2}`, origin, media, true, 409)
+	for _, tc := range []struct{ id, body, status string }{
+		{"10", approve, "approved"},
+		{"11", reject, "rejected"},
+	} {
+		got := patch(tc.id, tc.body, origin, media, true, 200)
+		if got["status"] != tc.status || got["version"] != float64(2) || got["expires_at"] != nil || got["source"] != "visitor" {
+			t.Fatalf("review response: %v", got)
+		}
+	}
+	patch("10", reject, origin, media, true, 409)
+	patch("11", approve, origin, media, true, 409)
+	patch("11", `{"action":"approve","version":2}`, origin, media, true, 409)
+	var reviewed int
+	err = app.db.QueryRow(`
+		SELECT count(*) FROM friend_links
+		WHERE ((id = 10 AND status = 'approved') OR (id = 11 AND status = 'rejected'))
+		  AND version = 2 AND pending_ip_key IS NULL AND notify_after IS NULL
+	`).Scan(&reviewed)
+	if err != nil || reviewed != 2 {
+		t.Fatalf("reviewed rows after reconnect: %d, err=%v", reviewed, err)
+	}
+	if public, err := app.readPublicFriendLinks(); err != nil || len(public) != 1 || public[0].Name != "新站" {
+		t.Fatalf("public links after review: %+v, err=%v", public, err)
+	}
 	if _, err := app.db.Exec("DROP TABLE friend_links"); err != nil {
 		t.Fatal(err)
 	}
