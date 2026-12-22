@@ -7,6 +7,7 @@ import WorkspaceIdentity from '../components/WorkspaceIdentity.vue'
 import WorkspaceDepth from '../components/WorkspaceDepth.vue'
 import WorkspaceWindow from '../components/WorkspaceWindow.vue'
 import WorkspaceContent from '../components/WorkspaceContent.vue'
+import WorkspaceFriendApplication from '../components/WorkspaceFriendApplication.vue'
 import WorkspaceDirectory from '../components/WorkspaceDirectory.vue'
 import WorkspaceSearchResults from '../components/WorkspaceSearchResults.vue'
 import { useWorkspaceSearch } from '../composables/useWorkspaceSearch.js'
@@ -46,19 +47,35 @@ const now = ref(new Date()), copied = ref('')
 let clockTimer, observer, resizeFrame, lastPointer, z = 50
 let drawerFeedback = []
 const returnFocus = new Map()
-const windows = reactive({ mail: null, about: null, readme: null, terminal: null })
+const windows = reactive({ mail: null, about: null, readme: null, terminal: null, apply: null })
+const sendingApplication = ref(false)
+const windowIcons = { mail: 'mail', about: 'about', readme: 'file', terminal: 'terminal', apply: 'friends' }
 const bioRevealed = ref(false)
 const readme = ref(null), command = ref(''), terminalLines = ref([])
 const commandMode = computed(() => !!windows.terminal)
 const clock = computed(() => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Shanghai' }).format(now.value))
 const date = computed(() => new Intl.DateTimeFormat(locale.value === 'zh' ? 'zh-CN' : 'en-GB', { month: '2-digit', day: '2-digit', weekday: 'short', timeZone: 'Asia/Shanghai' }).format(now.value))
-const windowTitle = id => id === 'about' ? 'about' : id === 'mail' ? 'contact' : id === 'terminal' ? 'Command' : isDemo ? `${readme.value?.name || 'project'} / README` : readme.value?.name || 'project'
+function windowTitle(id) {
+  if (id === 'apply') return ui('申请友链', 'Apply for a link')
+  if (id === 'mail') return 'contact'
+  if (id === 'terminal') return 'Command'
+  if (id === 'about') return 'about'
+  const project = readme.value?.name || 'project'
+  return isDemo ? `${project} / README` : project
+}
 const available = id => id !== 'readme' || (section.value === 'project' && state.projectsState === 'ready')
 const activeWindows = computed(() => Object.entries(windows).filter(([id, win]) => win && (id !== 'terminal' || win.minimized)))
 const titleOnlyReadme = computed(() => {
   const repo = readme.value
   return isDemo && repo?.files?.length === 1 && repo.files[0].name === 'README.md' && repo.readme?.trim() === `# ${repo.name}`
 })
+const windowSizes = computed(() => ({
+  about: { width: 760, height: 600 },
+  mail: { width: 460, height: 430 },
+  terminal: { width: 610, height: 186 },
+  readme: { width: 610, height: titleOnlyReadme.value ? 244 : 410 },
+  apply: { width: 584, height: 680 },
+}))
 const {
   projects: matchingRepos, courses: matchingCourses, friends: matchingFriends,
   results: searchResults, searching, loading: searchLoading, incomplete: searchIncomplete, retry: retrySearch,
@@ -146,6 +163,7 @@ function keyboard(event) {
   if (event.key === 'Escape' && !event.altKey && !event.ctrlKey && !event.metaKey) {
     event.preventDefault()
     if (event.repeat) return
+    if (target.closest?.('[data-window="apply"]')) return minimizeWindow('apply')
     const previous = router.options.history.state.back
     // Only use app history: a directly opened tab must not jump to an external site.
     if (typeof previous === 'string' && previous.startsWith('/') && !previous.startsWith('//')) router.back()
@@ -215,6 +233,8 @@ async function openWindow(id, event) {
   focusTarget?.focus({ preventScroll: true })
 }
 async function closeWindow(id, focus = true) {
+  // 请求进行中保留窗口和结果，避免关闭重开后重复提交。
+  if (id === 'apply' && sendingApplication.value) return minimizeWindow(id)
   windows[id] = null; await nextTick()
   const previous = returnFocus.get(id)
   if (focus) {
@@ -347,7 +367,7 @@ onBeforeUnmount(() => {
           <div class="wk-content-surface"><Transition name="wk-page" mode="out-in">
             <WorkspaceContent :key="section" ref="content" :section="section" :query="query" :projects="matchingRepos"
               :courses="matchingCourses" :friends="matchingFriends" :search-loading="searchLoading" :search-incomplete="searchIncomplete"
-              @readme="showReadme" @mail="openWindow('mail', $event)" />
+              @readme="showReadme" @mail="openWindow('mail', $event)" @apply="openWindow('apply', $event)" />
           </Transition></div>
         </div></Transition>
       </main>
@@ -355,7 +375,14 @@ onBeforeUnmount(() => {
     <footer class="wk-footer">
       <div class="wk-statusbar" role="group" :aria-label="ui('状态与外观', 'Status and appearance')">
         <div class="wk-status-left"><button class="wk-mode wk-panel" :class="{ 'is-command': commandMode }" :aria-label="commandMode ? ui('退出 Command 模式', 'Exit Command mode') : ui('进入 Command 模式', 'Open Command mode')" :aria-pressed="commandMode" @click="modeToggle"><span class="wk-mode-base"><span class="wk-mode-dot"></span>Normal</span><span class="wk-mode-cover"><AppIcon name="terminal" :size="15" />Command</span></button><div class="wk-input-method"><AppIcon :name="inputMethod" :size="16" /><span>{{ inputMethod }}</span></div><span class="wk-back-hint"><kbd>Esc</kbd> {{ ui('返回', 'Back') }}</span></div>
-        <div class="wk-window-dock" :aria-label="ui('窗口', 'Windows')"><button v-for="[id, win] in activeWindows" :key="id" class="wk-dock-tab wk-panel" :data-dock="id" :aria-label="`${win.minimized ? ui('恢复', 'Restore') : ui('聚焦', 'Focus')} ${windowTitle(id)}`" @click="openWindow(id)"><AppIcon :name="id === 'about' ? 'about' : id === 'terminal' ? 'terminal' : id === 'mail' ? 'mail' : 'file'" :size="15" /><span>{{ id === 'readme' ? readme?.name : id }}</span><i :class="{ minimized: win.minimized }"></i></button></div>
+        <div class="wk-window-dock" :aria-label="ui('窗口', 'Windows')">
+          <button v-for="[id, win] in activeWindows" :key="id" class="wk-dock-tab wk-panel" :data-dock="id"
+            :aria-label="`${win.minimized ? ui('恢复', 'Restore') : ui('聚焦', 'Focus')} ${windowTitle(id)}`" @click="openWindow(id)">
+            <AppIcon :name="windowIcons[id]" :size="15" />
+            <span>{{ id === 'readme' ? readme?.name : id === 'apply' ? windowTitle(id) : id }}</span>
+            <i :class="{ minimized: win.minimized }"></i>
+          </button>
+        </div>
         <div class="wk-status-right"><button class="wk-theme wk-panel" :aria-label="t(theme === 'light' ? 'switchDark' : 'switchLight')" @click="toggleSoftTheme"><span class="wk-theme-icons" aria-hidden="true"><AppIcon class="wk-sun" name="sun" :size="22" /><AppIcon class="wk-moon" name="moon" :size="22" /></span></button><div class="wk-clock wk-panel" :title="ui('北京时间 · UTC+8', 'Beijing time · UTC+8')"><time :datetime="now.toISOString()">{{ clock }}</time><span>{{ date }}</span></div></div>
       </div>
       <nav class="wk-filings" :aria-label="ui('网站备案', 'Website filings')">
@@ -366,11 +393,16 @@ onBeforeUnmount(() => {
         </a>
       </nav>
     </footer>
-    <template v-for="(win, id) in windows" :key="id"><WorkspaceWindow v-if="win" :id="id" :title="windowTitle(id)" :shown="!win.minimized && available(id)" :z="win.z" :dock="win.dock" :width="id === 'about' ? 760 : id === 'mail' ? 460 : 610" :height="id === 'about' ? 600 : id === 'mail' ? 430 : id === 'terminal' ? 186 : titleOnlyReadme ? 244 : 410" @activate="activateWindow(id)" @close="closeWindow(id)" @minimize="minimizeWindow(id)">
-      <div v-if="id === 'mail'" class="wk-mail-content"><div class="wk-mail-art" aria-hidden="true"><AppIcon name="mail" :size="62" /></div><h2>say hello<span>.</span></h2><p>{{ locale === 'zh' ? '通过邮箱联系我。' : 'The best way to reach me is by email.' }}</p><a class="wk-mail-address" :href="`mailto:${site.email}`">{{ site.email }}</a><div class="wk-mail-actions"><a class="wk-action" :href="`mailto:${site.email}`">{{ locale === 'zh' ? '写邮件' : 'Write an email' }}<AppIcon name="arrow" :size="16" /></a><button class="wk-quiet-action" @click="copyEmail">{{ locale === 'zh' ? '复制地址' : 'Copy address' }}</button></div><p class="wk-inline-status" role="status">{{ copied }}</p></div>
-      <div v-else-if="id === 'terminal'" class="wk-terminal"><div class="wk-terminal-output" role="log"><p v-for="(line, index) in terminalLines" :key="index">{{ line }}</p></div><form class="wk-terminal-prompt" @submit.prevent="runCommand"><label for="wk-command">gulfcode<span class="wk-prompt-path">:~/{{ section }}</span> &gt;</label><TerminalCommandLine v-model="command" :label="ui('终端命令', 'Terminal command')" @complete="completeCommand" /></form><p class="wk-terminal-hint"><kbd>Tab</kbd> {{ ui('补全', 'Complete') }} <span aria-hidden="true">·</span> <kbd>Enter</kbd> {{ ui('执行', 'Run') }}</p></div>
-      <WorkspaceAbout v-else-if="id === 'about'" v-model:revealed="bioRevealed" />
-      <WorkspaceReadme v-else-if="readme" :repo="readme" :only-title="titleOnlyReadme" />
-    </WorkspaceWindow></template>
+    <template v-for="(win, id) in windows" :key="id">
+      <WorkspaceWindow v-if="win" :id="id" :icon="windowIcons[id]" :title="windowTitle(id)" :shown="!win.minimized && available(id)"
+        :z="win.z" :dock="win.dock" v-bind="windowSizes[id]" @activate="activateWindow(id)" @close="closeWindow(id)" @minimize="minimizeWindow(id)">
+        <div v-if="id === 'mail'" class="wk-mail-content"><div class="wk-mail-art" aria-hidden="true"><AppIcon name="mail" :size="62" /></div><h2>say hello<span>.</span></h2><p>{{ locale === 'zh' ? '通过邮箱联系我。' : 'The best way to reach me is by email.' }}</p><a class="wk-mail-address" :href="`mailto:${site.email}`">{{ site.email }}</a><div class="wk-mail-actions"><a class="wk-action" :href="`mailto:${site.email}`">{{ locale === 'zh' ? '写邮件' : 'Write an email' }}<AppIcon name="arrow" :size="16" /></a><button class="wk-quiet-action" @click="copyEmail">{{ locale === 'zh' ? '复制地址' : 'Copy address' }}</button></div><p class="wk-inline-status" role="status">{{ copied }}</p></div>
+        <div v-else-if="id === 'terminal'" class="wk-terminal"><div class="wk-terminal-output" role="log"><p v-for="(line, index) in terminalLines" :key="index">{{ line }}</p></div><form class="wk-terminal-prompt" @submit.prevent="runCommand"><label for="wk-command">gulfcode<span class="wk-prompt-path">:~/{{ section }}</span> &gt;</label><TerminalCommandLine v-model="command" :label="ui('终端命令', 'Terminal command')" @complete="completeCommand" /></form><p class="wk-terminal-hint"><kbd>Tab</kbd> {{ ui('补全', 'Complete') }} <span aria-hidden="true">·</span> <kbd>Enter</kbd> {{ ui('执行', 'Run') }}</p></div>
+        <WorkspaceFriendApplication v-else-if="id === 'apply'" @sending="sendingApplication = $event"
+          @mail="openWindow('mail', $event)" @done="closeWindow('apply')" />
+        <WorkspaceAbout v-else-if="id === 'about'" v-model:revealed="bioRevealed" />
+        <WorkspaceReadme v-else-if="readme" :repo="readme" :only-title="titleOnlyReadme" />
+      </WorkspaceWindow>
+    </template>
   </div>
 </template>

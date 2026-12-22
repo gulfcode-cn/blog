@@ -22,7 +22,7 @@ defineExpose({
   chooseProject: id => timeline.value?.focusProject(id),
   chooseFriend: url => friendList.value?.focusFriend(url),
 })
-const emit = defineEmits(['readme', 'mail'])
+const emit = defineEmits(['readme', 'mail', 'apply'])
 const { state, isDemo, loadEditions, loadProjects, loadFriends } = useBlog()
 const { t, locale } = useLanguage()
 const ui = (zh, en) => locale.value === 'zh' ? zh : en
@@ -54,10 +54,15 @@ watch(() => props.section, section => { if (section === 'learning') loadEditions
   <div class="wk-inner-content" :class="`wk-${section}-content`">
     <div class="wk-page-heading">
       <div><span class="wk-page-path">~/{{ section }}</span><h2>{{ section }}</h2></div>
-      <div v-if="section === 'friend' && !emptyFriends" class="wk-friend-actions">
-        <button class="wk-inline-link" aria-haspopup="dialog" @click="emit('mail', $event)">
-          <AppIcon name="mail" :size="16" />{{ ui('打开 Mail', 'Open Mail') }}
-        </button>
+      <div v-if="section === 'friend' && (!isDemo || !emptyFriends)" class="wk-friend-actions">
+        <div class="wk-friend-buttons">
+          <button v-if="!emptyFriends" class="wk-inline-link" aria-haspopup="dialog" @click="emit('mail', $event)">
+            <AppIcon name="mail" :size="16" />{{ ui('打开 Mail', 'Open Mail') }}
+          </button>
+          <button v-if="!isDemo" class="wk-action" aria-haspopup="dialog" @click="emit('apply', $event)">
+            <AppIcon name="friends" :size="17" />{{ ui('申请友链', 'Apply for a link') }}
+          </button>
+        </div>
         <span v-if="inventory" class="wk-count">{{ inventory }}</span>
       </div>
       <span v-else-if="inventory" class="wk-count">{{ inventory }}</span>

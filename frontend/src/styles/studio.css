@@ -71,6 +71,9 @@ label > input, label > select { margin-top: 8px; }
 .friend-preview p { font-size: 14px; line-height: 1.5; }
 .friend-actions { justify-content: flex-end; margin-top: auto; padding-top: 12px; }
 .friend-toolbar { margin: 32px 0 14px; gap: 12px; }
+.friend-list-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+.friend-queue { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 6px 10px; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--muted); background: var(--surface); border: 1px solid var(--line); border-radius: 18px; }
+.friend-queue[aria-pressed="true"], .friend-queue:not(:disabled):hover { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 .friend-toolbar h2 { font-size: 21px; font-weight: 600; }
 .friend-toolbar .text-link { margin-right: auto; }
 .friend-toolbar select { width: auto; max-width: 100%; }
@@ -83,6 +86,12 @@ label > input, label > select { margin-top: 8px; }
 .friend-records p { margin-top: 4px; color: var(--muted); }
 .friend-records a { color: var(--accent); }
 .friend-records a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.friend-records .friend-host-warning { display: flex; align-items: flex-start; gap: 6px; margin-top: 8px; color: var(--warning); line-height: 1.5; }
+.friend-host-warning svg { flex-shrink: 0; margin-top: 2px; }
+.friend-review-actions, .friend-review-confirm { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.friend-review-confirm { grid-column: 1 / -1; justify-content: space-between; padding: 14px; line-height: 1.6; border-radius: var(--radius); background: var(--soft); }
+.friend-review-confirm span { flex: 1 1 260px; }
+.friend-reject { background: var(--error-soft); color: var(--error); border-color: var(--error); }
 .import-steps { display: flex; list-style: none; padding: 0; margin: 0 0 28px; gap: 35px; color: var(--muted); }
 .import-steps li { display: flex; align-items: center; gap: 9px; font-size: 14px; }
 .import-steps li > span { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; }
@@ -152,6 +161,7 @@ label > input, label > select { margin-top: 8px; }
   .repo-choice > span:not(.tag) { flex-basis: calc(100% - 83px); }
   .friend-fields, .friend-records li { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .friend-records .button { justify-self: start; }
+  .friend-review-actions .button { padding: 10px 12px; }
   .friend-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
   .friend-toolbar select { width: 100%; }
   .friend-toolbar .text-link { justify-self: end; margin-right: 0; }

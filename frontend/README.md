@@ -33,7 +33,7 @@ npm run preview
 - `/project`：当前项目目录、内容搜索、可拖动缩放的水面时间轴与 README 阅读窗口。点击侧栏项目或按 Enter 可打开详情。API 模式只展示已勾选的仓库，以创建时间排序，详情包含简介、语言、仓库与 GitHub README 入口。mock 模式沿用附带 README 和目录的本地快照。头像缩小平移到左上，环绕姓名同步展开。
 - `/learning`：课程版本与学习清单；`?course=id` 在新外壳内显示课程详情占位。沿用已有 mock/API 数据边界。侧栏按课程 → 类别文件夹 → 具体学习项展开，点击学习项会定位并高亮对应行；清单按 Lectures / Labs / Homework / Projects 纵列排列，无实验或作业时省略对应列；窄屏在清单内部横向滚动。
 - `/blog` 暂无文章，手记封面旁的「浏览项目」打开 Project。
-- `/friend` 展示已发布的友链。目录和搜索结果可定位卡片，点击卡片在新标签页打开主页。空列表保留双岛插画，Mail 仍在原地打开。
+- `/friend` 展示已发布的友链。目录和搜索结果可定位卡片，点击卡片在新标签页打开主页。空列表保留双岛插画，Mail 仍在原地打开。API 模式可打开「申请友链」，复制本站资料、填写并提交申请。
 - About、Mail、README、终端均可拖动、关闭及最小化到底栏。标题栏支持 Alt + 方向键移动；README 恢复阅读位置，终端最小化保留输入。窗口状态仅在本次页面会话中保留。
 - Project 贡献图位于水面下方，独立于时间轴拖动和缩放。点节点会触发短暂水下光圈。悬停、点击和键盘聚焦可查看日期与次数，方向键或 hjkl 移动，Home / End 到首尾。小屏可局部横向滚动。
 - 贡献图默认从今年 1 月 1 日显示到 UTC 今天。桌面从右侧切换年份，手机从图表上方切换。往年显示完整日历年。mock 模式标注样例，API 模式用同一份 Go 快照切换年份。
@@ -44,7 +44,7 @@ npm run preview
 - `/preview`、`/preview/:section`：自动跳到对应的新地址，并保留查询参数。`/courses/:id` 跳到 `/learning?course=id`。未知页面仍显示 404。
 - `/studio/progress`：API 模式登录后选择课程、逐项保存状态到 Go；mock 模式仅撤销或应用到本次预览。
 - `/studio/projects`：API 模式登录后可同步 GitHub 公开仓库，勾选或取消会立即保存。mock 模式使用独立演示清单。
-- `/studio/friends` 在 API 模式下支持登录后直接发布、按状态查看、下架和恢复。mock 模式只显示如何进入 API 模式，访客页显示标明样例的空列表。
+- `/studio/friends` 在 API 模式下支持登录后直接发布、按状态查看、审核申请、下架和恢复。mock 模式只显示如何进入 API 模式，访客页显示标明样例的空列表，不提供申请入口。
 - `/studio/import`：API 模式下，登录、选择 v1 JSON、预览并确认新增课程，网页中的同版本更新待接入差异预览。mock 模式支持文件选择、拖放、示例下载、可编辑预览、重复版本差异、取消与确认。
 - 界面支持中文/英文切换；语言与主题偏好保存到 `localStorage`，业务数据不存入其中。
 - 导航栏太阳表示当前浅色，点击切到深色并变成月亮；点击月亮切回浅色。覆盖首页、课程占位页、管理原型及错误页。
@@ -105,16 +105,20 @@ sqlite3 -readonly data/blog.db ".backup 'data/blog.before-007-$(date +%Y%m%d-%H%
 
 从 `backend/` 运行 `go run .`，在另一个 WSL 终端从 `frontend/` 运行 `VITE_DATA_SOURCE=api npm run dev`。打开[友链管理页](http://127.0.0.1:5173/studio/friends)登录。管理写入校验浏览器地址栏的来源，换主机名或端口时需同步设置 [BLOG_ADMIN_ORIGIN](../backend/README.md#启动和检查)。
 
-打开开发者工具的 Network，选 Fetch/XHR，过滤 `friends`。浏览器向 5173 发请求，开发时 Vite 转交给 8080 的 Go。
+测试访客申请前先在服务端配置 [BLOG_FRIEND_IP_SECRET](../backend/README.md#访客申请本地直连)。缺少密钥时仍能展示和管理友链。打开浏览器开发者工具的 Network，选 Fetch/XHR，过滤 `friend`。浏览器向 5173 发请求，开发时 Vite 转交给 8080 的 Go。当前 Go 按直连地址识别来源，本机经同一 Vite 代理访问的浏览器可能共用待审名额。
 
 | 操作 | 请求和可观察的结果 |
 | --- | --- |
 | 登录后打开或刷新管理列表 | `GET /api/admin/friends` 读取管理记录。状态筛选在这份列表上进行，不额外发送请求。 |
 | 填昵称、HTTPS 主页并直接发布 | 图标与对方友链页可选，预览只展示文字。`POST /api/admin/friends` 返回 201 后重新读取列表。 |
+| 从访客页申请 | 填写昵称、HTTPS 主页、友链页和可选的图标地址。`POST /api/friend-applications` 返回 202 和 `{"result":"received"}` 时显示「申请已收到」。重复申请不会覆盖原资料，公开列表保持不变。 |
+| 点击待审核数量、核对回链后通过或拒绝 | 管理页展示截止时间，主页和友链页的主机名不同时提示核实归属。确认后 `PATCH /api/admin/friends/{id}` 发送 `approve` 或 `reject` 及当前版本。成功时用响应中的新状态和版本更新本行。 |
 | 下架或恢复 | `PATCH /api/admin/friends/{id}` 只发送操作和当前版本。下架采用响应中的新记录，恢复后重读列表以同步过期清理。409 或结果不明时只重读，由站长核对后决定下一步。 |
 | 打开[公开友链页](http://127.0.0.1:5173/friend)或切回该标签页 | `GET /api/friends` 只返回已发布站点的 `name`、`url`、`icon_url`。站点数、卡片、目录与搜索同时更新。搜索只筛选本页已读取的昵称和主页。 |
 
-可以在两个管理标签页打开同一条版本为 1 的记录。在第一个标签页下架，第二个仍用版本 1 下架时应看到 409 提示。核对刷新后的版本 2，再点击恢复，成功后版本为 3。切回访客页可以看到该卡片重新出现。当前尚无访客申请或审核操作。
+提交失败时保留表单。429 `ip_pending` 提示本网络已有待审申请，频率限制时可显示 `Retry-After` 给出的等待时间。队列满和申请暂停目前都返回 503 `applications_unavailable`，使用同一条提示。可在窗口内打开 Mail。最小化或在申请窗口按 Esc 可暂存本页草稿，关闭窗口或刷新页面后不保留。
+
+联调时在两个管理标签页打开同一条待审记录。在第一个标签页通过，第二个仍用旧版本拒绝时应看到 409 提示。若申请已过期也会返回 409，记录已被清理则返回 404。管理页会重读列表，不会重发审核决定。切回访客页检查通过的站点出现在卡片、目录和搜索中。
 
 ## 仓库管理与访客联调
 
@@ -167,7 +171,8 @@ mock 模式仍为原有演示管理页，不请求认证接口。管理员使用
 | `src/components/` | 课程卡片、时间轴、浮动窗口、目录搜索和导入预览等 |
 | `src/composables/useBlog.js` | 样例状态与读取接口之间的边界 |
 | `src/lib/api.js` | 课程读取、管理员认证和单项状态保存请求、超时和响应检查 |
-| `src/lib/friends.js` | 公开与管理友链接口、外链格式和响应检查 |
+| `src/lib/friends.js`、`src/composables/useFriendForm.js` | 友链接口及响应检查、两种表单共用的输入和长度校验 |
+| `src/components/WorkspaceFriendApplication.vue` | 复制本站资料、提交访客申请和处理回执 |
 | `src/components/WorkspaceFriends.vue`、`src/components/StudioFriends.vue` | 公开卡片与图标回退、管理表单与状态操作 |
 | `src/lib/contributions.js` → `src/components/WorkspaceContributions.vue` | 请求贡献快照、按覆盖范围补出逐日格子，显示在 Project 时间轴下方 |
 | `src/components/StudioAuth.vue` | 管理页登录卡片、状态查询、错误提示与退出 |

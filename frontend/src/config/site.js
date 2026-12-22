@@ -1,6 +1,7 @@
 // Public profile only. Never put GitHub tokens or other secrets in frontend files.
 export const site = {
   name: 'gulfcode',
+  homepage: 'https://gulfcode.cn/',
   githubUsername: 'gulfcode-cn',
   email: 'hi@gulfcodecn.com',
   bilibiliUrl: 'https://space.bilibili.com/418181563',

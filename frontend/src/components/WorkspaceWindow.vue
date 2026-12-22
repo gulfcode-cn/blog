@@ -4,7 +4,7 @@ import AppIcon from './AppIcon.vue'
 import { useLanguage } from '../composables/useLanguage.js'
 const { locale } = useLanguage()
 const ui = (zh, en) => locale.value === 'zh' ? zh : en
-const props = defineProps({ id: String, title: String, shown: Boolean, z: Number, dock: Object, width: { type: Number, default: 640 }, height: { type: Number, default: 470 } })
+const props = defineProps({ id: String, icon: String, title: String, shown: Boolean, z: Number, dock: Object, width: { type: Number, default: 640 }, height: { type: Number, default: 470 } })
 const emit = defineEmits(['close', 'minimize', 'activate'])
 const panel = ref(null)
 const x = ref(0), y = ref(0), vw = ref(innerWidth), vh = ref(innerHeight)
@@ -63,7 +63,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', resize))
   <Transition name="wk-window-motion" appear>
     <section v-show="shown" ref="panel" class="wk-window wk-panel" :class="{ 'is-dragging': dragging, 'has-dock': !!dock }" :style="style" :inert="!shown" role="dialog" :aria-labelledby="`window-title-${id}`" :data-window="id" @pointerdown="emit('activate')" @focusin="emit('activate')">
       <header class="wk-window-titlebar">
-        <button class="wk-window-grip" :aria-label="`${title} · ${ui('拖动标题栏，或 Alt 加方向键移动', 'Drag the title bar or use Alt + arrow keys to move')}`" @pointerdown="startDrag" @pointermove="moveDrag" @pointerup="endDrag" @pointercancel="endDrag" @lostpointercapture="endDrag" @keydown="moveKeyboard"><AppIcon :name="id === 'about' ? 'about' : id === 'terminal' ? 'terminal' : id === 'mail' ? 'mail' : 'file'" :size="17" /><span :id="`window-title-${id}`">{{ title }}</span></button>
+        <button class="wk-window-grip" :aria-label="`${title} · ${ui('拖动标题栏，或 Alt 加方向键移动', 'Drag the title bar or use Alt + arrow keys to move')}`" @pointerdown="startDrag" @pointermove="moveDrag" @pointerup="endDrag" @pointercancel="endDrag" @lostpointercapture="endDrag" @keydown="moveKeyboard"><AppIcon :name="icon" :size="17" /><span :id="`window-title-${id}`">{{ title }}</span></button>
         <button class="wk-window-control" :aria-label="`${ui('最小化', 'Minimize')} ${title}`" @click="emit('minimize')"><AppIcon name="minus" :size="18" /></button>
         <button class="wk-window-control" :aria-label="`${ui('关闭', 'Close')} ${title}`" @click="emit('close')"><AppIcon name="close" :size="18" /></button>
       </header>

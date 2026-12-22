@@ -22,6 +22,7 @@ const paths = {
   code: 'm8 7-5 5 5 5m8-10 5 5-5 5m-3-14-2 18',
   chevron: 'm6 9 6 6 6-6',
   check: 'm5 12 4 4L19 6',
+  copy: 'M8 8h12v13H8zM15 5V3H4v13h1',
   clock: 'M12 8v4l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',
   circle: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',
   grid: 'M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z',

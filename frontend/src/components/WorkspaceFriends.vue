@@ -44,6 +44,9 @@ defineExpose({ focusFriend })
 
 <style>
 .wk-friend-actions { display: grid; justify-items: end; gap: 8px; }
+.wk-friend-buttons { display: flex; align-items: center; flex-wrap: wrap-reverse; justify-content: end; gap: 4px 18px; }
+.wk-friend-buttons .wk-action { min-height: 40px; font-size: 14px; font-weight: 600; }
+.wk-friend-buttons .wk-action:hover { background: var(--wk-hover); }
 .wk-friend-actions .wk-inline-link { min-height: 40px; text-decoration: none; }
 .wk-friend-actions .wk-inline-link:hover { text-decoration: underline; }
 .wk-friends {
@@ -121,6 +124,16 @@ defineExpose({ focusFriend })
 }
 .wk-friend-card:is(:hover, :focus-visible) svg { transform: translate(2px, -2px) rotate(-45deg); }
 @media (max-width: 760px) {
+  .wk-friend-content .wk-page-heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 12px 6px;
+    padding-bottom: 12px;
+  }
+  .wk-friend-actions { display: contents; }
+  .wk-friend-actions .wk-count { grid-area: 1 / 2; }
+  .wk-friend-buttons { grid-column: 1 / -1; justify-content: space-between; gap: 6px; }
+  .wk-friend-buttons .wk-action { padding-inline: 10px; font-size: 13px; gap: 6px; }
   .wk-friends { gap: 12px; }
   .wk-friend-card { padding: 15px; gap: 12px; min-height: 96px; }
 }
