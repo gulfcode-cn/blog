@@ -18,11 +18,11 @@ import (
 
 func testApplication(t *testing.T) *application {
 	t.Helper()
-	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "test.db"))
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "test.db")+"?"+sqlitePragmas)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 测试只用一个连接，使测试脚本中的 PRAGMA 对后续写入保持生效。
+	// 默认用一个连接，并发测试单独放宽上限。
 	db.SetMaxOpenConns(1)
 	t.Cleanup(func() { db.Close() })
 	for _, file := range []string{"schema.sql", "seed.example.sql"} {

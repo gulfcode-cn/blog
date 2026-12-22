@@ -1,6 +1,6 @@
 # Gulfcode 项目交接
 
-> 更新于 2026-12-20（Asia/Shanghai）。接续时先读 AGENTS.md，再核对实际仓库。
+> 更新于 2026-12-22（Asia/Shanghai）。接续时先读 AGENTS.md，再核对实际仓库。
 
 ## 当前状态
 
@@ -38,7 +38,9 @@
 
 友链写入改用结构体嵌入。`preparedFriendLink` 嵌入 `friendLinkImport`，可以直接读取 `link.FriendURL`。`newFriendLink` 嵌入 `preparedFriendLink`，站长录入直接传入 `link`，资料和 `SiteKey` 一起传递。访客申请仍由开发者编写。隔离两处草稿后，后端测试和 `go vet` 通过。本机 HTTP 与临时 SQLite 实测站长录入返回 201，同站重复录入返回 409，管理和公开列表字段保持不变。
 
-开发库只读检查有 `repository`，尚无 `friend_links`。[备份与迁移 007 步骤](frontend/README.md#友链管理与公开展示)仅在临时库验证，未改工作库或线上库。下一阶段为访客申请和审核。仓库的[公网 Caddy 配置](deploy/Caddyfile.public)尚未放行友链 API，邮件提醒留到最后。
+2026-12-22，开发者完成了[访客申请](backend/README.md#访客申请本地直连)的直连 IP 规范化、HMAC、计数和同站去重。Codex 审查时修正了无效密钥的处理和公开错误码，复现并发写锁冲突后为共享 SQLite 连接池设置 1000 毫秒锁等待。后端测试、`go vet` 和[申请竞态测试](backend/friend_application_test.go)通过。临时 SQLite 和真实本机 HTTP 验证了无效密钥只暂停申请、重启后同 IP 仍受限和到期释放。并发争最后一个名额、同 IP 投不同站和不同 IP 投同站各测 10 轮，均只新增一条记录。持续锁忙返回 500，没有误报成功。
+
+上次只读检查开发库有 `repository`，尚无 `friend_links`。[备份与迁移 007 步骤](frontend/README.md#友链管理与公开展示)仅在临时库验证，未改工作库或线上库。下一步为私有审核。访客表单、定时清理和短时限流尚未接入。[公网 Caddy 配置](deploy/Caddyfile.public)尚未放行友链 API，开放前须核对可信代理和访客地址，邮件提醒留到最后。
 
 ## 上一版公网发布
 

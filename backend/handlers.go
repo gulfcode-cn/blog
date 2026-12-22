@@ -18,6 +18,7 @@ type application struct {
 	db               *sql.DB
 	adminPassword    passwordRecord
 	adminOrigin      string
+	friendIPSecret   []byte
 	repositorySyncMu sync.Mutex
 }
 
@@ -39,6 +40,7 @@ func (app *application) routes() *http.ServeMux {
 	mux.HandleFunc("POST /api/admin/friends", app.requireAdmin(app.handleAdminInsertFriendLink))
 	mux.HandleFunc("GET /api/admin/friends", app.requireAdmin(app.handleAdminGetAllFriendLinks))
 	mux.HandleFunc("PATCH /api/admin/friends/{id}", app.requireAdmin(app.handleChangeFriendLinkStatus))
+	mux.HandleFunc("POST /api/friend-applications", app.handlePendFriendLink)
 	return mux
 }
 
@@ -397,6 +399,33 @@ func (app *application) handleChangeFriendLinkStatus(w http.ResponseWriter, r *h
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "site_already_exists"})
 	default:
 		log.Printf("PATCH /api/admin/friends/%d (%s): %v", id, input.Action, err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal_error"})
+	}
+}
+
+// handlePendFriendLink 即使收到管理员 Cookie 也只按访客申请处理。
+func (app *application) handlePendFriendLink(w http.ResponseWriter, r *http.Request) {
+	link, err := readFriendApplication(w, r)
+	if err != nil {
+		writeFriendLinkInputError(w, err)
+		return
+	}
+	ipKey, err := app.friendIPKey(r)
+	if err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "applications_unavailable"})
+		return
+	}
+
+	err = app.pendFriendLink(link, ipKey)
+	switch {
+	case err == nil:
+		writeJSON(w, http.StatusAccepted, map[string]string{"result": "received"})
+	case errors.Is(err, errIPPending):
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "ip_pending"})
+	case errors.Is(err, errPendingQueueFull):
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "applications_unavailable"})
+	default:
+		log.Printf("POST /api/friend-applications: %v", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal_error"})
 	}
 }

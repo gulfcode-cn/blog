@@ -39,6 +39,16 @@ VITE_DATA_SOURCE=api npm run dev
 
 目前 `action` 只接受 `disable` 和 `restore`，其他值返回 400。记录不存在返回 404。状态或版本不匹配返回 409 `friend_link_conflict`，恢复时同站已有有效待审或已发布记录则返回 409 `site_already_exists`。遇到 409 应刷新管理列表并重新核对，避免自动换成最新版本重试。
 
+### 访客申请（本地直连）
+
+`POST /api/friend-applications` 需要 [friend_links 表](../frontend/README.md#友链管理与公开展示)。请求使用 JSON，必填 `name`、`url`、`friend_url`，可选 `icon_url`。即使带管理员 Cookie，也只会创建待审申请。
+
+在服务端配置 `BLOG_FRIEND_IP_SECRET`，将独立随机生成的 32 字节密钥编码为 64 个十六进制字符。重启时沿用同一密钥，有待审记录时更换会使同一 IP 的标识发生变化。密钥不要写入仓库、日志或前端。缺失或无效时只暂停申请，公开列表和管理接口仍可使用。
+
+每次申请先清理满 7 天的待审记录。同 IP 已有待审时返回 429 `ip_pending`，其余 IP 在全站已有 3 条待审时收到 503 `applications_unavailable`。暂停申请时也返回 503。还有名额时，新申请和已有待审或已发布的同站请求都返回 202 `{"result":"received"}`。同站请求不覆盖资料、不续期、不占新名额。
+
+当前 Go 只读取直连地址，忽略转发头。本地经 Vite 转发的请求可能共用一个 IP 名额。公网 Caddy 尚未放行此路由，开放前需要配置可信代理并核对真实访客地址。
+
 ## 文件职责
 
 | 文件 | 职责 |
@@ -48,7 +58,8 @@ VITE_DATA_SOURCE=api npm run dev
 | `store.go` | 参数化 SQL、结果读取、排序与课程新增事务 |
 | `course_import.go` | 课程 JSON 结构检查、文本规范化和 v1 输入校验 |
 | `handlers.go` | 注册路由、解析路径 ID、选择 HTTP 状态码 |
-| `request.go` | 核对管理页来源，检查 JSON 请求的 Content-Type 并按指定上限读取正文，当前供友链录入、下架和恢复共用 |
+| `request.go` | 核对管理页来源，检查 JSON 请求的 Content-Type 并按指定上限读取正文，供友链录入、申请、下架和恢复共用 |
+| `friend_link.go` | 规范化和校验友链资料，生成站点标识和待审 IP 标识 |
 | `response.go` | 共用 JSON 响应输出，统一设置 `Cache-Control: no-store`。已判定为 400 的输入错误可调用 `writeValidationError(w, code, err)`，仅通过 `validationDetails()` 提供可公开的字段和规则 |
 | `password.go` | 加载管理员密码记录、校验密码（记录须先通过加载校验） |
 | `password_test.go` | 临时记录上的密码校验和启动失败检查 |
@@ -60,7 +71,7 @@ VITE_DATA_SOURCE=api npm run dev
 | `auth_routes_test.go` | 登录状态查询、Cookie、受保护修改、公开读回、退出/旧 Cookie 拒绝及 404/405 的集成测试 |
 | `handlers_test.go` | 临时数据库上的接口和迁移回归测试 |
 
-`application` 保存共享的 `*sql.DB` 连接池和启动时加载的管理员密码记录。处理函数和读取函数都是它的方法，通过接收者 `app` 使用数据库；没有引入新的框架或跨包分层。
+`application` 保存共享的 `*sql.DB` 连接池、管理员密码记录和友链申请密钥。服务的 SQLite 连接都启用外键检查，并设置 `busy_timeout(1000)`，让短暂的锁冲突有约 1 秒的等待时间。申请写入遇到锁超时或提交失败时返回 500，不会报告队列已满或申请成功。
 
 ## 表结构、开发样例和迁移
 

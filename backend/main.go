@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"encoding/hex"
 	"fmt"
 	"log"
 	"net/http"
@@ -39,9 +40,12 @@ func main() {
 	}
 }
 
+// 连接池里的每条连接都启用外键，短暂的并发写入冲突最多等待约 1 秒。
+const sqlitePragmas = "_pragma=foreign_keys(1)&_pragma=busy_timeout(1000)"
+
 func run() error {
 	// sql.DB 是可共享的连接池，整个服务复用它，不必每次请求重新打开。
-	db, err := sql.Open("sqlite", "file:data/blog.db?mode=rw&_pragma=foreign_keys(1)")
+	db, err := sql.Open("sqlite", "file:data/blog.db?mode=rw&"+sqlitePragmas)
 	if err != nil {
 		return fmt.Errorf("open database: %w", err)
 	}
@@ -63,7 +67,12 @@ func run() error {
 	if adminOrigin == "" {
 		adminOrigin = "http://127.0.0.1:5173"
 	}
-	app := application{db: db, adminPassword: record, adminOrigin: adminOrigin}
+	app := application{
+		db:             db,
+		adminPassword:  record,
+		adminOrigin:    adminOrigin,
+		friendIPSecret: loadFriendIPSecret(),
+	}
 	log.Println("listening on http://127.0.0.1:8080/api/course-editions")
 	token := os.Getenv("BLOG_GITHUB_TOKEN")
 	if token == "" {
@@ -72,4 +81,14 @@ func run() error {
 		go app.runCalendarSync(token, "gulfcode-cn")
 	}
 	return http.ListenAndServe("127.0.0.1:8080", app.routes())
+}
+
+// loadFriendIPSecret 配置无效时只暂停新申请。解码失败时也要丢弃已解码的前缀。
+func loadFriendIPSecret() []byte {
+	secret, err := hex.DecodeString(os.Getenv("BLOG_FRIEND_IP_SECRET"))
+	if err != nil || len(secret) != friendIPSecretBytes {
+		log.Printf("Friend applications disabled: BLOG_FRIEND_IP_SECRET must contain %d hexadecimal characters", hex.EncodedLen(friendIPSecretBytes))
+		return nil
+	}
+	return secret
 }

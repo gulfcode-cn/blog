@@ -16,6 +16,9 @@ var errInvalidCourseImport = errors.New("invalid course import")
 
 var errFriendLinkConflict = errors.New("friend link status or version changed")
 
+var errIPPending = errors.New("this IP already has a pending friend application")
+var errPendingQueueFull = errors.New("friend application queue is full")
+
 type CourseImportResult string
 
 const (
@@ -305,6 +308,7 @@ func (app *application) readPublicFriendLinks() ([]publicFriendLink, error) {
 
 const friendApplicationLifetime = 7 * 24 * time.Hour
 const friendRejectionLifetime = 30 * 24 * time.Hour
+const maxPendingFriendLinks = 3
 
 // newFriendLink 只用于插入，待审 IP 标识不能出现在 JSON 响应中。
 type newFriendLink struct {
@@ -448,6 +452,57 @@ func (app *application) restoreFriendLink(id, version int64) (adminFriendLink, e
 		return adminFriendLink{}, fmt.Errorf("commit transaction to restore friend link %d: %w", id, err)
 	}
 	return fl, nil
+}
+
+// pendFriendLink 先通过清理取得写锁，再在同一事务内检查名额和写入。
+func (app *application) pendFriendLink(preparedLink preparedFriendLink, ipKey []byte) error {
+	insertFL := newFriendLink{
+		preparedFriendLink: preparedLink,
+		Source:             "visitor",
+		Status:             "pending",
+		PendingIPKey:       ipKey,
+	}
+	tx, err := app.db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin friend application insert: %w", err)
+	}
+	defer tx.Rollback()
+	if err := cleanExpiredFriendApplications(tx); err != nil {
+		return err
+	}
+
+	var pendingCount int
+	var ipPending bool
+	if err := tx.QueryRow(`
+		SELECT
+			COUNT(*),
+			COUNT(*) FILTER (WHERE pending_ip_key = ?) > 0
+		FROM friend_links
+		WHERE status = 'pending'
+	`, ipKey).Scan(&pendingCount, &ipPending); err != nil {
+		return fmt.Errorf("check pending friend application limits: %w", err)
+	}
+	if ipPending {
+		return errIPPending
+	}
+	if pendingCount >= maxPendingFriendLinks {
+		return errPendingQueueFull
+	}
+
+	// 已有同站记录时不覆盖资料，也不占用本次申请人的 IP 名额。
+	siteExists, err := checkSiteLink(tx, preparedLink.SiteKey)
+	if err != nil {
+		return err
+	}
+	if !siteExists {
+		if err := insertFriendLink(tx, insertFL); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit friend application insert: %w", err)
+	}
+	return nil
 }
 
 // updateFriendLinkStatus 按原状态和版本更新友链并读回结果。调用方指定允许的状态变化并管理事务。

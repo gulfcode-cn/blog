@@ -1,9 +1,12 @@
 package main
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
 	"encoding/json/v2"
 	"errors"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"strings"
@@ -14,6 +17,7 @@ import (
 )
 
 const maxFriendLinkBytes = 8 << 10
+const friendIPSecretBytes = 32
 
 var errFriendSiteExists = errors.New("friend site already exists")
 
@@ -38,6 +42,21 @@ func (err *friendLinkValidationError) validationDetails() (field, message string
 
 func invalidFriendField(field, message string) error {
 	return &friendLinkValidationError{Field: field, Message: message}
+}
+
+// friendIPKey 当前只使用直连地址，不信任客户端提供的转发头。
+func (app *application) friendIPKey(r *http.Request) ([]byte, error) {
+	if len(app.friendIPSecret) != friendIPSecretBytes {
+		return nil, errors.New("friend application IP secret unavailable")
+	}
+	peer, err := netip.ParseAddrPort(r.RemoteAddr)
+	if err != nil {
+		return nil, errors.New("invalid friend application peer address")
+	}
+	ip := peer.Addr().Unmap()
+	mac := hmac.New(sha256.New, app.friendIPSecret)
+	mac.Write(ip.AsSlice())
+	return mac.Sum(nil), nil
 }
 
 // readFriendLinkInput 读取站长和访客共用的资料。
