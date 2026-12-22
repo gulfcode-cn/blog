@@ -42,7 +42,7 @@ VITE_DATA_SOURCE=api npm run dev
 
 其他 `action` 值返回 400。记录不存在或已清理返回 404。状态或版本不匹配、待审已满 7 天但记录仍在库中，均返回 409 `friend_link_conflict`。恢复时同站已有有效待审或已发布记录则返回 409 `site_already_exists`。遇到 409 应刷新管理列表并重新核对，避免自动换成最新版本重试。
 
-### 访客申请（本地直连）
+### 访客申请
 
 `POST /api/friend-applications` 需要 [friend_links 表](../frontend/README.md#友链管理与公开展示)。请求使用 JSON，必填 `name`、`url`、`friend_url`，可选 `icon_url`。即使带管理员 Cookie，也只会创建待审申请。
 
@@ -50,7 +50,13 @@ VITE_DATA_SOURCE=api npm run dev
 
 每次申请先清理满 7 天的待审记录。同 IP 已有待审时返回 429 `ip_pending`，其余 IP 在全站已有 3 条待审时收到 503 `applications_unavailable`。暂停申请时也返回 503。还有名额时，新申请和已有待审或已发布的同站请求都返回 202 `{"result":"received"}`。同站请求不覆盖资料、不续期、不占新名额。
 
-当前 Go 只读取直连地址，忽略转发头。本地经 Vite 转发的请求可能共用一个 IP 名额。公网 Caddy 尚未放行此路由，开放前需要配置可信代理并核对真实访客地址。
+Go 启动时读取 `BLOG_TRUST_PROXY`，用它决定从哪里取得申请者的 IP。
+
+- 本地直连或使用 Vite 时，保持未设置或设为 `false`。Go 只用连接对端的地址，忽略 `X-Forwarded-For`。通过同一 Vite 代理的浏览器可能共用待审名额。
+- 访客直接访问本机 Caddy，由它单层转发给 Go 时，设为 `true`。申请接口只信任直连地址为 `127.0.0.1` 的代理，要求恰好一条 `X-Forwarded-For`，内容为单个 IP。地址不可信、缺少转发头、携带端口、网卡标识或多个地址时，本次申请返回 503。IPv4 及其 IPv6 映射写法共用同一名额。
+- 开关按 Go 的 `strconv.ParseBool` 解析，也可用 `1` 和 `0`。显式空值或无法解析的值会记录启动提示并暂停新申请，公开列表和站长管理仍可用。
+
+回环地址只能说明连接来自本机。开启前要确认能直连 Go 端口的进程都可信，且 Caddy 会覆盖访客自带的转发头。若增加 CDN 或其他代理，需重新核对转发链。仓库的公网 Caddy 配置尚未放行友链 API。
 
 ## 文件职责
 
@@ -61,7 +67,7 @@ VITE_DATA_SOURCE=api npm run dev
 | `store.go` | 参数化 SQL、结果读取、排序与课程新增事务 |
 | `course_import.go` | 课程 JSON 结构检查、文本规范化和 v1 输入校验 |
 | `handlers.go` | 注册路由、解析路径 ID、选择 HTTP 状态码 |
-| `request.go` | 核对管理页来源，检查 JSON 请求的 Content-Type 并按指定上限读取正文，供友链录入、申请、下架和恢复共用 |
+| `request.go` | 核对管理页来源，校验本机代理转发的访客地址，检查 JSON 请求的 Content-Type 并按指定上限读取正文 |
 | `friend_link.go` | 规范化和校验友链资料，生成站点标识和待审 IP 标识 |
 | `response.go` | 共用 JSON 响应输出，统一设置 `Cache-Control: no-store`。已判定为 400 的输入错误可调用 `writeValidationError(w, code, err)`，仅通过 `validationDetails()` 提供可公开的字段和规则 |
 | `password.go` | 加载管理员密码记录、校验密码（记录须先通过加载校验） |

@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strconv"
 
 	_ "modernc.org/sqlite"
 )
@@ -67,11 +68,13 @@ func run() error {
 	if adminOrigin == "" {
 		adminOrigin = "http://127.0.0.1:5173"
 	}
+	friendIPSecret, trustProxy := loadFriendIPConfig()
 	app := application{
 		db:             db,
 		adminPassword:  record,
 		adminOrigin:    adminOrigin,
-		friendIPSecret: loadFriendIPSecret(),
+		friendIPSecret: friendIPSecret,
+		trustProxy:     trustProxy,
 	}
 	log.Println("listening on http://127.0.0.1:8080/api/course-editions")
 	token := os.Getenv("BLOG_GITHUB_TOKEN")
@@ -81,6 +84,20 @@ func run() error {
 		go app.runCalendarSync(token, "gulfcode-cn")
 	}
 	return http.ListenAndServe("127.0.0.1:8080", app.routes())
+}
+
+// loadFriendIPConfig 默认使用直连地址。代理配置有误时暂停申请，避免把所有访客算作同一来源。
+func loadFriendIPConfig() ([]byte, bool) {
+	value, ok := os.LookupEnv("BLOG_TRUST_PROXY")
+	if !ok {
+		value = "false"
+	}
+	trustProxy, err := strconv.ParseBool(value)
+	if err != nil {
+		log.Print("Friend applications disabled: BLOG_TRUST_PROXY must be a boolean")
+		return nil, false
+	}
+	return loadFriendIPSecret(), trustProxy
 }
 
 // loadFriendIPSecret 配置无效时只暂停新申请。解码失败时也要丢弃已解码的前缀。

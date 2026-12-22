@@ -19,6 +19,7 @@ type application struct {
 	adminPassword    passwordRecord
 	adminOrigin      string
 	friendIPSecret   []byte
+	trustProxy       bool
 	repositorySyncMu sync.Mutex
 }
 

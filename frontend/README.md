@@ -105,7 +105,7 @@ sqlite3 -readonly data/blog.db ".backup 'data/blog.before-007-$(date +%Y%m%d-%H%
 
 从 `backend/` 运行 `go run .`，在另一个 WSL 终端从 `frontend/` 运行 `VITE_DATA_SOURCE=api npm run dev`。打开[友链管理页](http://127.0.0.1:5173/studio/friends)登录。管理写入校验浏览器地址栏的来源，换主机名或端口时需同步设置 [BLOG_ADMIN_ORIGIN](../backend/README.md#启动和检查)。
 
-测试访客申请前先在服务端配置 [BLOG_FRIEND_IP_SECRET](../backend/README.md#访客申请本地直连)。缺少密钥时仍能展示和管理友链。打开浏览器开发者工具的 Network，选 Fetch/XHR，过滤 `friend`。浏览器向 5173 发请求，开发时 Vite 转交给 8080 的 Go。当前 Go 按直连地址识别来源，本机经同一 Vite 代理访问的浏览器可能共用待审名额。
+测试访客申请前先在服务端配置 [BLOG_FRIEND_IP_SECRET](../backend/README.md#访客申请)。缺少密钥时仍能展示和管理友链。打开浏览器开发者工具的 Network，选 Fetch/XHR，过滤 `friend`。浏览器向 5173 发请求，开发时 Vite 转交给 8080 的 Go。使用 Vite 时让 Go 的 `BLOG_TRUST_PROXY` 保持未设置或设为 `false`。此时 Go 按直连地址识别来源，本机经同一 Vite 代理访问的浏览器可能共用待审名额。
 
 | 操作 | 请求和可观察的结果 |
 | --- | --- |

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -20,6 +21,35 @@ func friendApplicationRequest(peer, site string) *http.Request {
 	r.Header.Set("Content-Type", "application/json")
 	r.RemoteAddr = peer
 	return r
+}
+
+func TestFriendIPProxyConfig(t *testing.T) {
+	t.Setenv("BLOG_FRIEND_IP_SECRET", strings.Repeat("ab", friendIPSecretBytes))
+	for _, tc := range []struct {
+		value          string
+		proxy, enabled bool
+	}{
+		{"false", false, true},
+		{"0", false, true},
+		{"true", true, true},
+		{"1", true, true},
+		{"", false, false},
+		{"typo", false, false},
+	} {
+		t.Setenv("BLOG_TRUST_PROXY", tc.value)
+		secret, proxy := loadFriendIPConfig()
+		enabled := len(secret) == friendIPSecretBytes
+		if proxy != tc.proxy || enabled != tc.enabled {
+			t.Fatalf("BLOG_TRUST_PROXY=%q: proxy=%t, enabled=%t", tc.value, proxy, enabled)
+		}
+	}
+	// 显式空值是配置错误，完全未设置时才使用默认值。
+	if err := os.Unsetenv("BLOG_TRUST_PROXY"); err != nil {
+		t.Fatal(err)
+	}
+	if secret, proxy := loadFriendIPConfig(); proxy || len(secret) != friendIPSecretBytes {
+		t.Fatal("expected direct connections by default")
+	}
 }
 
 func TestFriendApplicationSecretAndPeer(t *testing.T) {
@@ -58,6 +88,43 @@ func TestFriendApplicationSecretAndPeer(t *testing.T) {
 			t.Fatalf("unexpected IP key for %s, err=%v", peer, err)
 		}
 	}
+}
+
+func TestFriendApplicationTrustedProxy(t *testing.T) {
+	app := testApplication(t)
+	app.friendIPSecret = bytes.Repeat([]byte{1}, friendIPSecretBytes)
+	app.trustProxy = true
+	mux := app.routes()
+	post := func(peer, site string, want int, forwarded ...string) {
+		t.Helper()
+		r := friendApplicationRequest(peer, site)
+		for _, value := range forwarded {
+			r.Header.Add("X-Forwarded-For", value)
+		}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != want || (want == 503 && w.Body.String() != `{"error":"applications_unavailable"}`) {
+			t.Fatalf("peer=%s forwarded=%q: got %d %s, want %d", peer, forwarded, w.Code, w.Body, want)
+		}
+	}
+	const proxy = "127.0.0.1:1234"
+	post("127.0.0.2:1234", "paper", 503, "192.0.2.1")
+	post("[::ffff:127.0.0.1%eth0]:1234", "paper", 503, "192.0.2.1")
+	post(proxy, "paper", 503)
+	post(proxy, "paper", 503, "192.0.2.1", "192.0.2.2")
+	for _, value := range []string{"", "invalid", "192.0.2.1, 192.0.2.2", "192.0.2.1:1234", "2001:db8::1%eth0", "::ffff:192.0.2.1%eth0"} {
+		post(proxy, "paper", 503, value)
+	}
+	if links, err := app.getAllFriendLinks(""); err != nil || len(links) != 0 {
+		t.Fatalf("invalid proxy requests left %d rows, err=%v", len(links), err)
+	}
+
+	post(proxy, "paper", 202, "192.0.2.1")
+	post(proxy, "other", 202, "2001:db8::2")
+	post("[::ffff:127.0.0.1]:4321", "third", 429, "::ffff:192.0.2.1")
+	// 经代理和直连得到同一个访客地址时，应命中相同的待审记录。
+	app.trustProxy = false
+	post("[2001:db8::2]:7777", "third", 429, "192.0.2.3")
 }
 
 func TestFriendApplicationRoute(t *testing.T) {

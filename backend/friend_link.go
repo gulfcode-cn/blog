@@ -44,7 +44,7 @@ func invalidFriendField(field, message string) error {
 	return &friendLinkValidationError{Field: field, Message: message}
 }
 
-// friendIPKey 当前只使用直连地址，不信任客户端提供的转发头。
+// friendIPKey 用规范化后的访客 IP 计算待审申请的来源标识。
 func (app *application) friendIPKey(r *http.Request) ([]byte, error) {
 	if len(app.friendIPSecret) != friendIPSecretBytes {
 		return nil, errors.New("friend application IP secret unavailable")
@@ -53,9 +53,15 @@ func (app *application) friendIPKey(r *http.Request) ([]byte, error) {
 	if err != nil {
 		return nil, errors.New("invalid friend application peer address")
 	}
-	ip := peer.Addr().Unmap()
+	ip := peer.Addr()
+	if app.trustProxy {
+		ip, err = clientIP(r, ip)
+		if err != nil {
+			return nil, err
+		}
+	}
 	mac := hmac.New(sha256.New, app.friendIPSecret)
-	mac.Write(ip.AsSlice())
+	mac.Write(ip.Unmap().AsSlice())
 	return mac.Sum(nil), nil
 }
 
