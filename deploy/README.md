@@ -1,5 +1,7 @@
 # Gulfcode 部署与运维
 
+从 0.4.0 升级友链版本时，按[友链部署与回退](friend-links.md)操作。此版本需要增量迁移 007、独立的申请密钥和 Caddy 规则。安装脚本只切换应用，不处理这些步骤。
+
 ## 公网首发与运维待办
 
 本节落实[需求 NFR-1、NFR-6、NFR-9](../docs/requirements-v0.5.md#5-非功能需求non-functional-requirements)，沿用[系统设计中的接口约定](../docs/design.md#4-给前后端共同使用的最小接口约定)。私有预演的历史操作保留在下方。最新已核对的 ECS 版本与权限见[交接记录](../handoff.md)。
@@ -44,6 +46,8 @@ bash deploy/release.sh 0.3.1
 ```
 
 脚本用已安装的前端依赖构建 API 模式的 `dist/`，生成 `release-id.txt`，并编译 Linux amd64 Go 二进制。包内路径为 `frontend/<提交短哈希>-api/dist/` 和 `backend/<提交短哈希>/gulfcode`。压缩包和 `.sha256` 清单保留在本次的 WSL 暂存目录。
+
+只在 WSL 打包时使用 `bash deploy/release.sh --local 0.5.0`。脚本校验成功后打印 `Local package` 并退出，不连接服务器。省略 `--local` 会自动上传。
 
 看到 `Upload verified` 表示 SSH 别名 `server` 上的本次 `~/Downloads/gulfcode-release.…/` 已收到这两个文件，并通过 `sha256sum -c`。重新运行会创建新的暂存目录。
 
@@ -124,7 +128,7 @@ openssl rand -hex 32 | ./release/blog init-password
 env -u BLOG_GITHUB_TOKEN ./release/blog
 ```
 
-另开一个 ECS SSH 终端，进入上一步 `mktemp` 创建的同一目录后启动 Caddy。Caddy 提供页面文件，把四条访客查询转给 Go。页面刷新时会由 `index.html` 接手路由。管理页与写入接口在这份站点配置中返回 404。
+另开一个 ECS SSH 终端，进入上一步 `mktemp` 创建的同一目录后启动 Caddy。当前[预演配置](Caddyfile.rehearsal)转发四条原有查询、友链列表和访客申请。管理页、管理 API 与其他写入仍返回 404。预演友链时使用已迁移的样例库，并按[访客申请说明](../backend/README.md#访客申请)给预演 Go 进程配置临时密钥和单层代理开关。
 
 ```sh
 export BLOG_REHEARSAL_SITE="$PWD/release/site"

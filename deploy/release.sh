@@ -2,8 +2,14 @@
 set -euo pipefail
 umask 077
 
+local_only=0
+if [[ ${1:-} == --local ]]; then
+  local_only=1
+  shift
+fi
+
 if (( $# != 1 && $# != 3 )); then
-  printf 'Usage: bash deploy/release.sh VERSION [BACKEND_GIT_HASH FRONTEND_GIT_HASH]\n' >&2
+  printf 'Usage: bash deploy/release.sh [--local] VERSION [BACKEND_GIT_HASH FRONTEND_GIT_HASH]\n' >&2
   exit 1
 fi
 
@@ -78,6 +84,11 @@ chmod 0644 -- "$staging_dir/$frontend_dist/release-id.txt"
   sha256sum "$bundle" > "$bundle.sha256"
   sha256sum -c "$bundle.sha256"
 )
+
+if (( local_only )); then
+  printf 'Local package: %s/%s\n' "$package_dir" "$bundle"
+  exit 0
+fi
 
 printf 'Uploading to server:%s/\n' "$upload_dir"
 ssh -o ClearAllForwardings=yes server "umask 077 && cd -- \"\$HOME\" && mkdir -p -- Downloads && mkdir -- '$upload_dir'"
