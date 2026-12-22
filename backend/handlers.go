@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"time"
 )
 
 // application 保存处理请求时共用的资源；方法通过 app.db 使用数据库。
@@ -21,6 +22,8 @@ type application struct {
 	friendIPSecret   []byte
 	trustProxy       bool
 	repositorySyncMu sync.Mutex
+	friendRateMu     sync.Mutex
+	friendRequests   map[string][]time.Time
 }
 
 func (app *application) routes() *http.ServeMux {
@@ -406,17 +409,24 @@ func (app *application) handleChangeFriendLinkStatus(w http.ResponseWriter, r *h
 
 // handlePendFriendLink 即使收到管理员 Cookie 也只按访客申请处理。
 func (app *application) handlePendFriendLink(w http.ResponseWriter, r *http.Request) {
-	link, err := readFriendApplication(w, r)
-	if err != nil {
-		writeFriendLinkInputError(w, err)
-		return
-	}
 	ipKey, err := app.friendIPKey(r)
 	if err != nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "applications_unavailable"})
 		return
 	}
+	// 格式错误和重复提交也占用请求额度，超限时不再解析正文或访问数据库。
+	allowed, retryAfter := app.allowFriendApplication(ipKey)
+	if !allowed {
+		w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "rate_limited"})
+		return
+	}
 
+	link, err := readFriendApplication(w, r)
+	if err != nil {
+		writeFriendLinkInputError(w, err)
+		return
+	}
 	err = app.pendFriendLink(link, ipKey)
 	switch {
 	case err == nil:

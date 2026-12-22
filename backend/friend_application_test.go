@@ -187,6 +187,78 @@ func TestFriendApplicationRoute(t *testing.T) {
 	})
 }
 
+func TestFriendApplicationRateLimit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		app := testApplication(t)
+		app.friendIPSecret = bytes.Repeat([]byte{1}, friendIPSecretBytes)
+		if err := app.adminInsertFriendLink(testPreparedFriendLink("Old", "https://old.example/", "old.example")); err != nil {
+			t.Fatal(err)
+		}
+		mux := app.routes()
+		post := func(r *http.Request, status int, retryAfter string) {
+			t.Helper()
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, r)
+			headers := w.Result().Header
+			if w.Code != status || headers.Get("Retry-After") != retryAfter || headers.Get("Cache-Control") != "no-store" {
+				t.Fatalf("got %d %s headers=%v, want %d retry=%q", w.Code, w.Body, headers, status, retryAfter)
+			}
+			if retryAfter != "" && w.Body.String() != `{"error":"rate_limited"}` {
+				t.Fatalf("unexpected rate limit response: %s", w.Body)
+			}
+		}
+
+		// 一次无效 JSON 和九次重复申请都要计入同一来源，且不占待审名额。
+		bad := httptest.NewRequest(http.MethodPost, "/api/friend-applications", strings.NewReader("{"))
+		bad.Header.Set("Content-Type", "application/json")
+		bad.RemoteAddr = "192.0.2.1:10"
+		post(bad, 400, "")
+		const gap = 1500 * time.Millisecond
+		time.Sleep(gap)
+		for range 9 {
+			post(friendApplicationRequest("192.0.2.1:11", "old"), 202, "")
+		}
+		const peer = "[::ffff:192.0.2.1]:12"
+		post(friendApplicationRequest(peer, "paper"), 429, "59")
+		if links, err := app.getAllFriendLinks("pending"); err != nil || len(links) != 0 {
+			t.Fatalf("rate limited request left %d pending links, err=%v", len(links), err)
+		}
+		post(friendApplicationRequest("192.0.2.2:10", "other"), 202, "")
+
+		// 恰好满一分钟时只释放第一个名额，再过 1.5 秒释放其余九个。
+		time.Sleep(time.Minute - gap - time.Millisecond)
+		post(friendApplicationRequest(peer, "paper"), 429, "1")
+		time.Sleep(time.Millisecond)
+		post(friendApplicationRequest(peer, "paper"), 202, "")
+		post(friendApplicationRequest(peer, "paper"), 429, "2")
+		time.Sleep(gap)
+		post(friendApplicationRequest(peer, "paper"), 429, "")
+	})
+}
+
+func TestConcurrentFriendRateLimit(t *testing.T) {
+	var app application
+	start := make(chan struct{})
+	results := make(chan bool, 40)
+	for range cap(results) {
+		go func() {
+			<-start
+			allowed, _ := app.allowFriendApplication([]byte("same source"))
+			results <- allowed
+		}()
+	}
+	close(start)
+	allowed := 0
+	for range cap(results) {
+		if <-results {
+			allowed++
+		}
+	}
+	if allowed != 10 {
+		t.Fatalf("allowed %d concurrent requests, want 10", allowed)
+	}
+}
+
 func TestConcurrentFriendApplications(t *testing.T) {
 	for _, tc := range []struct {
 		name, secondPeer, secondSite string

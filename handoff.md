@@ -46,7 +46,9 @@
 
 2026-12-22，开发者为访客申请加入[本机单层代理开关](backend/README.md#访客申请)。Codex 修正了 `BLOG_TRUST_PROXY=false` 仍开启信任的问题，补齐地址校验和[回归测试](backend/friend_application_test.go)。后端测试、`go vet` 和相关竞态测试通过。用七种配置启动 Go 验证了开关取值和配置错误只暂停新申请。临时 SQLite 联调中，直连和 Vite 模式忽略自带转发头。通过本机临时 Caddy 用两个不同回环地址依次申请，再由第一个地址重试，分别返回 202、202、429，重连读到两个不同的待审 IP 标识。ECS 代理链仍待上线前核对。
 
-开发者决定先补齐友链功能再决定上线，下一步由开发者继续后端。上次只读检查开发库有 `repository`，尚无 `friend_links`。[备份与迁移 007 步骤](frontend/README.md#友链管理与公开展示)仅在临时库验证，未改工作库或线上库。启动和定时清理、短时限流待处理。前端已用模拟响应验证 429 `rate_limited` 和 `Retry-After` 提示。邮件提醒留到最后。[公网 Caddy 配置](deploy/Caddyfile.public)尚未放行友链 API，本轮未部署。
+2026-12-22，开发者给[访客申请](backend/friend_link.go)加入了每个 IP 最近 60 秒最多放行 10 次的限流逻辑。Codex 修正了首次写入未初始化的 map、循环删除越界、固定等待秒数、正文校验早于限流和写完 429 仍入库的问题。后端测试和 `go vet` 通过，[限流竞态测试](backend/friend_application_test.go)通过 10 轮。临时 SQLite 和真实本机 HTTP 验证超限只返回一段 JSON、带 `Retry-After` 且不写库。直连、Vite、临时 Caddy 各并发发送 40 次同来源无效 JSON，各有 10 次返回 400、30 次返回 429。闲置来源回收、来源总数上限和满表行为待讨论，尚未实现。
+
+开发者决定先补齐友链功能再决定上线，下一步由开发者继续后端。上次只读检查开发库有 `repository`，尚无 `friend_links`。[备份与迁移 007 步骤](frontend/README.md#友链管理与公开展示)仅在临时库验证，未改工作库或线上库。数据库中的过期申请目前随相关写事务清理，独立定时清理暂缓。前端已用模拟响应验证 429 `rate_limited` 和 `Retry-After` 提示。邮件提醒留到最后。[公网 Caddy 配置](deploy/Caddyfile.public)尚未放行友链 API，本轮未部署。
 
 ## 上一版公网发布
 

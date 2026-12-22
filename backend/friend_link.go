@@ -5,11 +5,14 @@ import (
 	"crypto/sha256"
 	"encoding/json/v2"
 	"errors"
+	"math"
 	"net/http"
 	"net/netip"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -18,6 +21,7 @@ import (
 
 const maxFriendLinkBytes = 8 << 10
 const friendIPSecretBytes = 32
+const maxFriendRequestsPerMinute = 10
 
 var errFriendSiteExists = errors.New("friend site already exists")
 
@@ -63,6 +67,28 @@ func (app *application) friendIPKey(r *http.Request) ([]byte, error) {
 	mac := hmac.New(sha256.New, app.friendIPSecret)
 	mac.Write(ip.Unmap().AsSlice())
 	return mac.Sum(nil), nil
+}
+
+// allowFriendApplication 按最近一分钟内放行的请求计数，拒绝重试不会延长等待时间。
+func (app *application) allowFriendApplication(ipKey []byte) (allowed bool, retryAfter int) {
+	app.friendRateMu.Lock()
+	defer app.friendRateMu.Unlock()
+	if app.friendRequests == nil {
+		app.friendRequests = make(map[string][]time.Time)
+	}
+
+	now := time.Now()
+	key := string(ipKey)
+	requests := slices.DeleteFunc(app.friendRequests[key], func(at time.Time) bool {
+		return now.Sub(at) >= time.Minute
+	})
+	if len(requests) >= maxFriendRequestsPerMinute {
+		// 时间按放行顺序追加，最早的请求满一分钟就能空出一个名额。
+		wait := time.Minute - now.Sub(requests[0])
+		return false, int(math.Ceil(wait.Seconds()))
+	}
+	app.friendRequests[key] = append(requests, now)
+	return true, 0
 }
 
 // readFriendLinkInput 读取站长和访客共用的资料。
