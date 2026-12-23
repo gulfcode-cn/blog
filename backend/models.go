@@ -114,3 +114,33 @@ type adminRepository struct {
 	repository
 	Selected bool `json:"selected"`
 }
+
+type publicFriendLink struct {
+	Name    string  `json:"name"`
+	URL     string  `json:"url"`
+	IconURL *string `json:"icon_url"`
+}
+
+type friendLinkImport struct {
+	publicFriendLink
+	FriendURL *string `json:"friend_url"`
+}
+
+// adminFriendLink 只包含管理页可见的字段。只有待审记录有截止时间。
+type adminFriendLink struct {
+	friendLinkImport
+	ID        int64      `json:"id"`
+	SiteKey   string     `json:"site_key"`
+	Source    string     `json:"source"`
+	Status    string     `json:"status"`
+	Version   int64      `json:"version"`
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
+	ExpiresAt *time.Time `json:"expires_at"`
+}
+
+// friendLinkAction 携带站长选择的操作和页面上看到的版本。目标状态由服务端决定。
+type friendLinkAction struct {
+	Action  string `json:"action"`
+	Version int64  `json:"version"`
+}

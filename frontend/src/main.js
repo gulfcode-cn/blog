@@ -10,7 +10,7 @@ const router = createRouter({
     { path: '/:section(project|learning|blog|friend)?', component: () => import('./views/WorkspaceHomeView.vue'), meta: { workspace: true } },
     { path: '/preview/:section(project|learning|blog|friend)?', redirect: to => ({ path: to.params.section ? `/${to.params.section}` : '/', query: to.query, hash: to.hash }) },
     { path: '/courses/:id', redirect: to => ({ path: '/learning', query: { ...to.query, course: to.params.id } }) },
-    { path: '/studio/:tab(progress|projects|import)?', component: () => import('./views/StudioView.vue') },
+    { path: '/studio/:tab(progress|projects|import|friends)?', component: () => import('./views/StudioView.vue') },
     { path: '/:pathMatch(.*)*', component: NotFoundView },
   ],
   scrollBehavior(to, from, saved) {

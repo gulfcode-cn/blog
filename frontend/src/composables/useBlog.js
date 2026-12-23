@@ -1,6 +1,7 @@
 import { computed, reactive } from 'vue'
 import { demoEditions, demoItems, demoRepositories } from '../data/demo.js'
 import { getEditions, getItems, getPublicProjects, updateItemStatus, ApiError } from '../lib/api.js'
+import { getPublicFriends } from '../lib/friends.js'
 import projectSnapshot from '../data/workspace-projects.json'
 import { mergeDemoDraft, validateDraft } from '../lib/import-preview.js'
 
@@ -12,26 +13,38 @@ const state = reactive({
   itemLists: {}, itemStates: {}, itemErrors: {},
   repositories: isDemo ? copy(demoRepositories) : [],
   projects: isDemo ? projectSnapshot.projects : [], projectsState: isDemo ? 'ready' : 'idle', projectsError: '',
+  friends: [], friendsState: isDemo ? 'ready' : 'idle', friendsError: '',
 })
-let projectReadVersion = 0
-async function loadProjects() {
-  if (isDemo) return
-  // 切回 Project 时重新读取。较早发出的请求可能仍在途中。
-  const version = ++projectReadVersion
-  state.projectsState = 'loading'
-  state.projects = []
-  state.projectsError = ''
-  try {
-    const projects = await getPublicProjects()
-    if (version !== projectReadVersion) return
-    state.projects = projects
-    state.projectsState = 'ready'
-  } catch (error) {
-    if (version !== projectReadVersion) return
-    state.projectsState = 'error'
-    state.projectsError = error.status === 404 ? 'request_failed' : error.code || 'network_error'
+
+// 每个栏目单独计数。切回来重新读取时，旧请求即使晚到也不能覆盖新列表。
+function publicListLoader(key, read) {
+  let latest = 0
+  const status = `${key}State`, failure = `${key}Error`
+  return async function load({ background = false } = {}) {
+    if (isDemo) return
+    const version = ++latest
+    // 从外站切回时保留现有卡片，避免长列表滚动位置和键盘焦点跳回开头。
+    if (!background || state[status] !== 'ready') {
+      state[status] = 'loading'
+      state[key] = []
+    }
+    state[failure] = ''
+    try {
+      const rows = await read()
+      if (version !== latest) return
+      state[key] = rows
+      state[status] = 'ready'
+    } catch (error) {
+      if (version !== latest) return
+      state[key] = []
+      state[status] = 'error'
+      state[failure] = error.status === 404 ? 'request_failed' : error.code || 'network_error'
+    }
   }
 }
+const loadProjects = publicListLoader('projects', getPublicProjects)
+const loadFriends = publicListLoader('friends', getPublicFriends)
+
 let editionsRequest
 let editionsStale = false
 const itemRequests = new Map()
@@ -127,7 +140,7 @@ function importDemoDraft(raw) {
 
 export function useBlog() {
   return {
-    state, isDemo, loadProjects, loadEditions, loadItems, courseProgress, saveDemoStatuses, saveItemStatus, saveDemoSelection, importDemoDraft,
+    state, isDemo, loadProjects, loadFriends, loadEditions, loadItems, courseProgress, saveDemoStatuses, saveItemStatus, saveDemoSelection, importDemoDraft,
     selectedRepositories: computed(() => state.repositories.filter((repo) => repo.selected)),
   }
 }

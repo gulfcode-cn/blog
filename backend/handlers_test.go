@@ -5,21 +5,24 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func testApplication(t *testing.T) *application {
 	t.Helper()
-	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "test.db"))
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "test.db")+"?"+sqlitePragmas)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 测试只用一个连接，使测试脚本中的 PRAGMA 对后续写入保持生效。
+	// 默认用一个连接，并发测试单独放宽上限。
 	db.SetMaxOpenConns(1)
 	t.Cleanup(func() { db.Close() })
 	for _, file := range []string{"schema.sql", "seed.example.sql"} {
@@ -42,6 +45,345 @@ func getResponse(t *testing.T, app *application, path string, status int) *httpt
 		t.Fatalf("%s: status=%d type=%q body=%s", path, w.Code, w.Header().Get("Content-Type"), w.Body.String())
 	}
 	return w
+}
+
+func TestAdminInsertFriendLinkRoute(t *testing.T) {
+	app := testApplication(t)
+	const origin = "http://127.0.0.1:5175"
+	app.adminOrigin = origin
+	token, err := app.createAdminSession()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := app.routes()
+	post := func(withSession bool, origins []string, mediaType, input string, status int) map[string]any {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodPost, "/api/admin/friends", strings.NewReader(input))
+		if withSession {
+			r.AddCookie(&http.Cookie{Name: "admin_session", Value: token})
+		}
+		for _, value := range origins {
+			r.Header.Add("Origin", value)
+		}
+		r.Header.Set("Content-Type", mediaType)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		var got map[string]any
+		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != status ||
+			w.Header().Get("Content-Type") != "application/json" || w.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("want %d and one JSON object, got %d %s, err=%v", status, w.Code, w.Body, err)
+		}
+		return got
+	}
+
+	const valid = `{"name":" 纸船 ","url":"https://Paper.example:443/blog/","icon_url":" "}`
+	const media = "application/json"
+	trusted := []string{origin}
+	if got := post(false, trusted, media, valid, 401); got["error"] != "unauthorized" {
+		t.Fatalf("anonymous request: %v", got)
+	}
+	for _, sources := range [][]string{nil, {""}, {"null"}, {"http://127.0.0.1:5173"}, {"https://other.example"}, {origin, origin}} {
+		if got := post(true, sources, media, valid, 403); got["error"] != "forbidden_origin" {
+			t.Fatalf("origins %v: %v", sources, got)
+		}
+	}
+	invalid := post(true, trusted, media, `{"name":"纸船","url":"http://paper.example"}`, 400)
+	if invalid["error"] != "invalid_input" || invalid["field"] != "url" || invalid["message"] == nil {
+		t.Fatalf("invalid address: %v", invalid)
+	}
+	if got := post(true, trusted, media, strings.Repeat("x", maxFriendLinkBytes+1), 413); got["error"] != "body_too_large" {
+		t.Fatalf("oversized request: %v", got)
+	}
+	if got := post(true, trusted, "text/plain", valid, 415); got["error"] != "unsupported_media_type" {
+		t.Fatalf("wrong media type: %v", got)
+	}
+	var count int
+	if err := app.db.QueryRow("SELECT count(*) FROM friend_links").Scan(&count); err != nil || count != 0 {
+		t.Fatalf("rows after rejected requests: %d, err=%v", count, err)
+	}
+	if got := post(true, trusted, media, valid, 201); got["update"] != true {
+		t.Fatalf("create response: %v", got)
+	}
+	var logs strings.Builder
+	defer log.SetOutput(log.Writer())
+	log.SetOutput(&logs)
+	duplicate := `{"name":"改名","url":"https://paper.example/blog"}`
+	if got := post(true, trusted, media, duplicate, 409); got["error"] != "site_already_exists" {
+		t.Fatalf("duplicate site: %v", got)
+	}
+	if app.db.Stats().InUse != 0 {
+		t.Fatal("site conflict left a transaction open")
+	}
+	if logs.Len() != 0 {
+		t.Fatalf("unexpected error log on site conflict: %s", logs.String())
+	}
+	app.db.SetMaxIdleConns(0)
+	w := getResponse(t, app, "/api/friends", http.StatusOK)
+	var links []publicFriendLink
+	want := []publicFriendLink{{Name: "纸船", URL: "https://Paper.example:443/blog/"}}
+	if err := json.Unmarshal(w.Body.Bytes(), &links); err != nil || !reflect.DeepEqual(links, want) {
+		t.Fatalf("public links after reconnect: %s, err=%v", w.Body, err)
+	}
+	if _, err := app.db.Exec("DROP TABLE friend_links"); err != nil {
+		t.Fatal(err)
+	}
+	if got := post(true, trusted, media, valid, 500); !reflect.DeepEqual(got, map[string]any{"error": "internal_error"}) {
+		t.Fatalf("database failure: %v", got)
+	}
+	if app.db.Stats().InUse != 0 {
+		t.Fatal("cleanup failure left a transaction open")
+	}
+	if strings.Count(logs.String(), "POST /api/admin/friends") != 1 || !strings.Contains(logs.String(), "friend_links") {
+		t.Fatalf("expected one log with the database error, got %q", logs.String())
+	}
+}
+
+func TestAdminFriendLinks(t *testing.T) {
+	const path = "/api/admin/friends"
+	app := testApplication(t)
+	getResponse(t, app, path, http.StatusUnauthorized)
+	token, err := app.createAdminSession()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := app.routes()
+	get := func(query string, status int) string {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodGet, path+query, nil)
+		r.AddCookie(&http.Cookie{Name: "admin_session", Value: token})
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != status || w.Header().Get("Content-Type") != "application/json" || w.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("GET %s: status=%d body=%s", path+query, w.Code, w.Body)
+		}
+		return w.Body.String()
+	}
+	if body := get("", 200); body != "[]" {
+		t.Fatalf("empty list: %s", body)
+	}
+	now := time.Now().Unix()
+	_, err = app.db.Exec(`
+		INSERT INTO friend_links
+			(site_key, name, url, icon_url, friend_url, source, status, version, pending_ip_key, created_at, updated_at)
+		VALUES
+			('a.example','A','https://a.example/',NULL,NULL,'admin','approved',1,NULL,1,1),
+			('b.example','B','https://b.example/',NULL,'https://b.example/f','visitor','rejected',2,NULL,1,2),
+			('c.example','C','https://c.example/',NULL,NULL,'admin','disabled',3,NULL,1,3),
+			('d.example','D','https://d.example/','https://cdn.example/d','https://d.example/f','visitor','pending',9,zeroblob(32),?,?)
+	`, now-60, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rows []map[string]any
+	body := get("", 200)
+	if err := json.Unmarshal([]byte(body), &rows); err != nil || len(rows) != 4 {
+		t.Fatalf("admin list: %s, err=%v", body, err)
+	}
+	// 比较完整 JSON 对象，避免忽略错误返回的 IP 标识或邮件字段。
+	want := map[string]any{
+		"id": float64(4), "site_key": "d.example", "name": "D", "url": "https://d.example/",
+		"icon_url": "https://cdn.example/d", "friend_url": "https://d.example/f",
+		"source": "visitor", "status": "pending", "version": float64(9),
+		"created_at": time.Unix(now-60, 0).Format(time.RFC3339),
+		"updated_at": time.Unix(now, 0).Format(time.RFC3339),
+		"expires_at": time.Unix(now-60+604800, 0).Format(time.RFC3339),
+	}
+	if !reflect.DeepEqual(rows[0], want) || rows[3]["icon_url"] != nil || rows[3]["friend_url"] != nil {
+		t.Fatalf("unexpected admin fields: %s", body)
+	}
+	for i, status := range []string{"pending", "disabled", "rejected", "approved"} {
+		var filtered []map[string]any
+		body := get("?status="+status, 200)
+		if err := json.Unmarshal([]byte(body), &filtered); err != nil || len(filtered) != 1 ||
+			rows[i]["status"] != status || !reflect.DeepEqual(filtered[0], rows[i]) || (i > 0 && rows[i]["expires_at"] != nil) {
+			t.Fatalf("filter %s: %s, err=%v", status, body, err)
+		}
+	}
+	for _, query := range []string{"?status=", "?status=unknown", "?status=pending&status=approved", "?status=%zz"} {
+		if body := get(query, 400); !strings.Contains(body, `"error":"invalid_input"`) {
+			t.Fatalf("invalid filter %s: %s", query, body)
+		}
+	}
+	if _, err := app.db.Exec("DROP TABLE friend_links"); err != nil {
+		t.Fatal(err)
+	}
+	if body := get("", 500); body != `{"error":"internal_error"}` {
+		t.Fatalf("database error: %s", body)
+	}
+}
+
+func TestChangeFriendLinkStatusRoute(t *testing.T) {
+	app := testApplication(t)
+	const origin = "http://127.0.0.1:5173"
+	app.adminOrigin = origin
+	token, err := app.createAdminSession()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = app.db.Exec(`
+		INSERT INTO friend_links (id, site_key, name, url, source, status, created_at, updated_at)
+		VALUES (7, 'a.example', '纸船', 'https://a.example/', 'admin', 'approved', 1, 1),
+		       (9, 'a.example', '旧站', 'https://a.example/', 'admin', 'disabled', 1, 1)
+	`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := app.routes()
+	patch := func(id, body, source, media string, loggedIn bool, status int) map[string]any {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodPatch, "/api/admin/friends/"+id, strings.NewReader(body))
+		if loggedIn {
+			r.AddCookie(&http.Cookie{Name: "admin_session", Value: token})
+		}
+		if source != "" {
+			r.Header.Set("Origin", source)
+		}
+		r.Header.Set("Content-Type", media)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		var result map[string]any
+		if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil || w.Code != status || (status != 200 && result["error"] == nil) {
+			t.Fatalf("PATCH %s: want %d, got %d %s, err=%v", id, status, w.Code, w.Body, err)
+		}
+		return result
+	}
+	const media = "application/json"
+	const v1 = `{"action":"disable","version":1}`
+	const restoreV1 = `{"action":"restore","version":1}`
+	patch("7", v1, origin, media, false, 401)
+	patch("7", v1, "", media, true, 403)
+	patch("7", v1, "https://other.example", media, true, 403)
+	patch("7", v1, origin, "text/plain", true, 415)
+	patch("7", v1+strings.Repeat(" ", maxFriendLinkBytes), origin, media, true, 413)
+	for _, id := range []string{"0", "-1", "abc", "9223372036854775808"} {
+		patch(id, v1, origin, media, true, 400)
+	}
+	for _, body := range []string{
+		`{"action":"disable"}`, `{"action":"disable","version":0}`, `{"action":"disable","version":-1}`,
+		`{"version":1}`, `{"action":"approved","version":1}`, `{"status":"disabled","version":1}`,
+		`{"action":"disable","version":1,"version":1}`, v1 + "{}",
+	} {
+		patch("7", body, origin, media, true, 400)
+	}
+	patch("8", v1, origin, media, true, 404)
+	// 7 已发布，9 已下架但与 7 同站，两种冲突需要给出不同的错误码。
+	if got := patch("7", restoreV1, origin, media, true, 409); got["error"] != "friend_link_conflict" {
+		t.Fatalf("restore published link: %v", got)
+	}
+	if got := patch("9", restoreV1, origin, media, true, 409); got["error"] != "site_already_exists" {
+		t.Fatalf("restore duplicate site: %v", got)
+	}
+
+	// A 和 B 同时看到版本 1。A 下架后，即便带最新版本，也不能再次下架。
+	got := patch("7", v1, origin, media, true, 200)
+	if got["id"] != float64(7) || got["version"] != float64(2) || got["status"] != "disabled" || got["name"] != "纸船" {
+		t.Fatalf("updated link: %v", got)
+	}
+	patch("7", v1, origin, media, true, 409)
+	patch("7", `{"action":"disable","version":2}`, origin, media, true, 409)
+	app.db.SetMaxIdleConns(0)
+	if w := getResponse(t, app, "/api/friends", 200); w.Body.String() != "[]" {
+		t.Fatalf("disabled link still public: %s", w.Body)
+	}
+
+	// 恢复也走同一条 PATCH 路由，只有当前版本才能恢复。
+	patch("7", restoreV1, origin, media, true, 409)
+	got = patch("7", `{"action":"restore","version":2}`, origin, media, true, 200)
+	if got["id"] != float64(7) || got["version"] != float64(3) || got["status"] != "approved" || got["name"] != "纸船" {
+		t.Fatalf("restored link: %v", got)
+	}
+	// 恢复后状态重新满足下架条件，只有版本号能拦住 B 的旧请求。
+	if conflict := patch("7", v1, origin, media, true, 409); conflict["error"] != "friend_link_conflict" {
+		t.Fatalf("stale request: %v", conflict)
+	}
+	links, err := app.getAllFriendLinks("approved")
+	if err != nil || len(links) != 1 || links[0].Version != 3 {
+		t.Fatalf("stale request changed record: %+v, err=%v", links, err)
+	}
+	if got := patch("7", `{"action":"disable","version":3}`, origin, media, true, 200); got["version"] != float64(4) {
+		t.Fatalf("refreshed request: %v", got)
+	}
+
+	// 10 和已下架的 7、9 同站，审核只操作本次申请。11 用于验证拒绝。
+	_, err = app.db.Exec(`
+		INSERT INTO friend_links
+			(id, site_key, name, url, friend_url, source, status, created_at, updated_at, pending_ip_key, notify_after)
+		VALUES (10, 'a.example', '新站', 'https://a.example/', 'https://a.example/f', 'visitor', 'pending', unixepoch(), unixepoch(), zeroblob(32), unixepoch()),
+		       (11, 'b.example', '小岛', 'https://b.example/', 'https://b.example/f', 'visitor', 'pending', unixepoch(), unixepoch(), randomblob(32), unixepoch())
+	`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const approve = `{"action":"approve","version":1}`
+	const reject = `{"action":"reject","version":1}`
+	patch("10", approve, origin, media, false, 401)
+	patch("11", reject, "", media, true, 403)
+	patch("10", v1, origin, media, true, 409)
+	patch("11", `{"action":"reject","version":2}`, origin, media, true, 409)
+	for _, tc := range []struct{ id, body, status string }{
+		{"10", approve, "approved"},
+		{"11", reject, "rejected"},
+	} {
+		got := patch(tc.id, tc.body, origin, media, true, 200)
+		if got["status"] != tc.status || got["version"] != float64(2) || got["expires_at"] != nil || got["source"] != "visitor" {
+			t.Fatalf("review response: %v", got)
+		}
+	}
+	patch("10", reject, origin, media, true, 409)
+	patch("11", approve, origin, media, true, 409)
+	patch("11", `{"action":"approve","version":2}`, origin, media, true, 409)
+	var reviewed int
+	err = app.db.QueryRow(`
+		SELECT count(*) FROM friend_links
+		WHERE ((id = 10 AND status = 'approved') OR (id = 11 AND status = 'rejected'))
+		  AND version = 2 AND pending_ip_key IS NULL AND notify_after IS NULL
+	`).Scan(&reviewed)
+	if err != nil || reviewed != 2 {
+		t.Fatalf("reviewed rows after reconnect: %d, err=%v", reviewed, err)
+	}
+	if public, err := app.readPublicFriendLinks(); err != nil || len(public) != 1 || public[0].Name != "新站" {
+		t.Fatalf("public links after review: %+v, err=%v", public, err)
+	}
+	if _, err := app.db.Exec("DROP TABLE friend_links"); err != nil {
+		t.Fatal(err)
+	}
+	if got := patch("7", v1, origin, media, true, 500); !reflect.DeepEqual(got, map[string]any{"error": "internal_error"}) {
+		t.Fatalf("database failure: %v", got)
+	}
+}
+
+func TestPublicFriendLinks(t *testing.T) {
+	app := testApplication(t)
+	const path = "/api/friends"
+	if body := getResponse(t, app, path, http.StatusOK).Body.String(); strings.TrimSpace(body) != "[]" {
+		t.Fatalf("empty list: %s", body)
+	}
+	_, err := app.db.Exec(`
+		INSERT INTO friend_links
+			(site_key, name, url, source, status, friend_url, pending_ip_key, created_at, updated_at)
+		VALUES
+			('a.example', 'A', 'https://a.example/', 'visitor', 'pending', 'https://a.example/links', zeroblob(32), 1, 1),
+			('b.example', '纸船', 'https://b.example/', 'visitor', 'approved', 'https://b.example/links', NULL, 2, 2),
+			('c.example', 'C', 'https://c.example/', 'visitor', 'rejected', 'https://c.example/links', NULL, 3, 3),
+			('d.example', 'D', 'https://d.example/', 'admin', 'disabled', NULL, NULL, 4, 4)
+	`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := getResponse(t, app, path, http.StatusOK)
+	// 逐个核对公开字段，避免反序列化到结构体时忽略意外暴露的审核资料。
+	var got []map[string]any
+	want := []map[string]any{{"name": "纸船", "url": "https://b.example/", "icon_url": nil}}
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("public friend links: %s, err=%v", w.Body, err)
+	}
+	if _, err := app.db.Exec("DROP TABLE friend_links"); err != nil {
+		t.Fatal(err)
+	}
+	w = getResponse(t, app, path, http.StatusInternalServerError)
+	if body := strings.TrimSpace(w.Body.String()); body != `{"error":"internal_error"}` {
+		t.Fatalf("database error: %s", body)
+	}
 }
 
 func TestPublicRepositories(t *testing.T) {

@@ -31,6 +31,37 @@ VITE_DATA_SOURCE=api npm run dev
 
 打开 `/learning` 并展开课程清单。浏览器请求 `5173/api/...`，Vite 将其代理到 Go 的 8080；两个服务需要同时运行。
 
+站长录入友链的 `POST /api/admin/friends` 和审核、下架、恢复共用的 `PATCH /api/admin/friends/{id}` 要求有效管理员会话，并校验浏览器发送的 `Origin`。Go 启动时读取 `BLOG_ADMIN_ORIGIN`，默认允许 `http://127.0.0.1:5173`。若管理页使用其他地址，在启动 Go 时指定浏览器地址栏中的协议、主机和端口，例如 `BLOG_ADMIN_ORIGIN=http://127.0.0.1:5175 go run .`。不要带路径、末尾斜杠或使用代理转发的目标地址。来源缺失或不匹配会返回 403。
+
+登录后用 `GET /api/admin/friends` 查看管理列表，按编号倒序排列。可用 `?status=pending` 筛选待审申请，其他可选值为 `approved`、`rejected` 和 `disabled`。省略参数可查看全部状态，空值、重复或未知状态返回 400。待审记录的 `expires_at` 为创建后 7 天，过期记录自动隐藏。其他状态的 `expires_at` 为 `null`。响应包含 `id` 和 `version`，不含待审 IP 标识或邮件通知字段。
+
+修改状态时，把管理列表中的 `id` 填入路径，把读取到的 `version` 原样放入 JSON。操作成功后版本加一，接口返回 200 和更新后的管理记录。
+
+- 审核未到期的 `pending` 申请时，发送 `{"action":"approve","version":1}` 通过并发布，或发送 `{"action":"reject","version":1}` 拒绝。两种操作都会清空待审 IP 标识和下次提醒时间。
+- 下架编号 7、版本为 3 的已发布友链时，向 `PATCH /api/admin/friends/7` 发送 `{"action":"disable","version":3}`，成功后状态变为 `disabled`，版本为 4。复核后向同一路径发送 `{"action":"restore","version":4}`，成功后恢复为 `approved`，版本为 5。
+
+其他 `action` 值返回 400。记录不存在或已清理返回 404。状态或版本不匹配、待审已满 7 天但记录仍在库中，均返回 409 `friend_link_conflict`。恢复时同站已有有效待审或已发布记录则返回 409 `site_already_exists`。遇到 409 应刷新管理列表并重新核对，避免自动换成最新版本重试。
+
+### 访客申请
+
+`POST /api/friend-applications` 需要 [friend_links 表](../frontend/README.md#友链管理与公开展示)。请求使用 JSON，必填 `name`、`url`、`friend_url`，可选 `icon_url`。即使带管理员 Cookie，也只会创建待审申请。
+
+在服务端配置 `BLOG_FRIEND_IP_SECRET`，将独立随机生成的 32 字节密钥编码为 64 个十六进制字符。重启时沿用同一密钥，有待审记录时更换会使同一 IP 的标识发生变化。密钥不要写入仓库、日志或前端。缺失或无效时只暂停申请，公开列表和管理接口仍可使用。
+
+取得可信来源后，Go 在读取正文前检查最近 60 秒的请求。每个 IP 最多放行 10 次，格式错误和重复申请都计数。超限时返回 429 `rate_limited`，`Retry-After` 给出向上取整的等待秒数。被限流的请求不会延长等待时间，也不会进入数据库。
+
+每个 Go 进程最多记录 4096 个来源的短时计数，重启后清零。请求到达时，若距上次全表清理已满一分钟，就移除最后一次放行已满 60 秒的来源。表满且有新来源请求时，一到最早可能腾出位置的时间就再检查一次。若仍满，仅新来源收到 503 `applications_unavailable`，已有来源继续使用各自的剩余额度。没有请求时不运行清理任务。
+
+申请通过限流和校验后，写事务先清理满 7 天的待审记录。同 IP 已有待审时返回 429 `ip_pending`，其余 IP 在全站已有 3 条待审时收到 503 `applications_unavailable`。暂停申请时也返回 503。还有名额时，新申请和已有待审或已发布的同站请求都返回 202 `{"result":"received"}`。同站请求不覆盖资料、不续期、不占新名额。
+
+Go 启动时读取 `BLOG_TRUST_PROXY`，用它决定从哪里取得申请者的 IP。
+
+- 本地直连或使用 Vite 时，保持未设置或设为 `false`。Go 只用连接对端的地址，忽略 `X-Forwarded-For`。通过同一 Vite 代理的浏览器可能共用待审名额。
+- 访客直接访问本机 Caddy，由它单层转发给 Go 时，设为 `true`。申请接口只信任直连地址为 `127.0.0.1` 的代理，要求恰好一条 `X-Forwarded-For`，内容为单个 IP。地址不可信、缺少转发头、携带端口、网卡标识或多个地址时，本次申请返回 503。IPv4 及其 IPv6 映射写法共用同一名额。
+- 开关按 Go 的 `strconv.ParseBool` 解析，也可用 `1` 和 `0`。显式空值或无法解析的值会记录启动提示并暂停新申请，公开列表和站长管理仍可用。
+
+回环地址只能说明连接来自本机。开启前要确认能直连 Go 端口的进程都可信，且 Caddy 会覆盖访客自带的转发头。若增加 CDN 或其他代理，需重新核对转发链。[公网配置片段](../deploy/Caddyfile.public)为友链增加列表 GET/HEAD 和申请 POST，实际启用与回退见[友链部署步骤](../deploy/friend-links.md)。
+
 ## 文件职责
 
 | 文件 | 职责 |
@@ -40,7 +71,9 @@ VITE_DATA_SOURCE=api npm run dev
 | `store.go` | 参数化 SQL、结果读取、排序与课程新增事务 |
 | `course_import.go` | 课程 JSON 结构检查、文本规范化和 v1 输入校验 |
 | `handlers.go` | 注册路由、解析路径 ID、选择 HTTP 状态码 |
-| `response.go` | 共用 JSON 响应输出，当前统一设置 Cache-Control: no-store |
+| `request.go` | 核对管理页来源，校验本机代理转发的访客地址，检查 JSON 请求的 Content-Type 并按指定上限读取正文 |
+| `friend_link.go` | 规范化和校验友链资料，生成站点标识和待审 IP 标识 |
+| `response.go` | 共用 JSON 响应输出，统一设置 `Cache-Control: no-store`。已判定为 400 的输入错误可调用 `writeValidationError(w, code, err)`，仅通过 `validationDetails()` 提供可公开的字段和规则 |
 | `password.go` | 加载管理员密码记录、校验密码（记录须先通过加载校验） |
 | `password_test.go` | 临时记录上的密码校验和启动失败检查 |
 | `session.go` | 创建、校验和删除会话；校验与删除共用 token 长度检查和摘要计算 |
@@ -51,7 +84,7 @@ VITE_DATA_SOURCE=api npm run dev
 | `auth_routes_test.go` | 登录状态查询、Cookie、受保护修改、公开读回、退出/旧 Cookie 拒绝及 404/405 的集成测试 |
 | `handlers_test.go` | 临时数据库上的接口和迁移回归测试 |
 
-`application` 保存共享的 `*sql.DB` 连接池和启动时加载的管理员密码记录。处理函数和读取函数都是它的方法，通过接收者 `app` 使用数据库；没有引入新的框架或跨包分层。
+`application` 保存共享的 `*sql.DB` 连接池、管理员密码记录和友链申请密钥。服务的 SQLite 连接都启用外键检查，并设置 `busy_timeout(1000)`，让短暂的锁冲突有约 1 秒的等待时间。申请写入遇到锁超时或提交失败时返回 500，不会报告队列已满或申请成功。
 
 ## 表结构、开发样例和迁移
 

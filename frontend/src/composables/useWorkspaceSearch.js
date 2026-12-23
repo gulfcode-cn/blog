@@ -9,11 +9,12 @@ const kindWords = { lecture: 'lecture lectures 课程学习', lab: 'lab labs 实
 // Search the current page's content, including checklists that are still collapsed.
 // These are the existing read-only course APIs, not a new server search endpoint.
 export function useWorkspaceSearch(section, query) {
-  const { state, loadEditions, loadItems, loadProjects } = useBlog()
+  const { state, loadEditions, loadItems, loadProjects, loadFriends } = useBlog()
   const { t } = useLanguage()
   const tokens = computed(() => normalize(query.value).trim().split(/\s+/).filter(Boolean))
   const searching = computed(() => tokens.value.length > 0)
   const matches = text => tokens.value.every(token => normalize(text).includes(token))
+  const friends = computed(() => state.friends.filter(link => matches(`${link.name} ${link.url}`)))
   const projects = computed(() => state.projects.filter(repo => matches([
     repo.name, repo.date, repo.description, ...repo.tags, repo.readme, ...(repo.files || []).map(file => file.name),
   ].join(' '))))
@@ -40,11 +41,15 @@ export function useWorkspaceSearch(section, query) {
       key: `project-${repo.id}`, type: 'project', projectId: repo.id, title: repo.name,
       detail: repo.files?.find(file => matches(file.name))?.name || repo.date,
     }))
-    return [] // Blog and Friend have no published content yet.
+    if (section.value === 'friend') return friends.value.map(link => ({
+      key: link.url, type: 'friend', title: link.name, detail: link.url,
+    }))
+    return []
   })
   function hasSourceState(...states) {
     if (!searching.value) return false
     if (section.value === 'project') return states.includes(state.projectsState)
+    if (section.value === 'friend') return states.includes(state.friendsState)
     return section.value === 'learning' && (states.includes(state.editionsState)
       || state.editions.some(course => states.includes(state.itemStates[course.id] || 'idle')))
   }
@@ -73,7 +78,8 @@ export function useWorkspaceSearch(section, query) {
   }, { immediate: true })
   function retry() {
     if (section.value === 'project') return loadProjects()
+    if (section.value === 'friend') return loadFriends()
     return readChecklists(true)
   }
-  return { projects, courses, results, searching, loading, incomplete, retry }
+  return { projects, friends, courses, results, searching, loading, incomplete, retry }
 }

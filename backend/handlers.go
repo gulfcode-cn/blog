@@ -7,15 +7,26 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
+	"slices"
 	"strconv"
 	"sync"
+	"time"
 )
 
 // application 保存处理请求时共用的资源；方法通过 app.db 使用数据库。
 type application struct {
 	db               *sql.DB
 	adminPassword    passwordRecord
+	adminOrigin      string
+	friendIPSecret   []byte
+	trustProxy       bool
 	repositorySyncMu sync.Mutex
+
+	friendRateMu          sync.Mutex
+	friendRequests        map[string][]time.Time
+	friendRateLastCleanup time.Time
+	friendRateNextExpiry  time.Time
 }
 
 func (app *application) routes() *http.ServeMux {
@@ -32,6 +43,11 @@ func (app *application) routes() *http.ServeMux {
 	mux.HandleFunc("GET /api/github/repositories/gulfcode-cn", app.handleGitHubRepositories)
 	mux.HandleFunc("POST /api/github/repositories/gulfcode-cn/sync", app.requireAdmin(app.handleSyncRepositories))
 	mux.HandleFunc("PATCH /api/github/repositories/select/{id}", app.requireAdmin(app.handleSelectRepository))
+	mux.HandleFunc("GET /api/friends", app.handlePublicFriendLinks)
+	mux.HandleFunc("POST /api/admin/friends", app.requireAdmin(app.handleAdminInsertFriendLink))
+	mux.HandleFunc("GET /api/admin/friends", app.requireAdmin(app.handleAdminGetAllFriendLinks))
+	mux.HandleFunc("PATCH /api/admin/friends/{id}", app.requireAdmin(app.handleChangeFriendLinkStatus))
+	mux.HandleFunc("POST /api/friend-applications", app.handlePendFriendLink)
 	return mux
 }
 
@@ -282,4 +298,152 @@ func (app *application) handleAdminGetRepos(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	writeJSON(w, http.StatusOK, repos)
+}
+
+// handlePublicFriendLinks 返回已发布的友链，读取失败时只在服务端记录原因。
+func (app *application) handlePublicFriendLinks(w http.ResponseWriter, r *http.Request) {
+	friendLinks, err := app.readPublicFriendLinks()
+	if err != nil {
+		log.Printf("%s /api/friends: %v", r.Method, err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal_error"})
+		return
+	}
+	writeJSON(w, http.StatusOK, friendLinks)
+}
+
+// handleAdminInsertFriendLink 直接发布站长录入的友链，路由由 requireAdmin 保护。
+func (app *application) handleAdminInsertFriendLink(w http.ResponseWriter, r *http.Request) {
+	if !app.hasAdminOrigin(r) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "forbidden_origin"})
+		return
+	}
+
+	link, err := readFriendLinkInput(w, r)
+	if err != nil {
+		writeFriendLinkInputError(w, err)
+		return
+	}
+	err = app.adminInsertFriendLink(link)
+	if err == nil {
+		writeJSON(w, http.StatusCreated, map[string]bool{"update": true})
+		return
+	}
+	if errors.Is(err, errFriendSiteExists) {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "site_already_exists"})
+		return
+	}
+	log.Printf("POST /api/admin/friends: %v", err)
+	writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal_error"})
+}
+
+// handleAdminGetAllFriendLinks 允许站长省略 status，或指定一个有效状态。
+func (app *application) handleAdminGetAllFriendLinks(w http.ResponseWriter, r *http.Request) {
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_input"})
+		return
+	}
+	status := query.Get("status")
+	allowed := []string{"pending", "approved", "rejected", "disabled"}
+	if query.Has("status") && (len(query["status"]) != 1 || !slices.Contains(allowed, status)) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_input", "field": "status"})
+		return
+	}
+	allFriendLinks, err := app.getAllFriendLinks(status)
+	if err != nil {
+		log.Printf("%s /api/admin/friends: %v", r.Method, err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal_error"})
+		return
+	}
+	writeJSON(w, http.StatusOK, allFriendLinks)
+}
+
+// handleChangeFriendLinkStatus 分发审核、下架和恢复请求，统一处理版本与站点冲突。
+func (app *application) handleChangeFriendLinkStatus(w http.ResponseWriter, r *http.Request) {
+	if !app.hasAdminOrigin(r) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "forbidden_origin"})
+		return
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_friend_id"})
+		return
+	}
+	data, err := readJSONBody(w, r, maxFriendLinkBytes)
+	if err != nil {
+		writeFriendLinkInputError(w, err)
+		return
+	}
+	var input friendLinkAction
+	if err := json.Unmarshal(data, &input, json.RejectUnknownMembers(true)); err != nil {
+		writeFriendLinkInputError(w, err)
+		return
+	}
+	if input.Version <= 0 {
+		writeFriendLinkInputError(w, invalidFriendField("version", "must be a positive integer"))
+		return
+	}
+
+	var link adminFriendLink
+	switch input.Action {
+	case "restore":
+		link, err = app.restoreFriendLink(id, input.Version)
+	case "disable", "approve", "reject":
+		link, err = app.changeFriendLinkStatus(id, input.Version, input.Action)
+	default:
+		writeFriendLinkInputError(w, invalidFriendField("action", `must be "disable", "approve", "reject" or "restore"`))
+		return
+	}
+
+	switch {
+	case err == nil:
+		writeJSON(w, http.StatusOK, link)
+	case errors.Is(err, sql.ErrNoRows):
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "friend_link_not_found"})
+	case errors.Is(err, errFriendLinkConflict):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "friend_link_conflict"})
+	case errors.Is(err, errFriendSiteExists):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "site_already_exists"})
+	default:
+		log.Printf("PATCH /api/admin/friends/%d (%s): %v", id, input.Action, err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal_error"})
+	}
+}
+
+// handlePendFriendLink 即使收到管理员 Cookie 也只按访客申请处理。
+func (app *application) handlePendFriendLink(w http.ResponseWriter, r *http.Request) {
+	ipKey, err := app.friendIPKey(r)
+	if err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "applications_unavailable"})
+		return
+	}
+	// 格式错误和重复提交也占用请求额度，超限时不再解析正文或访问数据库。
+	allowed, retryAfter := app.allowFriendApplication(ipKey)
+	if !allowed {
+		if retryAfter > 0 {
+			w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
+			writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "rate_limited"})
+		} else {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "applications_unavailable"})
+		}
+		return
+	}
+
+	link, err := readFriendApplication(w, r)
+	if err != nil {
+		writeFriendLinkInputError(w, err)
+		return
+	}
+	err = app.pendFriendLink(link, ipKey)
+	switch {
+	case err == nil:
+		writeJSON(w, http.StatusAccepted, map[string]string{"result": "received"})
+	case errors.Is(err, errIPPending):
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "ip_pending"})
+	case errors.Is(err, errPendingQueueFull):
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "applications_unavailable"})
+	default:
+		log.Printf("POST /api/friend-applications: %v", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal_error"})
+	}
 }

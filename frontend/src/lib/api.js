@@ -13,6 +13,20 @@ export class ApiError extends Error {
 const isId = (value) => Number.isSafeInteger(value) && value > 0
 const isText = (value) => typeof value === 'string' && value.trim().length > 0
 
+// 只给页面提供等待时间，写请求由用户决定是否重试。
+function retryAfterSeconds(value) {
+  if (!value) return
+  if (/^\d+$/.test(value)) {
+    const seconds = Number(value)
+    return Number.isSafeInteger(seconds) ? seconds : undefined
+  }
+  // Date.parse 也接受小数等非 HTTP 日期，按标准 GMT 格式回读一次。
+  const time = Date.parse(value)
+  if (Number.isFinite(time) && new Date(time).toUTCString() === value) {
+    return Math.max(0, Math.ceil((time - Date.now()) / 1000))
+  }
+}
+
 function isCourseProgress(progress) {
   // Missing means an older API, while null means there are no current items.
   if (progress == null) return true
@@ -47,7 +61,7 @@ export function validateItems(value, editionId) {
   return value.map(row => ({ ...row, is_outdated: row.is_outdated ?? false }))
 }
 
-export async function requestJson(path, { timeout = 10000, fetcher = fetch, method = 'GET', body } = {}) {
+export async function requestJson(path, { timeout = 10000, fetcher = fetch, method = 'GET', body, expectedStatus } = {}) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeout)
   try {
@@ -63,15 +77,19 @@ export async function requestJson(path, { timeout = 10000, fetcher = fetch, meth
     const isJson = type.toLowerCase().includes('application/json')
     if (!response.ok) {
       const error = new ApiError(response.status === 404 ? 'not_found' : 'request_failed', response.status)
-      if (fileBody && response.status === 400 && isJson) {
-        const validation = await response.json().catch(() => null)
-        if (validation?.error === 'invalid_course_import' && isText(validation.field) && isText(validation.message)) {
-          error.validation = { field: validation.field, message: validation.message }
+      if (response.status === 429) error.retryAfter = retryAfterSeconds(response.headers.get('retry-after'))
+      const inputError = response.status === 400 || response.status === 409
+      if (isJson && (inputError || response.status === 429 || response.status === 503)) {
+        const detail = await response.json().catch(() => null)
+        if (isText(detail?.error) && (inputError || /^[a-z][a-z0-9_]*$/.test(detail.error))) error.reason = detail.error
+        if (inputError && isText(detail?.field)) error.field = detail.field
+        if (fileBody && error.reason === 'invalid_course_import' && error.field && isText(detail.message)) {
+          error.validation = { field: error.field, message: detail.message }
         }
       }
       throw error
     }
-    if (!isJson) throw new ApiError('invalid_response')
+    if (!isJson || (expectedStatus !== undefined && response.status !== expectedStatus)) throw new ApiError('invalid_response')
     try {
       return await response.json()
     } catch (error) {

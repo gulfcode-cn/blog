@@ -5,9 +5,9 @@ import { useBlog } from '../composables/useBlog.js'
 import { useLanguage } from '../composables/useLanguage.js'
 import { listedKinds } from '../lib/learning-kinds.js'
 import AppIcon from './AppIcon.vue'
-const props = defineProps({ section: String, projects: Array, courses: Array, activeProject: Number })
-const emit = defineEmits(['project', 'course'])
-const { state, loadItems } = useBlog()
+const props = defineProps({ section: String, projects: Array, courses: Array, friends: Array, activeProject: Number })
+const emit = defineEmits(['project', 'course', 'friend'])
+const { state, loadItems, loadFriends } = useBlog()
 const { t, locale } = useLanguage()
 const expanded = reactive({}), folders = reactive({})
 const folderKey = (id, kind) => `${id}-${kind}`
@@ -65,6 +65,16 @@ function leafKeys(event) {
       <p v-if="!courses.length" class="wk-directory-empty">{{ t(state.editionsState === 'loading' ? 'loading' : 'noCourses') }}</p>
     </template>
     <template v-else-if="section === 'project'"><button v-for="repo in projects" :key="repo.id" :data-directory-project="repo.id" :aria-current="repo.id === activeProject ? 'true' : undefined" aria-haspopup="dialog" @click="emit('project', repo.id, $event)"><AppIcon name="file" :size="14" />{{ repo.name }}</button><p v-if="!projects.length" class="wk-directory-empty">{{ t(state.projectsState === 'ready' ? 'noProjects' : state.projectsState === 'error' ? 'loadError' : 'loading') }}</p></template>
-    <p v-else class="wk-directory-empty">{{ locale === 'zh' ? (section === 'blog' ? '暂无文章目录' : '暂无友情站') : (section === 'blog' ? 'No posts yet' : 'No friends yet') }}</p>
+    <template v-else-if="section === 'friend'">
+      <button v-for="link in friends" :key="link.url" :title="link.url" @click="emit('friend', link.url)">
+        <AppIcon name="friends" :size="15" /><bdi>{{ link.name }}</bdi>
+      </button>
+      <div v-if="state.friendsState === 'error'" class="wk-search-error">
+        <p>{{ t('loadError') }}</p><button @click="loadFriends">{{ t('retry') }}</button>
+      </div>
+      <p v-else-if="state.friendsState !== 'ready'" class="wk-directory-empty">{{ t('loading') }}</p>
+      <p v-else-if="!friends.length" class="wk-directory-empty">{{ locale === 'zh' ? '暂无友情站' : 'No friends yet' }}</p>
+    </template>
+    <p v-else class="wk-directory-empty">{{ locale === 'zh' ? '暂无文章目录' : 'No posts yet' }}</p>
   </nav>
 </template>

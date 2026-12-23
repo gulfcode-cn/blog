@@ -1,6 +1,74 @@
-# 项目交接：Sol 6.2 接手前端美术打磨
+# Gulfcode 项目交接
 
-> 更新于 2026-12-10（Asia/Shanghai）。接续时先读 AGENTS.md，再核对实际仓库。
+> 更新于 2026-12-23（Asia/Shanghai）。接续时先读 AGENTS.md，再核对实际仓库。
+
+## 当前状态
+
+**2026-12-23，友链 0.5.0 已上线，公网验收通过。** 站主在 ECS 完成备份，确认迁移 007 的校验结果，从 0.4.0 切换至 0.5.0（`22cea96`），验证 Go 回环请求依次返回 200、400、503，启用新 Caddy 配置并确认服务运行。线上库已执行 007，后续发布跳过该迁移。保留 0.4.0 和原配置供[回退](deploy/friend-links.md#回退)。
+
+Codex 从公网读到 `22cea96-api`。友链列表 GET 返回 200 和 `[]`，HEAD 返回 200。申请接口 POST 空对象返回 400 `invalid_input`，GET 返回 404。`/api/admin/friends`、`/api/admin/session`、`/studio/friends` 的公网 GET 均返回 404。Chromium 验证了桌面和 390 像素宽的申请窗口、2 门课程、首门课程的 30 个学习项、3 个仓库和贡献图。从宽屏缩窄时展开的侧栏会遮挡申请按钮，收起后可操作。窄屏首次加载默认收起。
+
+下一步由站主通过 [WSL 隧道](docs/course-import-guide.md#5-通过-ssh-隧道导入线上课程)登录私有 `/studio/friends`，核对待审列表。邮件提醒暂缓，需在申请满 7 天前手动审核。未在正式库创建测试申请，首次真实申请时再核对待审隐藏和审核结果。贡献图快照时间为 2026-12-23 14:30:13（北京时间），早于 Go 重启，新 GitHub 令牌仍待下一次同步验证。
+
+## 友链开发与发布预演
+
+友链开发已开始。开发者在 [新库结构](backend/schema.sql) 和 [增量迁移 007](backend/migrations/007_add_friend_links.sql) 中加入了 `friend_links` 和两个部分唯一索引。已有 `repository` 的库只需要新增友链结构。Codex 补了[建库和迁移测试](backend/friend_links_migration_test.go)。临时库验证两条路径的结构一致，原有 7 张表的样例数据和外键检查正常。公开查询 SQL 只返回已发布记录，下架后重连仍不可见。后端测试和 `go vet` 通过。
+
+开发者写了 `publicFriendLink` 和公开读取方法初稿。Codex 在审查时修正了 SQL 子句顺序、状态拼写、倒序、`Scan` 对应关系和遍历结束后的错误检查，补充了[读取测试](backend/store_test.go)。临时 SQLite 验证了空列表、状态筛选、排序、图标可空、下架后重连、缺表及遍历中断。另行检查了 JSON 编码，后端测试和 `go vet` 通过。
+
+2026-12-16，开发者接通了 [GET /api/friends](backend/handlers.go)。Codex 补了服务端错误日志和[接口测试](backend/handlers_test.go)，读取失败时保留 500，响应统一为 `{"error":"internal_error"}`。临时 SQLite 和本机 HTTP 实测空列表、四种状态中只公开已发布站点的三个字段、下架后重连、HEAD 无正文、POST 返回 405。缺表时仅服务端记录了一次具体错误。后端测试和 `go vet` 通过。
+
+站长录入的[存储方法](backend/store.go)已通过临时库测试。开发者拆分站长录入和共用插入，Codex 修正了 SQL 参数、Unix 秒和事务归属。外层 `adminInsertFriendLink` 检查提交结果，内层 `insertFriendLink` 只执行写入，三个邮件字段使用默认值。用预先给定的 `siteKey` 调用存储方法后，本机 `GET /api/friends` 能读回原始主页。已测同键冲突不覆盖、外层回滚和提交失败。后端测试和 `go vet` 通过。
+
+开发者将友链输入规范化和校验交给 Codex。[输入处理](backend/friend_link.go)和[测试](backend/friend_link_test.go)已完成。站长用 `readFriendLinkInput(w, r)`，访客用 `readFriendApplication(w, r)` 额外要求友链页。两者都限制正文、严格解析 JSON、校验四个字段并根据主页生成 `SiteKey`，不会访问站外。用模拟请求读入资料后，直接调用站长存储方法写入临时 SQLite，本机 HTTP 实测 `GET /api/friends` 保留原始跳转地址。中文域名换用对应的 ASCII 写法重复录入时，原记录不变。后端测试、`go vet` 和模块校验通过。
+
+2026-12-18，开发者接入 [POST /api/admin/friends](backend/handlers.go)，复用 `requireAdmin`、输入校验和站长存储方法，并把输入出错后的 `return` 移到了 `switch` 外。Codex 补了[管理页来源配置](backend/README.md)、这条路由的来源校验、错误响应、日志和[测试](backend/handlers_test.go)，新增成功改为 201。临时 SQLite 和本机 HTTP 实测登录、默认来源和自定义端口、401/403/400/413/415 均未写入、201 后公开读回以及缺表返回 500。后端测试和 `go vet` 通过。
+
+开发者在 [adminInsertFriendLink](backend/store.go) 的事务内先清理满 7 天的待审记录，再用 `SELECT EXISTS` 检查同站冲突。Codex 修正了存储错误被同名局部变量遮蔽导致的空日志，统一冲突错误码并补充测试。临时 SQLite 和本机 HTTP 实测，已发布或有效待审的同站录入返回 409 `site_already_exists`，过期待审、已拒绝或已下架的同站可新建并返回 201。缺表返回 500，服务端记录一次具体错误。[存储测试](backend/store_test.go)验证了到期前 1 秒、恰好满 7 天和插入失败时的回滚。当前遇到冲突会回滚本次对其他过期待审记录的清理。后端测试和 `go vet` 通过。
+
+开发者接通了带会话校验的 [GET /api/admin/friends](backend/handlers.go)，把 `newFriendLink` 移到存储层。Codex 修正了图标与友链页的读取顺序，让管理响应排除 IP 标识，补上编号、版本、待审截止时间和状态筛选。未传 `status` 时按编号倒序返回所有可见记录，传入时只接受一个有效状态。满 7 天的待审记录仅在查询时隐藏。另把站长写入的 `defer tx.Rollback()` 恢复到事务开启后，解决冲突返回时连接未释放的问题。临时 SQLite 和本机 HTTP 验证了权限、筛选、字段、缺表错误和公开列表。[存储测试](backend/store_test.go)验证到期边界和读取不删除。后端测试和 `go vet` 通过。
+
+2026-12-19，开发者写了下架路由、事务、按原状态和版本更新以及受影响行数判断。Codex 修正了 SQL 拼写，按[接口约定](backend/README.md)校验操作、版本、来源和请求正文，在同一事务内读回管理记录并区分 404 和 409，补了[路由测试](backend/handlers_test.go)。后端测试和 `go vet` 通过。本机 HTTP 与临时 SQLite 实测两次读到版本 1，下架后版本为 2，公开列表隐藏该项。测试中用 SQL 模拟恢复到版本 3，旧版本 1 仍被拒绝，刷新后用版本 3 下架得到版本 4。已讲解版本校验，下一步可由开发者在恢复操作中练习。
+
+友链录入和下架现共用 [readJSONBody](backend/request.go)，由调用方传入 8 KiB 上限并解析 JSON。其他接口保持原有读取规则。后端测试和 `go vet` 通过。本机 HTTP 与临时 SQLite 实测两条路由均接受 8192 字节的合法正文，8193 字节返回 413，媒体类型错误返回 415，JSON 语法错误返回 400。
+
+开发者写了[恢复友链的存储方法](backend/store.go)并提取过期清理。Codex 修正了表名，复用同站检查以覆盖待审和已发布两种冲突。先核对目标状态和版本，再清理过期申请，避免将仍存在的错误状态误判为缺少记录。清理随站长录入或恢复事务提交，待审按创建时间满 7 天，已拒绝暂按初稿的更新时间满 30 天。[存储测试](backend/store_test.go)覆盖了冲突、过期边界和重连读回。后端测试和 `go vet` 通过。临时 SQLite 实测更新失败会回滚清理。本机 HTTP 录入、下架后，直接调用存储方法恢复到版本 3，管理和公开接口均可读回。
+
+2026-12-20，Codex 将下架和恢复共用的条件更新、行数检查和读回提取为 [updateFriendLinkStatus](backend/store.go)，事务仍由调用方管理。[下架测试](backend/handlers_test.go)改用恢复存储方法。后端测试和 `go vet` 通过。临时库实测同一事务内下架再恢复后可以整体回滚，本机 HTTP 验证恢复后公开列表可见，旧版本下架返回 409。
+
+开发者在 [PATCH /api/admin/friends/{id}](backend/handlers.go) 合并了下架和恢复，按 `action` 分发。Codex 清理了两个旧处理函数，修正动作提示和日志，更新了[路由测试](backend/handlers_test.go)。后端测试和 `go vet` 通过。本机 HTTP 与临时 SQLite 实测同一路径下架再恢复，版本从 1 变为 2、3，重连后公开列表先隐藏再显示。状态或版本冲突和同站冲突分别返回 409 `friend_link_conflict` 与 409 `site_already_exists`。旧试验路径 `/api/admin/friends/restore/{id}` 返回 404。
+
+2026-12-20，Codex 接通了 [Vue 友链管理和公开展示](frontend/README.md#友链管理与公开展示)。`/studio/friends` 复用管理员会话，支持文字预览、直接发布、状态筛选、下架和恢复。`/friend` 的卡片、计数、目录和搜索共用公开列表。前端单测、API 模式构建、94 项 Chromium 测试通过。另用 Chromium 经 Vite 访问真实 Go 和临时 SQLite，验证登录、发布、下架、恢复、退出、两标签页旧版本冲突和重复录入，重连查到版本 3。用临时数据补齐另外三种状态，实测同站待审时恢复返回 409，访客看不到未发布记录。已查看桌面和手机宽度截图，界面体验待开发者确认。
+
+课程导入和友链共用 [writeValidationError](backend/response.go) 输出 400，只有实现 `validationDetails()` 的错误才提供字段和规则。访客申请读取失败可直接调用 `writeFriendLinkInputError`，保留 413 和 415。开发者正在编写申请处理和存储函数，本次用 Go 的 `-overlay` 隔离这两处未完成的草稿。其余代码通过后端测试和 `go vet`，临时 SQLite 与本机 HTTP 验证了已注册接口的错误响应。
+
+所有待审申请都需站长审核。`preparedFriendLink` 只保留校验后的资料和站点标识。管理页已有主页和友链页原始地址，若要提示主机名差异，可在审核时比较。隔离上述草稿后，后端测试和 `go vet` 通过。本机 HTTP 与临时 SQLite 实测站长可录入跨主机友链页，非法地址返回 400，待审样例仅管理列表可见。
+
+友链写入改用结构体嵌入。`preparedFriendLink` 嵌入 `friendLinkImport`，可以直接读取 `link.FriendURL`。`newFriendLink` 嵌入 `preparedFriendLink`，站长录入直接传入 `link`，资料和 `SiteKey` 一起传递。访客申请仍由开发者编写。隔离两处草稿后，后端测试和 `go vet` 通过。本机 HTTP 与临时 SQLite 实测站长录入返回 201，同站重复录入返回 409，管理和公开列表字段保持不变。
+
+2026-12-22，开发者完成了[访客申请](backend/README.md#访客申请)的直连 IP 规范化、HMAC、计数和同站去重。Codex 审查时修正了无效密钥的处理和公开错误码，复现并发写锁冲突后为共享 SQLite 连接池设置 1000 毫秒锁等待。后端测试、`go vet` 和[申请竞态测试](backend/friend_application_test.go)通过。临时 SQLite 和真实本机 HTTP 验证了无效密钥只暂停申请、重启后同 IP 仍受限和到期释放。并发争最后一个名额、同 IP 投不同站和不同 IP 投同站各测 10 轮，均只新增一条记录。持续锁忙返回 500，没有误报成功。
+
+2026-12-22，开发者把下架、通过、拒绝合并到同一套带版本的更新逻辑，恢复保留同站检查。Codex 审查时补上事务提交，统一用 Unix 秒判断审核期限，移除审核前的清理。后端测试和 `go vet` 通过。临时 SQLite 和本机 HTTP 验证了审核后释放 IP 名额、过期未清理返回 409、已清理返回 404、提交失败保持待审。并发通过和拒绝同一版本共测 10 轮，每轮仅一次成功。
+
+2026-12-22，Codex 接通了 [Vue 访客申请和私有审核](frontend/README.md#友链管理与公开展示)。`/friend` 的申请窗口支持复制本站资料、校验输入、保留失败草稿和打开 Mail。`/studio/friends` 显示待审数量、截止时间和跨主机提示，通过与拒绝都需确认。前端单测、两种模式构建和 100 项 Chromium 测试通过。另用 API 构建产物、真实 Go 和临时 SQLite 验证申请、同 IP 限制、同站去重、满队列、通过与拒绝、两个标签页旧版本冲突及过期拒绝更新。切回访客页只看得到通过的站点。已检查桌面和手机布局，视觉体验待开发者确认。
+
+2026-12-22，开发者为访客申请加入[本机单层代理开关](backend/README.md#访客申请)。Codex 修正了 `BLOG_TRUST_PROXY=false` 仍开启信任的问题，补齐地址校验和[回归测试](backend/friend_application_test.go)。后端测试、`go vet` 和相关竞态测试通过。用七种配置启动 Go 验证了开关取值和配置错误只暂停新申请。临时 SQLite 联调中，直连和 Vite 模式忽略自带转发头。通过本机临时 Caddy 用两个不同回环地址依次申请，再由第一个地址重试，分别返回 202、202、429，重连读到两个不同的待审 IP 标识。ECS 代理链仍待上线前核对。
+
+2026-12-22，开发者给[访客申请](backend/friend_link.go)加入了每个 IP 最近 60 秒最多放行 10 次的限流逻辑。Codex 修正了首次写入未初始化的 map、循环删除越界、固定等待秒数、正文校验早于限流和写完 429 仍入库的问题。临时 SQLite 和真实本机 HTTP 验证超限只返回一段 JSON、带 `Retry-After` 且不写库。直连、Vite、临时 Caddy 各并发发送 40 次同来源无效 JSON，各有 10 次返回 400、30 次返回 429。
+
+开发者确认由 Codex 补齐[限流表容量和回收](backend/README.md#访客申请)。每个进程最多记录 4096 个来源，随请求回收闲置满 60 秒的来源。表满后保留已有计数，仅新来源收到 503。后端测试、`go vet`、10 轮[限流竞态测试](backend/friend_application_test.go)、前端单测、API 构建和 7 项友链浏览器测试通过。本机 Caddy 联调中，4095 个来源入表后再由 40 个新来源争最后一个位置，1 次 202、39 次 503，重连临时 SQLite 后仅 1 条待审记录。Chromium 以 375 像素宽度访问构建产物，真实满表响应显示服务繁忙，保留草稿且不自动重发。
+
+2026-12-22，开发者决定暂缓邮件提醒，先部署友链。**站主操作 ECS，Codex 负责本地预演、打包和分步指导。** 发布前从公网读到 `752509f-api`，`GET /api/friends` 为 404。上次只读检查开发库有 `repository`，尚无 `friend_links`。开发库与线上库的迁移状态分开核对。
+
+本地发布预演已通过。用 [release.sh 的 --local 选项](deploy/release.sh)打包，在 0.4.0 临时样例库备份、迁移 007 后通过安装器切换前后端。手动启动临时 Go 进程，未重启系统服务。[公网片段](deploy/Caddyfile.public)和[预演配置](deploy/Caddyfile.rehearsal)仅额外放行列表 GET/HEAD 和申请 POST。回环 Caddy 与真实 Go 验证了原有四条查询、管理路径隔离、来源区分、限流、停用申请和重启后待审名额。Chromium 用 390 像素宽度提交，私有 Vite 登录审核后公开可见。回退旧 Go 和访问规则后保留 3 条友链，原 7 张表样例不变。后端测试、go vet、友链竞态测试、23 项前端单测与 100 项 Chromium 测试通过。邮件关闭期间需在 7 天内手动审核。过期记录仍随相关写事务清理，独立定时清理暂缓。
+
+## 上一版公网发布
+
+站主已完成新版上线，本阶段告一段落。2026-12-12 从公网读取 `/release-id.txt` 得到 `752509f-api`。该提交在 `3cc77c4` 基础上增加了服务端安装脚本和部署说明，两次提交的前后端源码相同。合并后的源码已通过 Go 测试、`go vet`、前端单测、API 模式构建和 87 项 Chromium 测试。下次发布可从[构建、上传与安装步骤](deploy/README.md#从-wsl-构建打包并上传)接续。
+
+公网 Chromium 实测 Learning 的两门课程显示 0% 和 93%，展开第一门课可见 30 个资源链接。Project 默认从 2026 年 1 月 1 日显示至当日，切换到 2025 年后可查看完整日历年。公开仓库接口返回 3 个仓库，`/studio` 和 `/api/admin/session` 均返回 404。
+
+本次公开贡献快照覆盖 2025-10-17 至 2026-12-11，最后同步时间为北京时间 12 月 11 日 14:28:44。仅凭这份快照无法确认新版首次全量同步是否完成。本次 SSH 会话未通过公钥认证，未独立核对 ECS 的 `current` 目标和 systemd 单元。下次例行运维可查看全量同步与每周备份的执行记录。以下为历史记录。
 
 ## 公网首发与运维练习
 
@@ -36,7 +104,7 @@
 
 **2026-12-10 排查贡献图。** 贡献 API 与匿名 GitHub 资料页在 2026-01-01 至 2026-12-10 的 344 天逐日一致，合计 103。站主怀疑截图中多出来的贡献来自私有仓库，可用登录和匿名视图中的同一天进一步核对。
 
-临时 SQLite 和模拟 GitHub 复现了独立的同步缺陷。旧日期从零变为三次贡献时，下一轮只从 `covered_through` 开始查询，结果仍为零。显式重新查询该日期后入库为三次。同步代码与线上数据均未修改。讨论中的方案是每日回看约 30 天，超出范围的差异按需补查。
+临时 SQLite 和模拟 GitHub 复现了独立的同步缺陷。旧日期从零变为三次贡献时，下一轮只从 `covered_through` 开始查询，结果仍为零。显式重新查询该日期后入库为三次。后续已采用每日全量复核，详见[同步约定](docs/design.md#get-apigithubcontributions)。
 
 ## Sol 6.2 从这里开始
 

@@ -26,6 +26,10 @@ func (err *courseImportValidationError) Error() string {
 	return fmt.Sprintf("%s: %s", err.Field, err.Message)
 }
 
+func (err *courseImportValidationError) validationDetails() (field, message string) {
+	return err.Field, err.Message
+}
+
 func (err *courseImportValidationError) Unwrap() error {
 	return errInvalidCourseImport
 }

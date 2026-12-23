@@ -14,6 +14,11 @@ var errInvalidStatus = errors.New("invalid status")
 // errInvalidCourseImport 标记课程输入错误，供 handler 映射为 400。
 var errInvalidCourseImport = errors.New("invalid course import")
 
+var errFriendLinkConflict = errors.New("friend link status or version changed")
+
+var errIPPending = errors.New("this IP already has a pending friend application")
+var errPendingQueueFull = errors.New("friend application queue is full")
+
 type CourseImportResult string
 
 const (
@@ -271,6 +276,320 @@ func (app *application) selectGitHubRepository(login string, repositoryID int64)
 	}
 	if count == 0 {
 		return sql.ErrNoRows
+	}
+	return nil
+}
+
+// readPublicFriendLinks 按建档编号倒序读取已发布站点的公开资料。
+func (app *application) readPublicFriendLinks() ([]publicFriendLink, error) {
+	rows, err := app.db.Query(`
+		SELECT url, name, icon_url
+		FROM friend_links
+		WHERE status = ?
+		ORDER BY id DESC
+	`, "approved")
+	if err != nil {
+		return nil, fmt.Errorf("query public friend links: %w", err)
+	}
+	defer rows.Close()
+	publicFriendLinks := make([]publicFriendLink, 0)
+	for rows.Next() {
+		var fl publicFriendLink
+		if err := rows.Scan(&fl.URL, &fl.Name, &fl.IconURL); err != nil {
+			return nil, fmt.Errorf("scan public friend link: %w", err)
+		}
+		publicFriendLinks = append(publicFriendLinks, fl)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate public friend links: %w", err)
+	}
+	return publicFriendLinks, nil
+}
+
+const friendApplicationLifetime = 7 * 24 * time.Hour
+const friendRejectionLifetime = 30 * 24 * time.Hour
+const maxPendingFriendLinks = 3
+
+// newFriendLink 只用于插入，待审 IP 标识不能出现在 JSON 响应中。
+type newFriendLink struct {
+	preparedFriendLink
+	Source       string
+	Status       string
+	PendingIPKey []byte `json:"-"`
+}
+
+// adminInsertFriendLink 直接发布站长录入且已通过校验的友链。
+func (app *application) adminInsertFriendLink(fl preparedFriendLink) error {
+	newFL := newFriendLink{
+		preparedFriendLink: fl,
+		Source:             "admin",
+		Status:             "approved",
+	}
+	tx, err := app.db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin admin friend link insert: %w", err)
+	}
+	defer tx.Rollback()
+
+	if err := cleanExpiredFriendApplications(tx); err != nil {
+		return err
+	}
+
+	if existing, err := checkSiteLink(tx, fl.SiteKey); err != nil {
+		return err
+	} else if existing {
+		return errFriendSiteExists
+	}
+
+	if err := insertFriendLink(tx, newFL); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit admin friend link insert: %w", err)
+	}
+	return nil
+}
+
+const selectAdminFriendLink = `
+	SELECT id, site_key, name, url, icon_url, friend_url, source, status, version, created_at, updated_at
+	FROM friend_links`
+
+// scanAdminFriendLink 复用同一列顺序，既能读取列表的当前行，也能读取状态变更后的单行。
+func scanAdminFriendLink(row interface{ Scan(...any) error }) (adminFriendLink, error) {
+	var fl adminFriendLink
+	var createdAt, updatedAt int64
+	if err := row.Scan(&fl.ID, &fl.SiteKey, &fl.Name, &fl.URL, &fl.IconURL, &fl.FriendURL,
+		&fl.Source, &fl.Status, &fl.Version, &createdAt, &updatedAt); err != nil {
+		return adminFriendLink{}, fmt.Errorf("scan admin friend link: %w", err)
+	}
+	fl.CreatedAt = time.Unix(createdAt, 0)
+	fl.UpdatedAt = time.Unix(updatedAt, 0)
+	if fl.Status == "pending" {
+		expiresAt := fl.CreatedAt.Add(friendApplicationLifetime)
+		fl.ExpiresAt = &expiresAt
+	}
+	return fl, nil
+}
+
+// getAllFriendLinks 按编号倒序读取管理列表。status 为空时保留所有状态，过期待审只隐藏、不删除。
+func (app *application) getAllFriendLinks(status string) ([]adminFriendLink, error) {
+	allFriendLinks := make([]adminFriendLink, 0)
+	rows, err := app.db.Query(selectAdminFriendLink+`
+		WHERE (? = '' OR status = ?)
+		  AND (status <> 'pending' OR created_at > ?)
+		ORDER BY id DESC
+	`, status, status, time.Now().Add(-friendApplicationLifetime).Unix())
+	if err != nil {
+		return nil, fmt.Errorf("query admin friend links: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		fl, err := scanAdminFriendLink(rows)
+		if err != nil {
+			return nil, err
+		}
+		allFriendLinks = append(allFriendLinks, fl)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate admin friend links: %w", err)
+	}
+	return allFriendLinks, nil
+}
+
+// changeFriendLinkStatus 只允许下架和审核。恢复需要额外检查同站冲突。
+func (app *application) changeFriendLinkStatus(id, version int64, action string) (adminFriendLink, error) {
+	var oldStatus, newStatus string
+	switch action {
+	case "disable":
+		oldStatus, newStatus = "approved", "disabled"
+	case "approve":
+		oldStatus, newStatus = "pending", "approved"
+	case "reject":
+		oldStatus, newStatus = "pending", "rejected"
+	default:
+		return adminFriendLink{}, fmt.Errorf("unsupported friend link action %q", action)
+	}
+
+	tx, err := app.db.Begin()
+	if err != nil {
+		return adminFriendLink{}, fmt.Errorf("begin transaction to %s friend link %d: %w", action, id, err)
+	}
+	defer tx.Rollback()
+
+	fl, err := updateFriendLinkStatus(tx, id, version, oldStatus, newStatus)
+	if err != nil {
+		return adminFriendLink{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return adminFriendLink{}, fmt.Errorf("commit transaction to %s friend link %d: %w", action, id, err)
+	}
+	return fl, nil
+}
+
+// restoreFriendLink 恢复指定版本的下架记录。同站已有待审或已发布记录时保留双方原状。
+func (app *application) restoreFriendLink(id, version int64) (adminFriendLink, error) {
+	tx, err := app.db.Begin()
+	if err != nil {
+		return adminFriendLink{}, fmt.Errorf("begin transaction to restore friend link %d: %w", id, err)
+	}
+	defer tx.Rollback()
+
+	// 先核对目标，避免清理时删掉仍存在的非下架记录，误报为找不到。
+	var siteKey, status string
+	var currentVersion int64
+	if err := tx.QueryRow(`
+		SELECT site_key, version, status FROM friend_links WHERE id = ?
+	`, id).Scan(&siteKey, &currentVersion, &status); err != nil {
+		return adminFriendLink{}, fmt.Errorf("read friend link %d before restore: %w", id, err)
+	}
+	if version != currentVersion || status != "disabled" {
+		return adminFriendLink{}, errFriendLinkConflict
+	}
+
+	if err := cleanExpiredFriendApplications(tx); err != nil {
+		return adminFriendLink{}, err
+	}
+	if existing, err := checkSiteLink(tx, siteKey); err != nil {
+		return adminFriendLink{}, err
+	} else if existing {
+		return adminFriendLink{}, errFriendSiteExists
+	}
+
+	fl, err := updateFriendLinkStatus(tx, id, version, "disabled", "approved")
+	if err != nil {
+		return adminFriendLink{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return adminFriendLink{}, fmt.Errorf("commit transaction to restore friend link %d: %w", id, err)
+	}
+	return fl, nil
+}
+
+// pendFriendLink 先通过清理取得写锁，再在同一事务内检查名额和写入。
+func (app *application) pendFriendLink(preparedLink preparedFriendLink, ipKey []byte) error {
+	insertFL := newFriendLink{
+		preparedFriendLink: preparedLink,
+		Source:             "visitor",
+		Status:             "pending",
+		PendingIPKey:       ipKey,
+	}
+	tx, err := app.db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin friend application insert: %w", err)
+	}
+	defer tx.Rollback()
+	if err := cleanExpiredFriendApplications(tx); err != nil {
+		return err
+	}
+
+	var pendingCount int
+	var ipPending bool
+	if err := tx.QueryRow(`
+		SELECT
+			COUNT(*),
+			COUNT(*) FILTER (WHERE pending_ip_key = ?) > 0
+		FROM friend_links
+		WHERE status = 'pending'
+	`, ipKey).Scan(&pendingCount, &ipPending); err != nil {
+		return fmt.Errorf("check pending friend application limits: %w", err)
+	}
+	if ipPending {
+		return errIPPending
+	}
+	if pendingCount >= maxPendingFriendLinks {
+		return errPendingQueueFull
+	}
+
+	// 已有同站记录时不覆盖资料，也不占用本次申请人的 IP 名额。
+	siteExists, err := checkSiteLink(tx, preparedLink.SiteKey)
+	if err != nil {
+		return err
+	}
+	if !siteExists {
+		if err := insertFriendLink(tx, insertFL); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit friend application insert: %w", err)
+	}
+	return nil
+}
+
+// updateFriendLinkStatus 按原状态和版本更新友链并读回结果。调用方指定允许的状态变化并管理事务。
+func updateFriendLinkStatus(tx *sql.Tx, id, version int64, oldStatus, newStatus string) (adminFriendLink, error) {
+	// 在 UPDATE 中判断待审期限，保留已过期但尚未清理的记录以区分 409 和 404。
+	now := time.Now()
+	result, err := tx.Exec(`
+		UPDATE friend_links
+		SET status = ?, version = version + 1, updated_at = ?,
+		    pending_ip_key = NULL, notify_after = NULL
+		WHERE id = ? AND version = ? AND status = ?
+		  AND (status <> 'pending' OR created_at > ?)
+	`, newStatus, now.Unix(), id, version, oldStatus, now.Add(-friendApplicationLifetime).Unix())
+	if err != nil {
+		return adminFriendLink{}, fmt.Errorf("update friend link %d from %s to %s: %w", id, oldStatus, newStatus, err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return adminFriendLink{}, fmt.Errorf("count updated friend links: %w", err)
+	}
+
+	// 同一事务内按 ID 读回。不存在时返回 sql.ErrNoRows，仍存在却没更新才是冲突。
+	fl, err := scanAdminFriendLink(tx.QueryRow(selectAdminFriendLink+" WHERE id = ?", id))
+	if err != nil {
+		return adminFriendLink{}, err
+	}
+	if affected != 1 {
+		return adminFriendLink{}, errFriendLinkConflict
+	}
+
+	return fl, nil
+}
+
+// insertFriendLink 只写入一条友链，事务由调用方提交或回滚。邮件提醒关闭时沿用通知字段的默认值。
+func insertFriendLink(tx *sql.Tx, fl newFriendLink) error {
+	now := time.Now().Unix()
+	_, err := tx.Exec(`
+		INSERT INTO friend_links (
+			site_key, name, url, friend_url, icon_url,
+			source, status, created_at, updated_at, pending_ip_key
+		)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, fl.SiteKey, fl.Name, fl.URL, fl.FriendURL, fl.IconURL,
+		fl.Source, fl.Status, now, now, fl.PendingIPKey,
+	)
+	if err != nil {
+		return fmt.Errorf("insert friend link: %w", err)
+	}
+	return nil
+}
+
+// checkSiteLink 在调用方清理过期待审后，检查同站是否已有待审或已发布的记录。
+func checkSiteLink(tx *sql.Tx, siteKey string) (bool, error) {
+	var existing bool
+	if err := tx.QueryRow(`
+		SELECT EXISTS (
+			SELECT 1 FROM friend_links
+			WHERE site_key = ? AND status IN ('pending', 'approved')
+		)
+	`, siteKey).Scan(&existing); err != nil {
+		return false, fmt.Errorf("check for an existing friend link: %w", err)
+	}
+	return existing, nil
+}
+
+// cleanExpiredFriendApplications 在同站查重前清理过期申请。待审从提交时算起，拒绝从审核时算起。
+func cleanExpiredFriendApplications(tx *sql.Tx) error {
+	now := time.Now()
+	_, err := tx.Exec(`
+		DELETE FROM friend_links
+		WHERE (status = 'pending' AND created_at <= ?)
+			OR (status = 'rejected' AND updated_at <= ?)
+	`, now.Add(-friendApplicationLifetime).Unix(), now.Add(-friendRejectionLifetime).Unix())
+	if err != nil {
+		return fmt.Errorf("delete expired friend link applications: %w", err)
 	}
 	return nil
 }
