@@ -1,0 +1,109 @@
+/* 仅在桌面端有已发布的站点时撑满标题下方的空间。 */
+.wk-friend-content:has(.wk-friend-water) {
+  height: 100%;
+  min-height: 426px;
+  display: flex;
+  flex-direction: column;
+}
+.wk-friend-content:has(.wk-friend-water) .wk-page-heading { margin-bottom: 0; }
+.wk-friend-water {
+  --friend-water-ink: var(--wk-brand);
+  --friend-water-foam: var(--wk-accent);
+  position: relative;
+  flex: 1;
+  isolation: isolate;
+  overflow: clip;
+  user-select: none;
+}
+.wk-friend-water canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.wk-friend-water .wk-friends { display: block; }
+.wk-friend-water li {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+}
+.wk-friend-water li:is(.is-open, [data-striking]) { z-index: 1; }
+.wk-friend-water li[data-dragging] { z-index: 2; }
+.wk-friend-water .wk-friend-card {
+  --fold: 220ms ease-in-out;
+  position: absolute;
+  left: -35px;
+  top: 0;
+  transform: translateY(-50%);
+  display: block;
+  width: 70px;
+  height: 70px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 35px;
+  background: none;
+  touch-action: none;
+  transition: width var(--fold), height var(--fold), border-radius var(--fold);
+}
+.wk-friend-water .wk-friend-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--wk-accent);
+  border-radius: inherit;
+  background: var(--wk-panel);
+  opacity: 0;
+  transition: inset var(--fold), opacity 90ms 100ms;
+}
+.wk-friend-water .is-open .wk-friend-card {
+  --fold: 235ms cubic-bezier(.22, 1, .36, 1);
+  width: var(--card-width);
+  height: 102px;
+  border-radius: 12px;
+}
+.wk-friend-water .is-open .wk-friend-card::before { left: -16px; opacity: 1; transition-delay: 0s; }
+.wk-friend-water .wk-friend-icon {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  top: 50%;
+  margin-top: -35px;
+  width: 70px;
+  height: 70px;
+  background: var(--wk-panel);
+  border-color: color-mix(in srgb, var(--wk-brand) 58%, var(--wk-line));
+  cursor: grab;
+}
+.wk-friend-water .wk-friend-icon > * { width: 60px; height: 60px; pointer-events: none; }
+.wk-friend-water .wk-friend-icon::after { top: 7px; right: 7px; box-shadow: 0 0 0 2px var(--wk-panel); }
+.wk-friend-water .wk-friend-info, .wk-friend-water .wk-friend-card svg {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 80ms;
+}
+.wk-friend-water .wk-friend-info {
+  left: 86px;
+  right: 40px;
+  top: 50%;
+  translate: -7px -50%;
+  transition: opacity 80ms, translate 120ms ease;
+}
+.wk-friend-water .wk-friend-info bdi {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.wk-friend-water .wk-friend-info span { margin-top: 5px; }
+.wk-friend-water .wk-friend-card svg { right: 15px; top: 16px; }
+.wk-friend-water .is-open :is(.wk-friend-info, .wk-friend-card svg) { opacity: 1; transition-delay: 90ms; }
+.wk-friend-water .is-open .wk-friend-info { translate: 0 -50%; }
+
+/* 靠近右岸时向左展开，头像仍固定在原位。 */
+.wk-friend-water [data-left] .wk-friend-card { left: auto; right: -35px; }
+.wk-friend-water [data-left].is-open .wk-friend-card::before { left: 0; right: -16px; }
+.wk-friend-water [data-left] .wk-friend-icon { left: auto; right: 0; }
+.wk-friend-water [data-left] .wk-friend-info { left: 18px; right: 115px; }
+.wk-friend-water [data-left] .wk-friend-card svg { right: 85px; }
+.wk-friend-water [data-dragging] .wk-friend-card { --fold: 108ms ease-out; }
+.wk-friend-water [data-dragging] .wk-friend-card::before { transition-delay: 0s; }
+.wk-friend-water:has([data-dragging]), .wk-friend-water [data-dragging] :is(a, .wk-friend-icon) { cursor: grabbing; }

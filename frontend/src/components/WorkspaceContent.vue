@@ -22,7 +22,7 @@ defineExpose({
   chooseProject: id => timeline.value?.focusProject(id),
   chooseFriend: url => friendList.value?.focusFriend(url),
 })
-const emit = defineEmits(['readme', 'mail', 'apply'])
+const emit = defineEmits(['readme', 'mail', 'apply', 'friend-highlight'])
 const { state, isDemo, loadEditions, loadProjects, loadFriends } = useBlog()
 const { t, locale } = useLanguage()
 const ui = (zh, en) => locale.value === 'zh' ? zh : en
@@ -84,7 +84,7 @@ watch(() => props.section, section => { if (section === 'learning') loadEditions
     <template v-else-if="section === 'friend' && !emptyFriends">
       <ContentState v-if="state.friendsState !== 'ready'" :state="state.friendsState === 'idle' ? 'loading' : state.friendsState"
         :error="state.friendsError" @retry="loadFriends" />
-      <WorkspaceFriends v-else-if="friends.length" ref="friendList" :links="friends" />
+      <WorkspaceFriends v-else-if="friends.length" ref="friendList" :links="friends" @highlight="emit('friend-highlight', $event)" />
       <ContentState v-else icon="friends" :title="t('searchEmpty')" :note="ui('试试站点昵称或主页地址。', 'Try a site name or homepage URL.')" />
     </template>
     <section v-else-if="section === 'blog' || section === 'friend'" class="wk-empty-feature">

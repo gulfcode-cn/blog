@@ -5,7 +5,7 @@ import { useBlog } from '../composables/useBlog.js'
 import { useLanguage } from '../composables/useLanguage.js'
 import { listedKinds } from '../lib/learning-kinds.js'
 import AppIcon from './AppIcon.vue'
-const props = defineProps({ section: String, projects: Array, courses: Array, friends: Array, activeProject: Number })
+const props = defineProps({ section: String, projects: Array, courses: Array, friends: Array, activeProject: Number, activeFriend: String })
 const emit = defineEmits(['project', 'course', 'friend'])
 const { state, loadItems, loadFriends } = useBlog()
 const { t, locale } = useLanguage()
@@ -66,7 +66,7 @@ function leafKeys(event) {
     </template>
     <template v-else-if="section === 'project'"><button v-for="repo in projects" :key="repo.id" :data-directory-project="repo.id" :aria-current="repo.id === activeProject ? 'true' : undefined" aria-haspopup="dialog" @click="emit('project', repo.id, $event)"><AppIcon name="file" :size="14" />{{ repo.name }}</button><p v-if="!projects.length" class="wk-directory-empty">{{ t(state.projectsState === 'ready' ? 'noProjects' : state.projectsState === 'error' ? 'loadError' : 'loading') }}</p></template>
     <template v-else-if="section === 'friend'">
-      <button v-for="link in friends" :key="link.url" :title="link.url" @click="emit('friend', link.url)">
+      <button v-for="link in friends" :key="link.url" :title="link.url" :aria-current="activeFriend === link.url ? 'true' : undefined" @click="emit('friend', link.url)">
         <AppIcon name="friends" :size="15" /><bdi>{{ link.name }}</bdi>
       </button>
       <div v-if="state.friendsState === 'error'" class="wk-search-error">

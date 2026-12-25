@@ -41,6 +41,7 @@ const stem = ref(''), paths = ref([]), marker = ref({ x: 0, width: 0 }), identit
 const orderedPaths = computed(() => [...paths.value].sort((a, b) => Number(a.name === highlighted.value) - Number(b.name === highlighted.value)))
 const identityReady = ref(false), sidebarOpen = ref(true), treeOpen = ref(true)
 const sidebarLabel = computed(() => sidebarOpen.value ? ui('收起侧栏', 'Close sidebar') : ui('展开侧栏', 'Open sidebar'))
+const activeFriend = ref(null)
 const queries = reactive({ project: '', learning: '', blog: '', friend: '' })
 const query = computed({ get: () => queries[section.value] || '', set: value => { queries[section.value] = value } })
 const now = ref(new Date()), copied = ref('')
@@ -359,7 +360,7 @@ onBeforeUnmount(() => {
             <button v-show="!searching" class="wk-tree-root" :aria-expanded="treeOpen" @click="treeOpen = !treeOpen"><AppIcon name="chevron" :size="14" :class="{ folded: !treeOpen }" />~/{{ section }}</button>
             <WorkspaceSearchResults v-if="searching" :results="searchResults" :loading="searchLoading" :incomplete="searchIncomplete" @select="selectSearchResult" @retry="retrySearch" />
             <WorkspaceDirectory ref="directory" :active-project="windows.readme && readme?.id" v-show="treeOpen && !searching"
-              :section="section" :courses="matchingCourses" :projects="matchingRepos" :friends="matchingFriends"
+              :section="section" :courses="matchingCourses" :projects="matchingRepos" :friends="matchingFriends" :active-friend="activeFriend"
               @project="chooseProject" @course="chooseCourse" @friend="chooseFriend" />
             <pre class="wk-sidebar-art" aria-hidden="true" v-text="sidebarArt"></pre>
             <span class="wk-sidebar-caption">~/{{ section }}</span>
@@ -367,7 +368,7 @@ onBeforeUnmount(() => {
           <div class="wk-content-surface"><Transition name="wk-page" mode="out-in">
             <WorkspaceContent :key="section" ref="content" :section="section" :query="query" :projects="matchingRepos"
               :courses="matchingCourses" :friends="matchingFriends" :search-loading="searchLoading" :search-incomplete="searchIncomplete"
-              @readme="showReadme" @mail="openWindow('mail', $event)" @apply="openWindow('apply', $event)" />
+              @friend-highlight="activeFriend = $event" @readme="showReadme" @mail="openWindow('mail', $event)" @apply="openWindow('apply', $event)" />
           </Transition></div>
         </div></Transition>
       </main>

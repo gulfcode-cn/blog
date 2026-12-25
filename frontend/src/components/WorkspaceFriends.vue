@@ -1,9 +1,14 @@
 <script setup>
-import { reactive } from 'vue'
+import { onBeforeUnmount, reactive, watch } from 'vue'
+import { useFriendWater } from '../composables/useFriendWater.js'
 import AppIcon from './AppIcon.vue'
 
-defineProps({ links: Array })
+const props = defineProps({ links: Array })
+const emit = defineEmits(['highlight'])
 const cards = new Map()
+const { floating, stage, canvas, active, surfaceEvents, cardEvents } = useFriendWater(() => props.links, cards)
+watch(active, url => emit('highlight', url))
+onBeforeUnmount(() => emit('highlight', null))
 const failedIcons = reactive(new Set())
 const segments = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter() : null
 
@@ -23,26 +28,31 @@ defineExpose({ focusFriend })
 </script>
 
 <template>
-  <ul class="wk-friends">
-    <li v-for="link in links" :key="link.url">
-      <a :ref="el => el ? cards.set(link.url, el) : cards.delete(link.url)" class="wk-friend-card wk-panel"
-        :href="link.url" :title="link.url" target="_blank" rel="noopener noreferrer">
-        <span class="wk-friend-icon" aria-hidden="true">
-          <img v-if="link.icon_url && !failedIcons.has(link.icon_url)" :src="link.icon_url" alt="" width="46" height="46"
-            loading="lazy" referrerpolicy="no-referrer" @error="failedIcons.add(link.icon_url)" />
-          <span v-else>{{ initial(link.name) }}</span>
-        </span>
-        <span class="wk-friend-info">
-          <bdi>{{ link.name }}</bdi>
-          <span dir="ltr">{{ link.url.replace(/^https:\/\//i, '') }}</span>
-        </span>
-        <AppIcon name="arrow" :size="18" />
-      </a>
-    </li>
-  </ul>
+  <div ref="stage" :class="floating ? 'wk-friend-water' : 'wk-friend-list'" v-on="floating ? surfaceEvents : {}">
+    <canvas v-if="floating" ref="canvas" aria-hidden="true"></canvas>
+    <ul class="wk-friends">
+      <li v-for="link in links" :key="link.url" :class="{ 'is-open': active === link.url }">
+        <a :ref="el => el ? cards.set(link.url, el) : cards.delete(link.url)" class="wk-friend-card wk-panel"
+          :href="link.url" :title="floating ? undefined : link.url" target="_blank" rel="noopener noreferrer"
+          :draggable="floating ? false : undefined" v-on="floating ? cardEvents : {}">
+          <span class="wk-friend-icon" aria-hidden="true">
+            <img v-if="link.icon_url && !failedIcons.has(link.icon_url)" :src="link.icon_url" alt="" width="46" height="46"
+              loading="lazy" referrerpolicy="no-referrer" @error="failedIcons.add(link.icon_url)" />
+            <span v-else>{{ initial(link.name) }}</span>
+          </span>
+          <span class="wk-friend-info">
+            <bdi>{{ link.name }}</bdi>
+            <span dir="ltr">{{ link.url.replace(/^https:\/\//i, '') }}</span>
+          </span>
+          <AppIcon name="arrow" :size="18" />
+        </a>
+      </li>
+    </ul>
+  </div>
 </template>
 
 <style>
+.wk-friend-list { display: contents; }
 .wk-friend-actions { display: grid; justify-items: end; gap: 8px; }
 .wk-friend-buttons { display: flex; align-items: center; flex-wrap: wrap-reverse; justify-content: end; gap: 4px 18px; }
 .wk-friend-buttons .wk-action { min-height: 40px; font-size: 14px; font-weight: 600; }
@@ -138,3 +148,5 @@ defineExpose({ focusFriend })
   .wk-friend-card { padding: 15px; gap: 12px; min-height: 96px; }
 }
 </style>
+
+<style src="../styles/friend-water.css"></style>
