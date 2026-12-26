@@ -316,6 +316,18 @@ func TestChangeFriendLinkStatusRoute(t *testing.T) {
 	}
 	const approve = `{"action":"approve","version":1}`
 	const reject = `{"action":"reject","version":1}`
+	// 同站有待审时不能恢复旧记录，但可以单独删除已下架的 9。
+	const deleteV1 = `{"action":"delete","version":1}`
+	patch("9", deleteV1, origin, media, false, 401)
+	patch("9", deleteV1, "", media, true, 403)
+	patch("10", deleteV1, origin, media, true, 409)
+	if got := patch("9", deleteV1, origin, media, true, 200); got["id"] != float64(9) ||
+		got["version"] != float64(1) || got["status"] != "disabled" || got["name"] != "旧站" {
+		t.Fatalf("deleted link: %v", got)
+	}
+	if got := patch("9", deleteV1, origin, media, true, 404); got["error"] != "friend_link_not_found" {
+		t.Fatalf("repeat deletion: %v", got)
+	}
 	patch("10", approve, origin, media, false, 401)
 	patch("11", reject, "", media, true, 403)
 	patch("10", v1, origin, media, true, 409)
@@ -332,6 +344,15 @@ func TestChangeFriendLinkStatusRoute(t *testing.T) {
 	patch("10", reject, origin, media, true, 409)
 	patch("11", approve, origin, media, true, 409)
 	patch("11", `{"action":"approve","version":2}`, origin, media, true, 409)
+	// 7 从版本 2 恢复又下架，旧页面不能删除版本 4。同站已发布的 10 必须保留。
+	const deleteV2 = `{"action":"delete","version":2}`
+	for _, id := range []string{"7", "10", "11"} {
+		if got := patch(id, deleteV2, origin, media, true, 409); got["error"] != "friend_link_conflict" {
+			t.Fatalf("delete conflict for %s: %v", id, got)
+		}
+	}
+	patch("7", `{"action":"delete","version":4}`, origin, media, true, 200)
+	patch("7", `{"action":"restore","version":4}`, origin, media, true, 404)
 	var reviewed int
 	err = app.db.QueryRow(`
 		SELECT count(*) FROM friend_links

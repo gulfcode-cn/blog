@@ -31,14 +31,15 @@ VITE_DATA_SOURCE=api npm run dev
 
 打开 `/learning` 并展开课程清单。浏览器请求 `5173/api/...`，Vite 将其代理到 Go 的 8080；两个服务需要同时运行。
 
-站长录入友链的 `POST /api/admin/friends` 和审核、下架、恢复共用的 `PATCH /api/admin/friends/{id}` 要求有效管理员会话，并校验浏览器发送的 `Origin`。Go 启动时读取 `BLOG_ADMIN_ORIGIN`，默认允许 `http://127.0.0.1:5173`。若管理页使用其他地址，在启动 Go 时指定浏览器地址栏中的协议、主机和端口，例如 `BLOG_ADMIN_ORIGIN=http://127.0.0.1:5175 go run .`。不要带路径、末尾斜杠或使用代理转发的目标地址。来源缺失或不匹配会返回 403。
+站长录入友链的 `POST /api/admin/friends` 和审核、下架、恢复、删除共用的 `PATCH /api/admin/friends/{id}` 要求有效管理员会话，并校验浏览器发送的 `Origin`。Go 启动时读取 `BLOG_ADMIN_ORIGIN`，默认允许 `http://127.0.0.1:5173`。若管理页使用其他地址，在启动 Go 时指定浏览器地址栏中的协议、主机和端口，例如 `BLOG_ADMIN_ORIGIN=http://127.0.0.1:5175 go run .`。不要带路径、末尾斜杠或使用代理转发的目标地址。来源缺失或不匹配会返回 403。
 
 登录后用 `GET /api/admin/friends` 查看管理列表，按编号倒序排列。可用 `?status=pending` 筛选待审申请，其他可选值为 `approved`、`rejected` 和 `disabled`。省略参数可查看全部状态，空值、重复或未知状态返回 400。待审记录的 `expires_at` 为创建后 7 天，过期记录自动隐藏。其他状态的 `expires_at` 为 `null`。响应包含 `id` 和 `version`，不含待审 IP 标识或邮件通知字段。
 
-修改状态时，把管理列表中的 `id` 填入路径，把读取到的 `version` 原样放入 JSON。操作成功后版本加一，接口返回 200 和更新后的管理记录。
+发送 `PATCH` 时，把管理列表中的 `id` 填入路径，把读取到的 `version` 原样放入 JSON。审核、下架或恢复成功后版本加一，接口返回 200 和更新后的管理记录。
 
 - 审核未到期的 `pending` 申请时，发送 `{"action":"approve","version":1}` 通过并发布，或发送 `{"action":"reject","version":1}` 拒绝。两种操作都会清空待审 IP 标识和下次提醒时间。
 - 下架编号 7、版本为 3 的已发布友链时，向 `PATCH /api/admin/friends/7` 发送 `{"action":"disable","version":3}`，成功后状态变为 `disabled`，版本为 4。复核后向同一路径发送 `{"action":"restore","version":4}`，成功后恢复为 `approved`，版本为 5。
+- 如果确认要永久删除这条已下架的记录，可在版本为 4 时选择 `{"action":"delete","version":4}`。只有 `disabled` 记录可删。提交成功返回 200 和删除前的管理记录，版本仍为 4。管理页应移除该行。重复删除或尝试恢复该编号返回 404。删除不会清理其他记录，同站有新的待审或已发布记录也不影响删除。
 
 其他 `action` 值返回 400。记录不存在或已清理返回 404。状态或版本不匹配、待审已满 7 天但记录仍在库中，均返回 409 `friend_link_conflict`。恢复时同站已有有效待审或已发布记录则返回 409 `site_already_exists`。遇到 409 应刷新管理列表并重新核对，避免自动换成最新版本重试。
 

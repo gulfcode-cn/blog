@@ -307,8 +307,11 @@ func TestReviewFriendLinkExpiry(t *testing.T) {
 				t.Fatalf("%s at expiry: %v", action, err)
 			}
 		}
-		// 其他站点的下架操作不应顺带清理这条过期申请。
+		// 其他站点的下架和手动删除都不应顺带清理这条过期申请。
 		if _, err := app.changeFriendLinkStatus(1, 2, "disable"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := app.changeDisabledFriendLink(1, 3, "delete"); err != nil {
 			t.Fatal(err)
 		}
 		var remaining int
@@ -339,7 +342,7 @@ func TestRestoreFriendLink(t *testing.T) {
 		}
 		wantError := func(id, version int64, want error) {
 			t.Helper()
-			if _, err := app.restoreFriendLink(id, version); !errors.Is(err, want) {
+			if _, err := app.changeDisabledFriendLink(id, version, "restore"); !errors.Is(err, want) {
 				t.Fatalf("restore %d at version %d: got %v, want %v", id, version, err, want)
 			}
 		}
@@ -350,7 +353,7 @@ func TestRestoreFriendLink(t *testing.T) {
 		time.Sleep(time.Second)
 		wantError(2, 1, errFriendLinkConflict) // 待审刚到期，记录仍在。
 		wantError(1, 1, errFriendLinkConflict)
-		fl, err := app.restoreFriendLink(1, 2)
+		fl, err := app.changeDisabledFriendLink(1, 2, "restore")
 		if err != nil || fl.ID != 1 || fl.Status != "approved" || fl.Version != 3 || fl.UpdatedAt.Unix() != time.Now().Unix() {
 			t.Fatalf("restore at expiry: %+v, err=%v", fl, err)
 		}
@@ -365,6 +368,36 @@ func TestRestoreFriendLink(t *testing.T) {
 			t.Fatalf("site conflict changed the other link: %+v", links[0])
 		}
 	})
+}
+
+func TestConcurrentDeleteAndRestoreFriendLink(t *testing.T) {
+	app := testApplication(t)
+	app.db.SetMaxOpenConns(2)
+	if _, err := app.db.Exec(`
+		INSERT INTO friend_links (id, site_key, name, url, source, status, version, created_at, updated_at)
+		VALUES (1, 'a.example', 'A', 'https://a.example/', 'admin', 'disabled', 2, 1, 2)
+	`); err != nil {
+		t.Fatal(err)
+	}
+
+	start := make(chan struct{})
+	change := func(action string, result chan<- error) {
+		<-start
+		_, err := app.changeDisabledFriendLink(1, 2, action)
+		result <- err
+	}
+	deleted, restored := make(chan error, 1), make(chan error, 1)
+	go change("delete", deleted)
+	go change("restore", restored)
+	close(start)
+	// 删除先成功则恢复找不到目标，恢复先成功则删除遇到版本冲突。
+	deleteErr, restoreErr := <-deleted, <-restored
+	if deleteErr == nil && errors.Is(restoreErr, sql.ErrNoRows) {
+		return
+	}
+	if restoreErr != nil || !errors.Is(deleteErr, errFriendLinkConflict) {
+		t.Fatalf("concurrent delete and restore: delete=%v, restore=%v", deleteErr, restoreErr)
+	}
 }
 
 func TestRejectedFriendLinkRetention(t *testing.T) {

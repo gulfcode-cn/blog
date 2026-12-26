@@ -427,41 +427,62 @@ func (app *application) changeFriendLinkStatus(id, version int64, action string)
 	return fl, nil
 }
 
-// restoreFriendLink 恢复指定版本的下架记录。同站已有待审或已发布记录时保留双方原状。
-func (app *application) restoreFriendLink(id, version int64) (adminFriendLink, error) {
+// changeDisabledFriendLink 恢复或删除指定版本的下架记录。删除成功时返回删除前的记录。
+func (app *application) changeDisabledFriendLink(id, version int64, action string) (adminFriendLink, error) {
+	// 恢复和删除都要先读后写，避免本进程的两个请求同时持有读锁再争写锁。
+	app.disabledFriendMu.Lock()
+	defer app.disabledFriendMu.Unlock()
+
 	tx, err := app.db.Begin()
 	if err != nil {
-		return adminFriendLink{}, fmt.Errorf("begin transaction to restore friend link %d: %w", id, err)
+		return adminFriendLink{}, fmt.Errorf("begin transaction to %s friend link %d: %w", action, id, err)
 	}
 	defer tx.Rollback()
 
-	// 先核对目标，避免清理时删掉仍存在的非下架记录，误报为找不到。
-	var siteKey, status string
-	var currentVersion int64
-	if err := tx.QueryRow(`
-		SELECT site_key, version, status FROM friend_links WHERE id = ?
-	`, id).Scan(&siteKey, &currentVersion, &status); err != nil {
-		return adminFriendLink{}, fmt.Errorf("read friend link %d before restore: %w", id, err)
+	// 先核对目标，避免恢复时的清理把状态冲突变成找不到记录。
+	fl, err := scanAdminFriendLink(tx.QueryRow(selectAdminFriendLink+" WHERE id = ?", id))
+	if err != nil {
+		return adminFriendLink{}, fmt.Errorf("read friend link %d before %s: %w", id, action, err)
 	}
-	if version != currentVersion || status != "disabled" {
+	if fl.Version != version || fl.Status != "disabled" {
 		return adminFriendLink{}, errFriendLinkConflict
 	}
 
-	if err := cleanExpiredFriendApplications(tx); err != nil {
-		return adminFriendLink{}, err
-	}
-	if existing, err := checkSiteLink(tx, siteKey); err != nil {
-		return adminFriendLink{}, err
-	} else if existing {
-		return adminFriendLink{}, errFriendSiteExists
-	}
-
-	fl, err := updateFriendLinkStatus(tx, id, version, "disabled", "approved")
-	if err != nil {
-		return adminFriendLink{}, err
+	switch action {
+	case "delete":
+		result, err := tx.Exec(`
+			DELETE FROM friend_links
+			WHERE id = ? AND version = ? AND status = 'disabled'
+		`, id, version)
+		if err != nil {
+			return adminFriendLink{}, fmt.Errorf("delete friend link %d: %w", id, err)
+		}
+		affected, err := result.RowsAffected()
+		if err != nil {
+			return adminFriendLink{}, fmt.Errorf("count deleted friend links: %w", err)
+		}
+		if affected != 1 {
+			return adminFriendLink{}, errFriendLinkConflict
+		}
+	case "restore":
+		// 只有恢复会重新占用站点名额。
+		if err := cleanExpiredFriendApplications(tx); err != nil {
+			return adminFriendLink{}, err
+		}
+		if existing, err := checkSiteLink(tx, fl.SiteKey); err != nil {
+			return adminFriendLink{}, err
+		} else if existing {
+			return adminFriendLink{}, errFriendSiteExists
+		}
+		fl, err = updateFriendLinkStatus(tx, id, version, "disabled", "approved")
+		if err != nil {
+			return adminFriendLink{}, err
+		}
+	default:
+		return adminFriendLink{}, fmt.Errorf("unsupported friend link action %q", action)
 	}
 	if err := tx.Commit(); err != nil {
-		return adminFriendLink{}, fmt.Errorf("commit transaction to restore friend link %d: %w", id, err)
+		return adminFriendLink{}, fmt.Errorf("commit transaction to %s friend link %d: %w", action, id, err)
 	}
 	return fl, nil
 }
