@@ -91,7 +91,9 @@ label > input, label > select { margin-top: 8px; }
 .friend-review-actions, .friend-review-confirm { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .friend-review-confirm { grid-column: 1 / -1; justify-content: space-between; padding: 14px; line-height: 1.6; border-radius: var(--radius); background: var(--soft); }
 .friend-review-confirm span { flex: 1 1 260px; }
-.friend-reject { background: var(--error-soft); color: var(--error); border-color: var(--error); }
+.friend-delete { color: var(--error); }
+.friend-delete-url { display: block; margin-top: 4px; font-weight: 600; }
+.friend-review-actions .friend-danger, .friend-delete[aria-expanded="true"] { background: var(--error-soft); color: var(--error); border-color: var(--error); }
 .import-steps { display: flex; list-style: none; padding: 0; margin: 0 0 28px; gap: 35px; color: var(--muted); }
 .import-steps li { display: flex; align-items: center; gap: 9px; font-size: 14px; }
 .import-steps li > span { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; }

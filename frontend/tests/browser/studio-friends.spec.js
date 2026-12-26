@@ -11,6 +11,7 @@ const pending = {
   ...entry, source: 'visitor', status: 'pending', version: 3,
   friend_url: 'https://PAPER.example.:443/links', expires_at: '2026-12-25T12:00:00Z',
 }
+const hidden = { ...entry, id: 2, status: 'disabled', version: 4 }
 
 test('friends use authenticated reads, preview privately and publish once, then change the returned version', async ({ page }) => {
   let authenticated = false
@@ -81,6 +82,92 @@ test('friends use authenticated reads, preview privately and publish once, then 
     { action: 'restore', version: 2 },
   ])
   expect(external).toEqual([])
+})
+
+test('deletion requires confirmation and removes only the selected hidden record', async ({ page }) => {
+  const rows = [entry, { ...pending, id: 4, url: 'https://other.example/', site_key: 'other.example' },
+    { ...entry, id: 3, status: 'rejected' }, hidden]
+  const writes = []
+  let release
+  const saving = new Promise(resolve => { release = resolve })
+  await page.route('**/api/admin/session', route => route.fulfill({ json: { authenticated: true } }))
+  await page.route(admin, route => route.fulfill({ json: rows }))
+  await page.route(admin + '/*', async route => {
+    const request = route.request()
+    writes.push([request.method(), new URL(request.url()).pathname, request.postDataJSON()])
+    await saving
+    await route.fulfill({ json: hidden })
+  })
+  await page.goto(origin + '/studio/friends')
+  const filter = page.getByLabel('按状态筛选')
+  const remove = page.getByRole('button', { name: '删除', exact: true })
+  const confirm = page.getByRole('button', { name: '确认删除' })
+  await expect(remove).toHaveCount(1)
+  await page.getByLabel('网站昵称').fill('未发布的草稿')
+  await remove.click()
+  const panel = page.locator('.friend-review-confirm')
+  await expect(panel).toBeFocused()
+  await expect(panel).toContainText('#2')
+  await expect(panel).toContainText(hidden.url)
+  await expect(panel).toContainText('无法撤销')
+  await page.keyboard.press('Escape')
+  await expect(remove).toBeFocused()
+  await remove.click()
+  await page.getByRole('button', { name: '取消' }).click()
+  await expect(remove).toBeFocused()
+  await remove.click()
+  await filter.selectOption('disabled')
+  await expect(confirm).toHaveCount(0)
+  expect(writes).toEqual([])
+  await remove.click()
+  await confirm.click()
+  await expect(filter).toBeDisabled()
+  await expect(page.getByRole('button', { name: '退出登录' })).toBeDisabled()
+  await expect(confirm).toHaveCount(0)
+  release()
+  await expect(page.getByText('友链已永久删除。')).toBeFocused()
+  await expect(page.getByText('此状态下没有记录')).toBeVisible()
+  await expect(filter.locator('option:checked')).toHaveText('已下架 · 0')
+  await filter.selectOption('all')
+  await expect(filter.locator('option:checked')).toHaveText('全部 · 3')
+  await expect(page.locator('.friend-records')).toContainText('#5 · v1')
+  await expect(page.locator('.friend-queue')).toContainText('待审核 1')
+  await expect(page.getByLabel('网站昵称')).toHaveValue('未发布的草稿')
+  expect(writes).toEqual([['PATCH', '/api/admin/friends/2', { action: 'delete', version: 4 }]])
+})
+
+test('a failed or ambiguous deletion refreshes without retrying, even on a narrow screen', async ({ page }) => {
+  let rows = [{ ...hidden, url: 'https://paper.example/' + 'x'.repeat(120) }]
+  const writes = []
+  await page.setViewportSize({ width: 320, height: 750 })
+  await page.route('**/api/admin/session', route => route.fulfill({ json: { authenticated: true } }))
+  await page.route(admin, route => route.fulfill({ json: rows }))
+  await page.route(admin + '/2', route => {
+    writes.push(route.request().postDataJSON())
+    if (writes.length === 1) {
+      rows[0].version = 6
+      return route.fulfill({ status: 409, json: { error: 'friend_link_conflict' } })
+    }
+    if (writes.length === 2) return route.fulfill({ json: { ...rows[0], version: 7 } })
+    rows = []
+    return route.fulfill({ status: 404, json: { error: 'friend_link_not_found' } })
+  })
+  await page.goto(origin + '/studio/friends')
+  await page.getByRole('button', { name: '切换到英文' }).click()
+  const remove = page.getByRole('button', { name: 'Delete', exact: true })
+  const confirm = page.getByRole('button', { name: 'Delete permanently' })
+  for (const message of ['status or version changed', 'Could not confirm', 'no longer exists']) {
+    await remove.click()
+    await expect(page.locator('.friend-review-confirm')).toContainText('cannot be undone')
+    await expect(confirm).toBeInViewport({ ratio: 0.95 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await confirm.click()
+    await expect(page.getByRole('alert')).toContainText(message)
+    await expect(confirm).toHaveCount(0)
+    await expect(page.getByText('Friend link permanently deleted.')).toHaveCount(0)
+  }
+  await expect(page.getByText('No friend links yet')).toBeVisible()
+  expect(writes).toEqual([4, 6, 6].map(version => ({ action: 'delete', version })))
 })
 
 test('conflicts and lost responses prompt a fresh read without repeating a write', async ({ page }) => {

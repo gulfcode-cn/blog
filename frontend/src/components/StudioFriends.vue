@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useLanguage } from '../composables/useLanguage.js'
 import { useFriendForm } from '../composables/useFriendForm.js'
-import { addFriend, changeFriendStatus, getAdminFriends } from '../lib/friends.js'
+import { addFriend, changeFriendStatus, deleteFriend, getAdminFriends } from '../lib/friends.js'
 import AppIcon from './AppIcon.vue'
 import ContentState from './ContentState.vue'
 
@@ -16,12 +16,18 @@ const filter = ref('all')
 const visible = computed(() => rows.value.filter(row => filter.value === 'all' || row.status === filter.value))
 const pendingCount = computed(() => rows.value.filter(row => row.status === 'pending').length)
 const review = ref(null)
+const reviewLabels = {
+  approve: { hint: 'friendApproveHint', confirm: 'friendConfirmApprove' },
+  reject: { hint: 'friendRejectHint', confirm: 'friendConfirmReject' },
+  delete: { hint: 'friendDeleteHint', confirm: 'friendConfirmDelete' },
+}
 const savedMessages = { approve: 'friendApproved', reject: 'friendRejected', disable: 'friendHidden', restore: 'friendRestored' }
 const listState = ref('idle')
 const readError = ref('')
 const sessionExpired = ref(false)
 const pending = ref(null)
 const disabled = computed(() => !props.authenticated || props.locked || !!pending.value || listState.value !== 'ready')
+const notice = ref(null)
 const success = ref('')
 const error = ref('')
 const invalidField = ref('')
@@ -46,8 +52,8 @@ function hostname(url) {
 async function startReview(link, action, trigger) {
   if (disabled.value) return
   clearNotice()
-  review.value = { link, action, trigger }
-  // 窄屏上审核按钮可能在视口最下方，展开后把确认区带入视野。
+  review.value = { link, action, trigger, ...reviewLabels[action] }
+  // 窄屏上操作按钮可能在视口最下方，展开后把确认区带入视野。
   await nextTick()
   const panel = document.getElementById(`friend-review-${link.id}`)
   panel?.scrollIntoView({ block: 'nearest' })
@@ -109,7 +115,11 @@ async function save(link, action) {
   pending.value = link?.id ?? 'publish'
   emit('saving', true)
   try {
-    if (link) {
+    if (action === 'delete') {
+      await deleteFriend(link)
+      rows.value = rows.value.filter(row => row.id !== link.id)
+      success.value = 'friendDeleted'
+    } else if (link) {
       const updated = await changeFriendStatus(link, action)
       success.value = savedMessages[action]
       // 恢复还会清理过期记录，要重读整个列表。其余操作只更新这一行。
@@ -129,6 +139,11 @@ async function save(link, action) {
   } finally {
     pending.value = null
     emit('saving', false)
+    // 确认区已经收起，删除成功时原按钮也会消失。
+    if (action === 'delete') {
+      await nextTick()
+      notice.value?.focus()
+    }
   }
 }
 
@@ -185,8 +200,8 @@ onBeforeUnmount(() => { request++; emit('dirty', false) })
         </div>
       </div>
     </form>
-    <p v-if="error" role="alert" class="notice-error">{{ invalidField ? t(invalidField) + ' · ' : '' }}{{ t(error) }}</p>
-    <p v-else-if="success" role="status" class="notice-success">{{ t(success) }}</p>
+    <p v-if="error" ref="notice" tabindex="-1" role="alert" class="notice-error">{{ invalidField ? t(invalidField) + ' · ' : '' }}{{ t(error) }}</p>
+    <p v-else-if="success" ref="notice" tabindex="-1" role="status" class="notice-success">{{ t(success) }}</p>
     <div class="friend-toolbar">
       <div class="friend-list-heading">
         <h2>{{ t('friendList') }}</h2>
@@ -228,18 +243,26 @@ onBeforeUnmount(() => { request++; emit('dirty', false) })
           <button type="button" class="button button-primary" :disabled="disabled"
             :aria-expanded="review?.link === link && review.action === 'approve'" @click="startReview(link, 'approve', $event.currentTarget)">{{ t('friendApprove') }}</button>
         </div>
-        <button v-else-if="link.status === 'approved' || link.status === 'disabled'" class="button button-secondary" :disabled="disabled"
-          @click="save(link, link.status === 'approved' ? 'disable' : 'restore')">
-          {{ t(link.status === 'approved' ? 'friendDisable' : 'friendRestore') }}
+        <button v-else-if="link.status === 'approved'" type="button" class="button button-secondary" :disabled="disabled"
+          @click="save(link, 'disable')">
+          {{ t('friendDisable') }}
         </button>
+        <div v-else-if="link.status === 'disabled'" class="friend-review-actions" role="group" :aria-label="link.name">
+          <button type="button" class="button button-secondary" :disabled="disabled" @click="save(link, 'restore')">{{ t('friendRestore') }}</button>
+          <button type="button" class="button button-secondary friend-delete" :disabled="disabled"
+            :aria-expanded="review?.link === link" @click="startReview(link, 'delete', $event.currentTarget)">{{ t('friendDelete') }}</button>
+        </div>
         <div v-if="review?.link === link" :id="'friend-review-' + link.id" class="friend-review-confirm" role="group"
           :aria-label="link.name" aria-describedby="friend-review-note" tabindex="-1" @keydown.esc="cancelReview">
-          <span id="friend-review-note">{{ t(review.action === 'approve' ? 'friendApproveHint' : 'friendRejectHint') }}</span>
+          <span id="friend-review-note">
+            {{ t(review.hint, { id: link.id }) }}
+            <bdi v-if="review.action === 'delete'" dir="ltr" class="friend-delete-url">{{ link.url }}</bdi>
+          </span>
           <div class="friend-review-actions">
             <button type="button" class="button button-secondary" @click="cancelReview">{{ t('friendCancel') }}</button>
-            <button type="button" class="button" :class="review.action === 'approve' ? 'button-primary' : 'friend-reject'"
+            <button type="button" class="button" :class="review.action === 'approve' ? 'button-primary' : 'friend-danger'"
               :disabled="disabled" @click="save(link, review.action)">
-              {{ t(review.action === 'approve' ? 'friendConfirmApprove' : 'friendConfirmReject') }}
+              {{ t(review.confirm) }}
             </button>
           </div>
         </div>

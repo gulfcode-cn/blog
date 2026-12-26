@@ -67,12 +67,26 @@ export async function submitFriendApplication({ name, url, icon_url, friend_url 
   if (receipt?.result !== 'received' || Object.keys(receipt).length !== 1) throw new ApiError('invalid_response')
 }
 
-export async function changeFriendStatus({ id, version }, action) {
-  const expected = actionResults.get(action)
-  if (!isPositive(id) || !isPositive(version) || !expected) throw new ApiError('invalid_input')
+async function patchFriend({ id, version }, action) {
+  if (!isPositive(id) || !isPositive(version)) throw new ApiError('invalid_input')
   const row = await requestJson(adminPath + '/' + id, { method: 'PATCH', body: { action, version }, expectedStatus: 200 })
-  if (!isAdminLink(row) || row.id !== id || row.version !== version + 1 || row.status !== expected) {
+  if (!isAdminLink(row) || row.id !== id) throw new ApiError('invalid_response')
+  return row
+}
+
+export async function changeFriendStatus(link, action) {
+  const expected = actionResults.get(action)
+  if (!expected) throw new ApiError('invalid_input')
+  const row = await patchFriend(link, action)
+  if (row.version !== link.version + 1 || row.status !== expected) throw new ApiError('invalid_response')
+  return row
+}
+
+export async function deleteFriend(link) {
+  if (!isAdminLink(link) || link.status !== 'disabled') throw new ApiError('invalid_input')
+  // Go 提交删除后返回原记录，版本号保持不变。
+  const row = await patchFriend(link, 'delete')
+  if (row.status !== 'disabled' || row.version !== link.version || row.url !== link.url || row.site_key !== link.site_key) {
     throw new ApiError('invalid_response')
   }
-  return row
 }

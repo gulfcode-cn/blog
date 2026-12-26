@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { addFriend, changeFriendStatus, getAdminFriends, getPublicFriends, isFriendUrl, submitFriendApplication } from '../src/lib/friends.js'
+import { addFriend, changeFriendStatus, deleteFriend, getAdminFriends, getPublicFriends, isFriendUrl, submitFriendApplication } from '../src/lib/friends.js'
 
 const link = { name: '纸船', url: 'https://纸船.example:443/日志/', icon_url: null }
 const admin = {
@@ -91,6 +91,26 @@ test('review actions must return the same record at the next version and with th
   }
   await assert.rejects(changeFriendStatus(pending, 'approved'), { code: 'invalid_input' })
   assert.equal(fetch.mock.callCount(), 4)
+})
+
+test('only hidden links can be deleted and the server must return the original record', async t => {
+  let response = admin
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json(response))
+  for (const row of [pending, { ...admin, status: 'approved' }, { ...admin, status: 'rejected' },
+    { ...admin, id: 0 }, { ...admin, version: 0 }]) {
+    await assert.rejects(deleteFriend(row), { code: 'invalid_input' })
+  }
+  await assert.rejects(changeFriendStatus(admin, 'delete'), { code: 'invalid_input' })
+  assert.equal(fetch.mock.callCount(), 0)
+  await deleteFriend(admin)
+  const [path, request] = fetch.mock.calls[0].arguments
+  assert.equal(path, '/api/admin/friends/12')
+  assert.equal(request.method, 'PATCH')
+  assert.deepEqual(JSON.parse(request.body), { action: 'delete', version: 2 })
+  for (response of [null, { ...admin, id: 13 }, { ...admin, version: 3 }, { ...admin, status: 'approved' },
+    { ...admin, url: 'https://another.example/' }, { ...admin, site_key: 'another.example' }]) {
+    await assert.rejects(deleteFriend(admin), { code: 'invalid_response' })
+  }
 })
 
 test('admin writes require the agreed acknowledgement and never send internal friend fields', async t => {
